@@ -1,6 +1,7 @@
 {
   "rewrites": [
-    { "source": "/", "destination": "/training-plan.html" }
+    { "source": "/", "destination": "/training-plan.html" },
+    { "source": "/iat50", "destination": "/ice-age-50-course.html" }
   ],
   "headers": [
     {

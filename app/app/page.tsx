@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef, useCallback, type ReactNode } from 'react';
 import Link from 'next/link';
-import { FormVisual, PlanVisual, StrengthVisual, WeekVisual } from '@/app/components/ToolCardVisuals';
+import { CourseVisual, FormVisual, PlanVisual, StrengthVisual, WeekVisual } from '@/app/components/ToolCardVisuals';
 import { SKINS } from '@/lib/weekly-skins';
 
 const KONAMI = [38, 38, 40, 40, 37, 39, 37, 39, 66, 65]; // up up down down left right left right B A
@@ -13,7 +13,8 @@ const TOOLS: {
   badge?: string;
   body: string;
   note?: string;
-  link?: { label: string; href: string };
+  /** `plain` is for a static page outside the Next router: it gets a normal anchor. */
+  link?: { label: string; href: string; plain?: boolean };
   secondary?: { label: string; href: string };
 }[] = [
   {
@@ -44,6 +45,12 @@ const TOOLS: {
     visual: <FormVisual />,
     badge: 'Coming soon',
     body: 'See how your cadence, ground contact time and stride change at the same pace, using your Garmin data, then ask AI what to work on.',
+  },
+  {
+    title: 'Ice Age 50 course in 3D',
+    visual: <CourseVisual />,
+    body: 'Step through every aid station on the course',
+    link: { label: 'Open the 3D map', href: '/iat50', plain: true },
   },
 ];
 
@@ -316,23 +323,27 @@ export default function HomePage() {
                     <p style={{ fontSize: '0.85rem', color: '#737373', margin: '0 0 18px' }}>{tool.note}</p>
                   )}
                   <div style={{ marginTop: 'auto', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 14 }}>
-                    {tool.link && (
-                      <Link
-                        href={tool.link.href}
-                        className="landing-cta"
-                        style={{
-                          padding: '13px 22px',
-                          fontSize: '0.95rem',
-                          fontWeight: 600,
-                          color: '#fff',
-                          background: '#e85d04',
-                          borderRadius: 8,
-                          textDecoration: 'none',
-                        }}
-                      >
-                        {tool.link.label}
-                      </Link>
-                    )}
+                    {tool.link &&
+                      (() => {
+                        const cta = {
+                          href: tool.link.href,
+                          className: 'landing-cta',
+                          style: {
+                            padding: '13px 22px',
+                            fontSize: '0.95rem',
+                            fontWeight: 600,
+                            color: '#fff',
+                            background: '#e85d04',
+                            borderRadius: 8,
+                            textDecoration: 'none',
+                          },
+                        };
+                        return tool.link.plain ? (
+                          <a {...cta}>{tool.link.label}</a>
+                        ) : (
+                          <Link {...cta}>{tool.link.label}</Link>
+                        );
+                      })()}
                     {tool.badge && (
                       <span
                         style={{
