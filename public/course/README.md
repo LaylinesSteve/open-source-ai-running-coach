@@ -65,6 +65,7 @@ npm run build-race-map -- <slug> <file.gpx> [--water <metres>] [--no-roads] [--d
 | `distance` | yes | The official distance, in `units.dist`. |
 | `climb` | no | The total climb, in `units.elev`. |
 | `start`, `limit` | no | Clock times, 24-hour `"HH:MM"`. Use hours of 24 or more for the next day. |
+| `legClimb` | no | Set it to `false` to hide the climb and descent of each leg. Use it when the altitude in the track is poor. |
 
 ### `stops` (from the race website or a document)
 
