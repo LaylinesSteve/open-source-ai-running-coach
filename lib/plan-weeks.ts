@@ -101,6 +101,101 @@ export function lockPastWeeks(
   return { weeks, restored };
 }
 
+/** Rule of thumb for every coach-made plan: no long run longer than one third of the week's mileage goal. */
+export function longRunCap(goalMi: number): number {
+  return Math.round(goalMi / 3);
+}
+
+/**
+ * A race on the schedule is its own long effort, so its week is exempt from the long-run cap. Race notes are
+ * often just the event name ("John Dick Memorial 50K", "NK50k", "Time to Paddy Half Marathon"), so look for a
+ * race distance as well as the word "race". "Tempo: 60 min marathon effort" is a workout, not a race.
+ */
+export function isRaceRun(run: PlanRun): boolean {
+  const n = run.notes;
+  return (
+    /\brace\b/i.test(n) ||
+    /\d+(\.\d+)?\s?k\b/i.test(n) ||
+    /\bmarathon\b(?!\s+(effort|pace|rhythm|tempo))/i.test(n)
+  );
+}
+
+const BACK_TO_BACK_NOTE = 'Back-to-back long run: easy pace on tired legs';
+const BACK_TO_BACK_TIP = 'Second day of the back-to-back. Keep it easy, fuel like race day, and practice running on tired legs.';
+
+/** Shortest long run that gets a back-to-back partner in an ultra week. */
+const BACK_TO_BACK_MIN_LONG_MI = 8;
+/** Weekday runs are never cut below this when miles move to the back-to-back day. */
+const WEEKDAY_FLOOR_MI = 3;
+
+/**
+ * Applies the long-run rules to the weeks a coach just wrote. The weekly total never changes.
+ * - The long run is at most one third of the week's mileage goal.
+ * - Ultras: the day after the long run is a back-to-back long run of at least half the long run. It takes the
+ *   miles cut from the long run first, then miles from the biggest weekday runs (never below 3 mi).
+ * - Miles that are still left over go to the other running days, smallest first, never past the cap.
+ * Race week and weeks with a race are exempt. Weeks that start on or before `after` (YYYY-MM-DD) are left
+ * alone, so history and the current week stay as they are.
+ */
+export function enforceLongRunRules(
+  weeks: PlanWeek[],
+  raceDate: string,
+  opts: { ultra: boolean; after?: string }
+): { weeks: PlanWeek[]; changed: number[] } {
+  const mondays = weekMondays(weeks, raceDate);
+  const changed: number[] = [];
+  const out = weeks.map((week, wi) => {
+    if (week.raceWeek || (opts.after && mondays[wi] <= opts.after)) return week;
+    const goal = plannedMiles(week.miles);
+    if (!goal || week.runs.some(isRaceRun)) return week;
+    const cap = longRunCap(goal);
+    const miles = week.runs.map((r) => plannedMiles(r.dist) ?? 0);
+    const li = miles.indexOf(Math.max(...miles));
+    if (li < 0) return week;
+
+    const longMi = Math.min(miles[li], cap);
+    const b2b = opts.ultra && li + 1 < miles.length && longMi >= BACK_TO_BACK_MIN_LONG_MI ? li + 1 : -1;
+    const b2bMi = b2b < 0 ? 0 : Math.max(miles[b2b], Math.round(longMi * 0.5));
+    if (miles[li] <= cap && (b2b < 0 || b2bMi === miles[b2b])) return week;
+
+    // Positive: miles to place on other days. Negative: miles the back-to-back still needs from weekdays.
+    let pool = round1(miles[li] - longMi - (b2b < 0 ? 0 : b2bMi - miles[b2b]));
+    miles[li] = longMi;
+    if (b2b >= 0) miles[b2b] = b2bMi;
+    const others = miles.map((m, i) => i).filter((i) => i !== li && i !== b2b && miles[i] > 0);
+
+    while (pool < 0) {
+      const from = others.filter((i) => miles[i] > WEEKDAY_FLOOR_MI).sort((a, b) => miles[b] - miles[a])[0];
+      if (from === undefined) break;
+      const take = round1(Math.min(-pool, 1, miles[from] - WEEKDAY_FLOOR_MI));
+      miles[from] = round1(miles[from] - take);
+      pool = round1(pool + take);
+    }
+    if (pool < 0 && b2b >= 0) miles[b2b] = round1(miles[b2b] + pool); // weekdays ran out: a shorter back-to-back
+    while (pool > 0) {
+      const to = others.filter((i) => miles[i] < cap).sort((a, b) => miles[a] - miles[b])[0];
+      if (to === undefined) break;
+      const add = round1(Math.min(pool, 1, cap - miles[to]));
+      miles[to] = round1(miles[to] + add);
+      pool = round1(pool - add);
+    }
+    if (pool > 0) miles[li] = round1(miles[li] + pool); // whatever could not move stays on the long run
+
+    const runs = week.runs.map((r, i) => {
+      const before = plannedMiles(r.dist) ?? 0;
+      if (miles[i] === before) return r;
+      if (i === b2b && before === 0) {
+        const keep = r.notes && !/^rest\b/i.test(r.notes.trim()) ? `${r.notes} + ` : '';
+        return { ...r, dist: formatMiles(miles[i]), notes: `${keep}${BACK_TO_BACK_NOTE}`, long: true, coachTip: BACK_TO_BACK_TIP };
+      }
+      return { ...r, dist: formatMiles(miles[i]) };
+    });
+    changed.push(week.num);
+    return { ...week, runs, longRun: formatMiles(miles[li]) };
+  });
+  return { weeks: out, changed };
+}
+
 /** Checks a weeks array sent from outside (restore endpoint) before it replaces the plan. */
 export function parseWeeksPayload(raw: unknown, maxWeeks: number): PlanWeek[] {
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > maxWeeks) {

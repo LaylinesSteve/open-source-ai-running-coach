@@ -3,8 +3,9 @@ import { getPlan, updatePlan } from '@/lib/store';
 import { requirePlanAccess } from '@/lib/auth';
 import { planWeeksToHtml, type PlanWeek } from '@/lib/plan-generator';
 import { MAX_PLAN_WEEKS } from '@/lib/race-distances';
-import { parseWeeksPayload, withWeeksSnapshot } from '@/lib/plan-weeks';
-import { withDatedDayLabels } from '@/lib/training-week-calendar';
+import { enforceLongRunRules, parseWeeksPayload, withWeeksSnapshot } from '@/lib/plan-weeks';
+import { athleteToday, withDatedDayLabels } from '@/lib/training-week-calendar';
+import { isUltraDistance } from '@/lib/ultra-training-prompt';
 
 /** Saved versions of the plan's weeks (newest last), without the week data itself. */
 export async function GET(
@@ -41,13 +42,30 @@ export async function PUT(
     coachSummary?: unknown;
     /** What was put back, for the coach's history; replaces the generic restore note. */
     note?: unknown;
+    /** Re-shape the plan's own weeks with the long-run rules (future weeks only). */
+    applyLongRunRules?: boolean;
+    /** The athlete's date (YYYY-MM-DD), for applyLongRunRules. */
+    today?: unknown;
   };
 
   let weeks: PlanWeek[];
   let coachSummary = typeof body.coachSummary === 'string' ? body.coachSummary.trim() : '';
   let source: string;
   try {
-    if (body.restoreAt) {
+    if (body.applyLongRunRules === true) {
+      if (!plan.weeksData?.length) return NextResponse.json({ error: 'No plan weeks to change' }, { status: 400 });
+      const today = athleteToday(body.today);
+      const result = enforceLongRunRules(plan.weeksData, plan.raceDate, {
+        ultra: isUltraDistance(plan.distance || 'Marathon'),
+        after: today,
+      });
+      if (result.changed.length === 0) return NextResponse.json({ ok: true, changed: [] });
+      weeks = result.weeks;
+      source = `the long-run rules (weeks ${result.changed.join(', ')})`;
+      body.note ||= `Applied the long-run rules to weeks ${result.changed.join(', ')}: each long run is at most one third of the week's mileage${
+        isUltraDistance(plan.distance || 'Marathon') ? ', with a back-to-back long run the next day' : ''
+      }. Weekly totals did not change.`;
+    } else if (body.restoreAt) {
       const saved = (plan.weeksDataHistory ?? []).find((s) => s.at === body.restoreAt);
       if (!saved) return NextResponse.json({ error: 'No saved version at that time' }, { status: 404 });
       weeks = parseWeeksPayload(saved.weeksData, MAX_PLAN_WEEKS);
@@ -78,7 +96,7 @@ export async function PUT(
     weeksDataHistory: plan.weeksData?.length
       ? withWeeksSnapshot(plan.weeksDataHistory, {
           at: now,
-          reason: `Before restoring ${source}`,
+          reason: `${body.applyLongRunRules === true ? 'Before applying' : 'Before restoring'} ${source}`,
           weeksData: plan.weeksData,
           coachSummary: plan.coachSummary,
         })
@@ -86,5 +104,5 @@ export async function PUT(
     coachSummaryHistory: [...(plan.coachSummaryHistory ?? []), { at: now, summary: restoredNote }].slice(-20),
   });
 
-  return NextResponse.json({ ok: true, weeks: weeks.length });
+  return NextResponse.json({ ok: true, weeks: weeks.length, source });
 }
