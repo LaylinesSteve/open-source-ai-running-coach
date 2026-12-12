@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, useCallback, type ReactNode } from 'react';
 import Link from 'next/link';
 import { CourseVisual, FormVisual, PlanVisual, StrengthVisual, WeekVisual } from '@/app/components/ToolCardVisuals';
+import Logo from '@/app/components/Logo';
 import { SKINS } from '@/lib/weekly-skins';
 import RACES from '@/public/course/races/index.json';
 
@@ -229,6 +230,17 @@ export default function HomePage() {
           }}
         >
           <div style={{ position: 'relative', zIndex: 1, textAlign: 'center', maxWidth: 720 }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'center',
+                marginBottom: 'clamp(20px, 4vw, 36px)',
+                opacity: visible.hero ? 1 : 0,
+                transition: 'opacity 0.7s ease',
+              }}
+            >
+              <Logo height={44} />
+            </div>
             <p
               style={{
                 fontSize: 'clamp(0.7rem, 1.8vw, 0.8rem)',

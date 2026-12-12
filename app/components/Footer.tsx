@@ -1,3 +1,6 @@
+import Link from 'next/link';
+import Logo from './Logo';
+
 export default function Footer() {
   const contactEmail = process.env.NEXT_PUBLIC_CONTACT_EMAIL;
   const copyright = process.env.NEXT_PUBLIC_COPYRIGHT;
@@ -15,6 +18,13 @@ export default function Footer() {
         lineHeight: 1.6,
       }}
     >
+      <Link
+        href="/"
+        aria-label="Open Running Coach home"
+        style={{ display: 'inline-block', marginBottom: '1rem' }}
+      >
+        <Logo height={28} />
+      </Link>
       <p style={{ marginBottom: '0.5rem', fontStyle: 'italic' }}>
         Consult your physician before starting any training plan or exercise program.
       </p>
