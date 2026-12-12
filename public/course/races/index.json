@@ -1,4 +1,6 @@
 [
+  { "slug": "wser100", "name": "Western States 100", "detail": "100.2 mi · Olympic Valley to Auburn, CA" },
+  { "slug": "leadville100", "name": "Leadville Trail 100 Run", "detail": "99.7 mi · Leadville, CO · 2026 course" },
   { "slug": "iat50", "name": "Ice Age Trail 50", "detail": "50 mi · Kettle Moraine, WI" },
   { "slug": "porkies50", "name": "Porkies Wilderness Race 50 Mile", "detail": "50 mi · Porcupine Mountains, MI" }
 ]

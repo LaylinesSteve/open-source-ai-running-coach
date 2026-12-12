@@ -133,8 +133,9 @@ function render(D) {
   // climb and descent for each leg: use the data when it has them, else measure the track
   STOPS.forEach((s, k) => {
     if (!k || (s.gain != null && s.loss != null)) return;
-    let up = 0, down = 0;
-    for (let i = STOPS[k - 1].i + 1; i <= s.i; i++) { const d = P[i].alt - P[i - 1].alt; if (d > 0) up += d; else down -= d; }
+    // count a change only after it is more than 3 m, so small errors in the GPS altitude do not add up
+    let up = 0, down = 0, ref = P[STOPS[k - 1].i].alt;
+    for (let i = STOPS[k - 1].i + 1; i <= s.i; i++) { const d = P[i].alt - ref; if (d > 3) { up += d; ref = P[i].alt; } else if (d < -3) { down -= d; ref = P[i].alt; } }
     if (s.gain == null) s.gain = Math.round(elevOut(up));
     if (s.loss == null) s.loss = Math.round(elevOut(down));
   });
@@ -425,7 +426,7 @@ function render(D) {
     const box = P.reduce((b, p) => ({ x0: Math.min(b.x0, xOf(p.lon)), x1: Math.max(b.x1, xOf(p.lon)), z0: Math.min(b.z0, zOf(p.lat)), z1: Math.max(b.z1, zOf(p.lat)), alt: b.alt + p.alt / P.length }), { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, alt: 0 });
     function frameOverview() {
       follow = false; ctl.enabled = true;
-      const k = Math.max(1, 1 / cam.aspect) * Math.max(.35, Math.max(box.x1 - box.x0, box.z1 - box.z0) / 1240);
+      const k = Math.max(1, 1 / cam.aspect) * Math.max(.35, Math.max(box.x1 - box.x0, (box.z1 - box.z0) * 1.25) / 1240) // a course that is long from north to south needs more distance;
       const cx = (box.x0 + box.x1) / 2, cz = (box.z0 + box.z1) / 2, y = yOf(box.alt);
       ctl.target.set(cx, y, cz); cam.position.set(cx, y + 1650 * k, cz + 700 * k); ctl.update();
     }
