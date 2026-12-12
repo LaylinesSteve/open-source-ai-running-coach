@@ -50,7 +50,7 @@ function render(D) {
   };
 
   // ---------- page text ----------
-  document.title = D.name + ' course in 3D';
+  document.title = D.name + ' course in 3D | Open Running Coach';
   if (D.description) $('desc').setAttribute('content', D.description);
   $('title').innerHTML = esc(D.name) + ' <b>in 3D</b>';
   $('sub').textContent = [

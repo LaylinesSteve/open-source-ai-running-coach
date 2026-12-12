@@ -30,13 +30,6 @@ const TOOLS: {
     secondary: { label: 'View a sample plan', href: '/training-plan.html' },
   },
   {
-    title: 'Weekly recap',
-    visual: <WeekVisual />,
-    body: `Turn your Strava week into a card worth sharing. Pick from ${SKINS.length} visual themes, save the image and post it.`,
-    note: 'Free · Connect Strava',
-    link: { label: 'See my week', href: '/app/weekly' },
-  },
-  {
     title: 'Strength session',
     visual: <StrengthVisual />,
     body: 'A tracker to use mid-workout. Tap sets off, log reps and weight, let the rest timer run, then save a summary image for Strava.',
@@ -59,6 +52,13 @@ const TOOLS: {
       items: RACES.map((r) => ({ label: r.name, detail: r.detail, href: `/race/${r.slug}` })),
     },
     link: { label: 'Make one for your race', href: '/app/course' },
+  },
+  {
+    title: 'Weekly recap',
+    visual: <WeekVisual />,
+    body: `Turn your Strava week into a card worth sharing. Pick from ${SKINS.length} visual themes, save the image and post it.`,
+    note: 'Free · Connect Strava',
+    link: { label: 'See my week', href: '/app/weekly' },
   },
 ];
 

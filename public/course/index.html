@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Course in 3D</title>
+<title>Course in 3D | Open Running Coach</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <meta name="description" id="desc" content="An interactive 3D terrain map of a race course.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=Bebas+Neue&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/course/course.css">
 </head>
 <body>
@@ -15,7 +16,7 @@
   /course/engine.js reads the race name from the URL, loads
   /course/races/<race>.json and fills the page. See /course/README.md.
 -->
-<header class="top"><div class="wrap"><h1 id="title"></h1><span id="sub"></span>
+<header class="top"><div class="wrap"><a class="brand" href="/" aria-label="Open Running Coach home"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M81.95 38.37 A34 34 0 1 1 61.63 18.05" fill="none" stroke="#e85d04" stroke-width="12" stroke-linecap="round"/><circle cx="81.5" cy="18.5" r="7" fill="#e85d04"/></svg></a><h1 id="title"></h1><span id="sub"></span>
 <div class="menu">
 <button id="optBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="optMenu" hidden>Options</button>
 <div id="optMenu" role="menu" hidden>
@@ -72,6 +73,7 @@
 <footer>
 <p id="credits" hidden></p>
 <p id="sources"></p>
+<a class="brandfoot" href="/" aria-label="Open Running Coach home"><svg viewBox="0 0 620 100" aria-hidden="true"><path d="M81.95 38.37 A34 34 0 1 1 61.63 18.05" fill="none" stroke="#e85d04" stroke-width="12" stroke-linecap="round"/><circle cx="81.5" cy="18.5" r="7" fill="#e85d04"/><text x="118" y="73" font-family="'Bebas Neue','Barlow Condensed','Arial Narrow',sans-serif" font-size="68" letter-spacing="2"><tspan fill="#e85d04">OPEN</tspan><tspan fill="currentColor"> RUNNING COACH</tspan></text></svg></a>
 </footer>
 </div></section>
 
