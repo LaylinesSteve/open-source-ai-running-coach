@@ -5,7 +5,15 @@ One engine shows every race. A race is one data file.
 - `index.html`, `course.css`, `engine.js`: the shared page. They have no race content.
 - `races/<slug>.json`: the data for one race.
 
-The engine reads the slug from the address: `/race/<slug>`, `/<slug>` (through a rewrite in `vercel.json`), or `/course/index.html?race=<slug>`.
+The engine reads the slug from the address: `/race/<slug>`, `/<slug>` (through a rewrite in `vercel.json`), or `/course/index.html?race=<slug>`. A slug that starts with `u-` loads from `/api/course/<slug>`.
+
+## Pages that visitors make
+
+A visitor can make a page for a race at `/app/course`. The visitor gives a GPX file and links, files or text with the aid stations. `POST /api/course` builds the map, asks the AI for the race basics and the aid stations, and saves the data in Redis. The page is at `/race/<id>`, and the id starts with `u-`.
+
+- Each visitor can make 5 pages in a day. The AI call also counts against the Gemini limits in `lib/gemini.ts`.
+- The server opens public web addresses only.
+- The shared code is in `lib/course/`. The two scripts below use the same code.
 
 ## Add a race
 

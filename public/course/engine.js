@@ -27,7 +27,8 @@ function fail(msg) { const l = $('load'); if (l) l.textContent = msg; }
 
 const slug = raceSlug();
 if (!slug) fail('No race was given in the address.');
-else fetch('/course/races/' + slug + '.json')
+// a race that a visitor made has an id that starts with "u-". Its data is in the database.
+else fetch(slug.startsWith('u-') ? '/api/course/' + slug : '/course/races/' + slug + '.json')
   .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
   .then(render)
   .catch(e => { console.error(e); fail('The course "' + slug + '" did not load.'); });

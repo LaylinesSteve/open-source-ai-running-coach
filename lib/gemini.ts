@@ -31,7 +31,7 @@ function limit(name: string, fallback: number): number {
 }
 
 /** A short hash of the visitor's address, so the address itself is not stored. Null outside a request. */
-async function visitorKey(): Promise<string | null> {
+export async function visitorKey(): Promise<string | null> {
   try {
     const h = await headers();
     const ip = h.get('x-forwarded-for')?.split(',')[0]?.trim() || h.get('x-real-ip') || 'unknown';

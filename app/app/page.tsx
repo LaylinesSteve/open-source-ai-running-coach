@@ -49,8 +49,9 @@ const TOOLS: {
   {
     title: 'Ice Age 50 course in 3D',
     visual: <CourseVisual />,
-    body: 'Step through every aid station on the course',
+    body: 'Step through every aid station on the course. Then make the same map for your own race from its GPX file.',
     link: { label: 'Open the 3D map', href: '/iat50', plain: true },
+    secondary: { label: 'Make one for your race', href: '/app/course' },
   },
 ];
 

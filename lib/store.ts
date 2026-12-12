@@ -242,6 +242,22 @@ export function setFormChat(messages: FormChatMessage[]): Promise<void> {
   return setJson(FORM_CHAT_KEY, messages);
 }
 
+const COURSE_PREFIX = 'course:';
+
+/** True when Redis is configured. Without it, nothing can be saved. */
+export function hasStore(): boolean {
+  return !!(getUpstashRedis() || process.env.REDIS_URL);
+}
+
+/** A 3D course page that a visitor made. The data has the format in public/course/README.md. */
+export function getCourse(id: string): Promise<Record<string, unknown> | null> {
+  return getJson<Record<string, unknown>>(COURSE_PREFIX + id);
+}
+
+export function setCourse(id: string, data: unknown): Promise<void> {
+  return setJson(COURSE_PREFIX + id, data);
+}
+
 /** Count an event under a key that expires ttlSec after the first event. */
 export async function countAttempt(key: string, ttlSec: number): Promise<number> {
   const upstash = getUpstashRedis();
