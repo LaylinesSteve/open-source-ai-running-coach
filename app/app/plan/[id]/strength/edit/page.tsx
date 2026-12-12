@@ -27,7 +27,8 @@ export default async function EditWorkoutPage({
   return (
     <div style={{ minHeight: '100vh', background: '#0a0a0a', color: '#f5f5f5' }}>
       <WorkoutEditor
-        planId={id}
+        pageUrl={`/app/plan/${id}/strength`}
+        apiUrl={`/api/plan/${id}/strength`}
         initial={source}
         isOwn={!!source && !isBuiltInWorkout(source.id)}
         aiEnabled={!!process.env.GEMINI_API_KEY}

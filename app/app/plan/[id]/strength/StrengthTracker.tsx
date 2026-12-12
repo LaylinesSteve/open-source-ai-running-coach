@@ -47,8 +47,8 @@ function localDate(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function backupKey(planId: string | undefined, workoutId: string, date: string): string {
-  return `strength:${planId ?? 'local'}:${workoutId}:${date}`;
+function backupKey(owner: string | undefined, workoutId: string, date: string): string {
+  return `strength:${owner ?? 'local'}:${workoutId}:${date}`;
 }
 
 function readBackup(key: string): StrengthSession | null {
@@ -99,18 +99,23 @@ const rowLabelStyle: CSSProperties = {
 };
 
 export default function StrengthTracker({
-  planId,
+  saveTo,
   workout,
   sessions,
   planLabel,
 }: {
-  /** Plan the session saves to. Without one (the try-it page) the session is kept on this device only. */
-  planId?: string;
+  /**
+   * Where the session saves: the PUT endpoint, and the id of the plan or strength record that owns it
+   * (it names the device copy). Without it (the try-it page) the session is kept on this device only.
+   */
+  saveTo?: { url: string; owner: string };
   workout: StrengthWorkout;
   /** Saved sessions for this workout, any date. */
   sessions: StrengthSession[];
   planLabel?: string;
 }) {
+  const saveUrl = saveTo?.url;
+  const owner = saveTo?.owner;
   // The session is keyed by the athlete's local date, which the server can't know, so it loads after mount.
   const [session, setSession] = useState<StrengthSession | null>(null);
   const [previous, setPrevious] = useState<StrengthSession | null>(null);
@@ -132,7 +137,7 @@ export default function StrengthTracker({
   useEffect(() => {
     const date = localDate();
     const saved = sessions.find((s) => s.date === date) ?? null;
-    const backup = readBackup(backupKey(planId, workout.id, date));
+    const backup = readBackup(backupKey(owner, workout.id, date));
     const backupIsNewer = !!backup && (!saved || (backup.updatedAt ?? '') > (saved.updatedAt ?? ''));
     setSession(backupIsNewer && backup ? backup : saved ?? emptySession(workout.id, date));
     // A device copy newer than the server's means the last save never landed. Send it again.
@@ -153,11 +158,11 @@ export default function StrengthTracker({
 
   // Save shortly after the last change, so a burst of taps is one request.
   useEffect(() => {
-    if (!session || !dirty.current || !planId) return;
+    if (!session || !dirty.current || !saveUrl) return;
     setSaveState('saving');
     const handle = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/plan/${planId}/strength`, {
+        const res = await fetch(saveUrl, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(session),
@@ -170,7 +175,7 @@ export default function StrengthTracker({
       }
     }, 700);
     return () => clearTimeout(handle);
-  }, [session, planId, retry]);
+  }, [session, saveUrl, retry]);
 
   // A failed save is retried on its own; the device copy holds the data meanwhile.
   useEffect(() => {
@@ -248,7 +253,7 @@ export default function StrengthTracker({
   function commit(next: StrengthSession) {
     const stamped = { ...next, updatedAt: new Date().toISOString() };
     dirty.current = true;
-    writeBackup(backupKey(planId, workout.id, stamped.date), stamped);
+    writeBackup(backupKey(owner, workout.id, stamped.date), stamped);
     setSession(stamped);
   }
 
@@ -484,7 +489,7 @@ export default function StrengthTracker({
 
   const timerLeft = timer ? Math.max(0, (timer.endsAt - now) / 1000) : 0;
   const saveText =
-    !planId
+    !saveUrl
       ? 'Saved on this device'
       : saveState === 'saving'
         ? 'Saving…'
