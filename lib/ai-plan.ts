@@ -15,9 +15,27 @@ import {
   type StravaActivity,
 } from '@/lib/strava';
 import { getPlan, updatePlan } from '@/lib/store';
-import { lockPastWeeks, pastWeekCount, reconcileRevisedWeeks, type WeekRebalanceState } from '@/lib/plan-weeks';
+import {
+  enforceLongRunRules,
+  lockPastWeeks,
+  pastWeekCount,
+  reconcileRevisedWeeks,
+  type WeekRebalanceState,
+} from '@/lib/plan-weeks';
 
 const FIVE_MINUTES = 5 * 60;
+
+/** Long-run rules for every plan the coach writes. Code enforces the cap too (enforceLongRunRules). */
+function longRunRulesPrompt(ultra: boolean): string {
+  return [
+    '- Rule of thumb: no long run may be longer than one third of that week\'s mileage goal (for example, a 60 mi week has a long run of 20 mi or less). A race on the schedule is exempt; start its notes with "Race:" and the event name.',
+    ultra
+      ? '- This is an ultra: use back-to-back long runs in build and peak weeks. Saturday is the long run and Sunday is a second, easier long run (about 50–75% of Saturday). Back-to-backs are how an ultra week carries its long-run volume within the one-third rule.'
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
 
 /** Gemini model for plan generation; override with GEMINI_MODEL env (e.g. gemini-2.5-flash, gemini-3-flash-preview). */
 export const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
@@ -238,7 +256,8 @@ export async function generatePlanWithAI(
   const systemPrompt = `You are an expert running coach creating a personalized ${numWeeks}-week training plan for a ${distance} race. The plan must be realistic given the athlete's current training.
 - ${numWeeks} weeks total, ending on race day (week ${numWeeks} = race week). Include an appropriate taper before race day; let the athlete's context and distance guide taper length and structure—do not dictate a fixed taper.
 - Long run progression should fit the race distance: for shorter races (5K, 10K) use lower mileage; for marathon/ultra build to appropriate peak long runs.
-- Each week: typically Tue easy, Thu easy, Sat long run, plus optional short run. Use "day" format like "Tue 3/10" with actual dates so the last Saturday is ${raceDateStr}.
+${longRunRulesPrompt(isUltraDistance(distance))}
+- Each week: typically Tue easy, Thu easy, Sat long run${isUltraDistance(distance) ? ' (plus a Sunday back-to-back long run in build and peak weeks)' : ''}, plus optional short run. Use "day" format like "Tue 3/10" with actual dates so the last Saturday is ${raceDateStr}.
 - If a PRE-PLAN BASELINE section appears in the athlete data, use it to judge fitness coming into the block and to calibrate week 1–2 volume and progression; those sessions are history only—not something they failed to do on this plan.
 - If the athlete's recent volume is low, suggest a softer start and note it in the week's runs or phase.
 - Use the athlete's goal, target time (if any), and any extra context to tailor advice.
@@ -323,6 +342,8 @@ Generate the ${numWeeks}-week plan. Return JSON: { "weeks": [ ... ], "coachSumma
     })) : [],
   })), plan.raceDate);
 
+  const { weeks: ruled } = enforceLongRunRules(normalized, plan.raceDate, { ultra: isUltraDistance(distance) });
+
   const coachSummary = typeof obj.coachSummary === 'string' ? obj.coachSummary.trim() : '';
   const rawTips = Array.isArray(obj.tips) ? obj.tips : [];
   const tips: PlanTip[] = rawTips.slice(0, 6).map((t: { title?: string; description?: string; url?: string }) => ({
@@ -330,7 +351,7 @@ Generate the ${numWeeks}-week plan. Return JSON: { "weeks": [ ... ], "coachSumma
     description: String(t?.description ?? '').trim() || '',
     url: typeof t?.url === 'string' && t.url.trim() ? t.url.trim() : undefined,
   })).filter((t) => t.description);
-  return { weeks: normalized, coachSummary, tips };
+  return { weeks: ruled, coachSummary, tips };
 }
 
 /** Revise the plan based on user feedback; returns updated weeks and coach summary. */
@@ -363,6 +384,8 @@ export async function revisePlanWithAI(
   const systemPrompt = `You are an expert running coach. The athlete has requested revisions to their ${numWeeks}-week ${distance} training plan (week ${numWeeks} must remain race week on ${raceDateStr}). You will be given their context, current plan, their request, and (when available) previous revision requests and what you said in past responses. Maintain continuity: acknowledge prior context where relevant and keep your tone and advice consistent.
 
 Return a revised plan that addresses their request. The athlete may ask for a longer or shorter plan: if lengthening, add weeks at the beginning (extra base/build) while keeping the final week as race week on ${raceDateStr}; if shortening, remove weeks from the early/base portion while preserving an appropriate taper and race week. If they do not ask to change length, keep the same number of weeks (${numWeeks}). Week numbers in the output must run contiguously from 1 through N where week N is race week. Always return the WHOLE plan, every week through race week, including weeks you did not change — even when the request is only about one week.${pastWeeksRule}
+
+${longRunRulesPrompt(isUltraDistance(distance))}
 
 If SYNCED PRE-PLAN BASELINE appears in the training text (activities before structured plan week 1), use it to judge fitness at plan entry when adjusting early volume—it is not missed plan compliance.
 
@@ -477,7 +500,11 @@ Return JSON: { "weeks": [ ... ], "coachSummary": "..." }. Each run must have day
       }));
   // The model sometimes drops the date from day labels ("Tue" instead of "Tue 3/17"); restore it.
   // Then put back any week that has already ended, whatever the model did to it.
-  const { weeks: normalized } = lockPastWeeks(currentWeeks, withDatedDayLabels(shaped, plan.raceDate), plan.raceDate, today);
+  const { weeks: ruled } = enforceLongRunRules(withDatedDayLabels(shaped, plan.raceDate), plan.raceDate, {
+    ultra: isUltraDistance(distance),
+    after: today,
+  });
+  const { weeks: normalized } = lockPastWeeks(currentWeeks, ruled, plan.raceDate, today);
 
   const coachSummary = typeof obj.coachSummary === 'string' ? obj.coachSummary.trim() : 'Plan updated based on your feedback.';
   return { weeks: normalized, coachSummary };

@@ -29,7 +29,7 @@ ULTRAMARATHON (${distance}) — Shape weeks using lower-volume ultra logic: dura
 
 **Camp / simulation weekend (late build)**
 - Roughly **3–5 weeks before the race**, include a **camp-style** emphasis: a single weekend with **high easy aerobic time-on-feet**, heavy fueling and hydration practice, ultra mindset, and **strong but controlled downhills**.
-- Intensity stays mostly easy; volume is the teacher. Scale the longest day toward race distance (modest for 50K; substantially longer for 100M—optionally with walk/hike allowances).
+- Intensity stays mostly easy; volume is the teacher. Spread the weekend's volume across back-to-back days so no single run is longer than one third of the week's mileage (modest for 50K; more total weekend time for 100M—optionally with walk/hike allowances).
 - Surrounding days stay extra chill; consider dropping heavy gym legs that week if notes mention strength.
 
 **Long runs & terrain**
