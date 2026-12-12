@@ -1,6 +1,6 @@
+import { geminiGenerate } from '@/lib/gemini';
 import { formChatContext, formSummary, type FormChatMessage, type RunForm } from '@/lib/form-trends';
 
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
 const REVIEW_INSTRUCTION = `You are an expert running form coach reviewing one athlete's data from a Garmin watch. Everything you know comes from the numbers provided.
 
@@ -26,24 +26,11 @@ async function askGemini(
   contents: GeminiMessage[],
   temperature: number
 ): Promise<string> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error('GEMINI_API_KEY is not set');
-
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemInstruction }] },
-        contents,
-        generationConfig: { temperature },
-      }),
-    }
-  );
-  if (!res.ok) throw new Error(`Gemini API error (${res.status})`);
-
-  const data = await res.json();
+  const data = await geminiGenerate({
+    systemInstruction: { parts: [{ text: systemInstruction }] },
+    contents,
+    generationConfig: { temperature },
+  });
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
   if (!text) throw new Error('Empty response from Gemini');
   return text;
