@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Course in 3D</title>
+<meta name="description" id="desc" content="An interactive 3D terrain map of a race course.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/course/course.css">
+</head>
+<body>
+<!--
+  Shared page for every race. The page has no race content of its own.
+  /course/engine.js reads the race name from the URL, loads
+  /course/races/<race>.json and fills the page. See /course/README.md.
+-->
+<header class="top"><div class="wrap"><h1 id="title"></h1><span id="sub"></span>
+<div class="menu">
+<button id="optBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="optMenu" hidden>Options</button>
+<div id="optMenu" role="menu" hidden>
+<button id="rd" type="button" role="menuitemcheckbox" aria-checked="false" hidden>Roads</button>
+<a id="optLook" role="menuitem" href="#lookSec" hidden>Design your runner</a>
+</div>
+</div>
+</div></header>
+
+<main class="app">
+<section class="stage" id="stage">
+<div class="load" id="load">Loading the course…</div>
+<canvas id="gl"></canvas>
+<div id="labels"></div>
+<div class="tip" id="tip"></div>
+<button class="ovb" id="ov">Overview</button>
+</section>
+<aside class="sc" id="sc">
+<div class="nav"><button id="prev" disabled>◀ Back</button><button class="pri" id="next">Next ▶</button></div>
+<div id="scb"></div>
+<div class="legend" id="legend"></div>
+</aside>
+</main>
+
+<section class="pwrap"><div class="wrap"><svg class="prof" id="prof" tabindex="0" aria-label="Elevation profile. Click to jump to the nearest aid station."></svg></div></section>
+
+<section class="sec" id="partsSec" hidden><div class="wrap">
+<h2 id="partsTitle"></h2>
+<p class="lede" id="partsLede"></p>
+<div class="parts" id="parts"></div>
+<div class="bars" id="bars"></div>
+</div></section>
+
+<section class="sec"><div class="wrap">
+<h2>Aid stations and cutoffs</h2>
+<p class="lede">Tap a row to jump the runner there.</p>
+<div class="scroll"><table class="stack" id="aid"><thead><tr><th>Stop</th><th class="n" id="aidDist">Mile</th><th>Station</th><th class="n">Cutoff</th><th class="n">Climb from last</th><th class="n">Descent</th><th>Services</th></tr></thead><tbody></tbody></table></div>
+<p class="note" id="aidNote" hidden></p>
+</div></section>
+
+<section class="sec"><div class="wrap">
+<div id="groundSec" hidden>
+<h2 id="groundTitle"></h2>
+<div class="terr" id="ground"></div>
+</div>
+<div id="lookSec" class="look" hidden>
+<h2>Design your runner</h2>
+<p class="lede">Pick a character, or design your own runner. It is saved in this browser and runs every course. Drag the runner to turn it.</p>
+<div class="lookgrid">
+<canvas id="lookCv" aria-label="Preview of your runner"></canvas>
+<div><div id="lookOpts"></div><button type="button" id="lookReset" class="ch">Reset</button></div>
+</div>
+</div>
+<footer>
+<p id="credits" hidden></p>
+<p id="sources"></p>
+</footer>
+</div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="/course/engine.js"></script>
+</body>
+</html>

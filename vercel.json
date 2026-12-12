@@ -1,7 +1,8 @@
 {
   "rewrites": [
     { "source": "/", "destination": "/training-plan.html" },
-    { "source": "/iat50", "destination": "/ice-age-50-course.html" }
+    { "source": "/iat50", "destination": "/course/index.html" },
+    { "source": "/race/:slug", "destination": "/course/index.html" }
   ],
   "headers": [
     {

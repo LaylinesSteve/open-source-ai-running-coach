@@ -1,4 +1,5 @@
 import type { PlanRecord, LoggedRun } from '@/lib/store';
+import { geminiGenerate } from '@/lib/gemini';
 import type { PlanWeek } from '@/lib/plan-generator';
 import { clampPlanWeeks, getDefaultWeeksForDistance, MAX_PLAN_WEEKS } from '@/lib/race-distances';
 import { isUltraDistance, ultraTrainingPromptBlock } from '@/lib/ultra-training-prompt';
@@ -37,8 +38,7 @@ function longRunRulesPrompt(ultra: boolean): string {
     .join('\n');
 }
 
-/** Gemini model for plan generation; override with GEMINI_MODEL env (e.g. gemini-2.5-flash, gemini-3-flash-preview). */
-export const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+export { GEMINI_MODEL } from '@/lib/gemini';
 
 /** Get valid Strava access token for this plan, refreshing if needed. */
 export async function getAccessTokenForPlan(plan: PlanRecord): Promise<string | null> {
@@ -243,9 +243,6 @@ export async function generatePlanWithAI(
   plan: PlanRecord,
   stravaSummary: string
 ): Promise<GeneratePlanResult> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error('GEMINI_API_KEY is not set');
-
   const distance = plan.distance || 'Marathon';
   const numWeeks = clampPlanWeeks(plan.weeks || getDefaultWeeksForDistance(distance));
   const raceDate = new Date(plan.raceDate + 'T12:00:00');
@@ -282,27 +279,13 @@ ${stravaSummary}
 
 Generate the ${numWeeks}-week plan. Return JSON: { "weeks": [ ... ], "coachSummary": "...", "tips": [ ... ] } Use real dates. Each run: day, dist, notes, long, coachTip. Last week's longRun must be "${distance}". Include exactly 6 tips on topics that will interest this athlete; only add "url" when you are sure the link is a real, working article—otherwise omit "url".`;
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
-        generationConfig: {
-          temperature: 0.3,
-          responseMimeType: 'application/json',
-        },
-      }),
-    }
-  );
-
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`Gemini API error: ${err}`);
-  }
-
-  const data = await res.json();
+  const data = await geminiGenerate({
+    contents: [{ parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
+    generationConfig: {
+      temperature: 0.3,
+      responseMimeType: 'application/json',
+    },
+  });
   const textPart = data.candidates?.[0]?.content?.parts?.[0]?.text;
   const content = textPart?.trim();
   if (!content) throw new Error('Empty response from Gemini');
@@ -363,9 +346,6 @@ export async function revisePlanWithAI(
   /** The athlete's date (YYYY-MM-DD). Weeks that ended before it are history and are never changed. */
   today: string
 ): Promise<GeneratePlanResult> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error('GEMINI_API_KEY is not set');
-
   const distance = plan.distance || 'Marathon';
   const numWeeks = currentWeeks.length;
   const pastWeeks = pastWeekCount(currentWeeks, plan.raceDate, today);
@@ -430,27 +410,13 @@ Athlete's current revision request: ${userRequest}
 
 Return JSON: { "weeks": [ ... ], "coachSummary": "..." }. Each run must have day, dist, notes, long, and coachTip (1-2 sentences of coach voice: motivation, tip, or idea). Keep real dates; last week's longRun must be "${distance}".${ultraRevise ? `\n\n${ultraRevise}` : ''}`;
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
-        generationConfig: {
-          temperature: 0.3,
-          responseMimeType: 'application/json',
-        },
-      }),
-    }
-  );
-
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`Gemini API error: ${err}`);
-  }
-
-  const data = await res.json();
+  const data = await geminiGenerate({
+    contents: [{ parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
+    generationConfig: {
+      temperature: 0.3,
+      responseMimeType: 'application/json',
+    },
+  });
   const content = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
   if (!content) throw new Error('Empty response from Gemini');
 
@@ -525,9 +491,6 @@ export async function rebalanceWeekWithAI(
   nextWeek: PlanWeek | undefined,
   state: WeekRebalanceState
 ): Promise<RebalanceWeekResult> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error('GEMINI_API_KEY is not set');
-
   const describeDay = (d: WeekRebalanceState['days'][number]) => {
     const planned = `planned ${d.run.dist || '—'}${d.run.notes ? ` (${d.run.notes})` : ''}${d.run.long ? ' [long run]' : ''}`;
     const logged = d.logged.length
@@ -565,19 +528,10 @@ Rules:
 
 Output ONLY valid JSON: { "runs": [ { "day": "...", "dist": "N mi", "notes": "...", "long": false, "coachTip": "..." } ], "note": "..." }. No markdown.`;
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.3, responseMimeType: 'application/json' },
-      }),
-    }
-  );
-  if (!res.ok) throw new Error(`Gemini API error: ${await res.text()}`);
-  const data = await res.json();
+  const data = await geminiGenerate({
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: { temperature: 0.3, responseMimeType: 'application/json' },
+  });
   const content = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
   if (!content) throw new Error('Empty response from Gemini');
 
@@ -705,9 +659,6 @@ export async function adaptPlanWithAI(
   weeksData: PlanWeek[],
   runLog: LoggedRun[]
 ): Promise<AdaptPlanResult> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error('GEMINI_API_KEY is not set');
-
   const context = buildAdaptationContext(plan, weeksData, runLog);
   const distance = plan.distance || 'Marathon';
   const numWeeks = weeksData.length;
@@ -741,27 +692,13 @@ Race: ${plan.raceName}. ${distance}. Race date: ${plan.raceDate}.
 
 Provide your assessment and coach note. Return JSON: { "coachNote": "...", "suggestedWeeks": [ ... ] }.`;
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
-        generationConfig: {
-          temperature: 0.3,
-          responseMimeType: 'application/json',
-        },
-      }),
-    }
-  );
-
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`Gemini API error: ${err}`);
-  }
-
-  const data = await res.json();
+  const data = await geminiGenerate({
+    contents: [{ parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
+    generationConfig: {
+      temperature: 0.3,
+      responseMimeType: 'application/json',
+    },
+  });
   const content = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
   if (!content) throw new Error('Empty response from Gemini');
 
@@ -797,9 +734,6 @@ export async function chatWithCoach(
   priorMessages: { role: 'user' | 'assistant'; content: string }[],
   userMessage: string
 ): Promise<string> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error('GEMINI_API_KEY is not set');
-
   const context = buildAdaptationContext(plan, weeksData, runLog);
   const distance = plan.distance || 'Marathon';
   const athleteName = [plan.firstName, plan.lastName].filter(Boolean).join(' ') || 'athlete';
@@ -846,27 +780,13 @@ ${plan.adaptationNote ? `Latest adaptation note (${plan.adaptationAt ?? 'recent'
   }
   contents.push({ role: 'user', parts: [{ text: userMessage.trim() }] });
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemInstruction }] },
-        contents,
-        generationConfig: {
-          temperature: 0.55,
-        },
-      }),
-    }
-  );
-
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`Gemini API error: ${err}`);
-  }
-
-  const data = await res.json();
+  const data = await geminiGenerate({
+    systemInstruction: { parts: [{ text: systemInstruction }] },
+    contents,
+    generationConfig: {
+      temperature: 0.55,
+    },
+  });
   const reply = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
   if (!reply) throw new Error('Empty response from coach');
   return reply;

@@ -4,6 +4,7 @@ import { useEffect, useState, useRef, useCallback, type ReactNode } from 'react'
 import Link from 'next/link';
 import { CourseVisual, FormVisual, PlanVisual, StrengthVisual, WeekVisual } from '@/app/components/ToolCardVisuals';
 import { SKINS } from '@/lib/weekly-skins';
+import RACES from '@/public/course/races/index.json';
 
 const KONAMI = [38, 38, 40, 40, 37, 39, 37, 39, 66, 65]; // up up down down left right left right B A
 
@@ -16,6 +17,8 @@ const TOOLS: {
   /** `plain` is for a static page outside the Next router: it gets a normal anchor. */
   link?: { label: string; href: string; plain?: boolean };
   secondary?: { label: string; href: string };
+  /** A list of links above the buttons. Each one is a static page outside the Next router. */
+  list?: { heading: string; items: { label: string; detail?: string; href: string }[] };
 }[] = [
   {
     title: 'Training plan',
@@ -47,10 +50,14 @@ const TOOLS: {
     body: 'See how your cadence, ground contact time and stride change at the same pace, using your Garmin data, then ask AI what to work on.',
   },
   {
-    title: 'Ice Age 50 course in 3D',
+    title: 'Race courses in 3D',
     visual: <CourseVisual />,
-    body: 'Step through every aid station on the course',
-    link: { label: 'Open the 3D map', href: '/iat50', plain: true },
+    body: 'Step through every aid station on the course, with cutoffs, crew access and drop bags. Pick a race, or make the map for your own race from its GPX file.',
+    list: {
+      heading: 'Races with a map',
+      items: RACES.map((r) => ({ label: r.name, detail: r.detail, href: `/race/${r.slug}` })),
+    },
+    link: { label: 'Make one for your race', href: '/app/course' },
   },
 ];
 
@@ -321,6 +328,37 @@ export default function HomePage() {
                   <p style={{ fontSize: '1rem', color: '#a3a3a3', lineHeight: 1.55, margin: '0 0 12px' }}>{tool.body}</p>
                   {tool.note && (
                     <p style={{ fontSize: '0.85rem', color: '#737373', margin: '0 0 18px' }}>{tool.note}</p>
+                  )}
+                  {tool.list && (
+                    <div style={{ margin: '0 0 18px' }}>
+                      <p style={{ fontSize: '0.8rem', fontWeight: 600, color: '#737373', margin: '0 0 8px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                        {tool.list.heading}
+                      </p>
+                      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
+                        {tool.list.items.map((item) => (
+                          <li key={item.href}>
+                            <a
+                              href={item.href}
+                              style={{
+                                display: 'block',
+                                padding: '10px 14px',
+                                border: '1px solid rgba(255,255,255,0.12)',
+                                borderRadius: 8,
+                                color: '#f5f5f5',
+                                textDecoration: 'none',
+                                fontSize: '0.95rem',
+                                fontWeight: 600,
+                              }}
+                            >
+                              {item.label}
+                              {item.detail && (
+                                <span style={{ display: 'block', fontSize: '0.8rem', fontWeight: 400, color: '#a3a3a3' }}>{item.detail}</span>
+                              )}
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   )}
                   <div style={{ marginTop: 'auto', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 14 }}>
                     {tool.link &&

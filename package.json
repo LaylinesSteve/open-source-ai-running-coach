@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "import-race": "node scripts/import-race.mjs",
+    "build-race-map": "node scripts/build-race-map.mjs"
   },
   "dependencies": {
     "@upstash/redis": "^1.28.0",
