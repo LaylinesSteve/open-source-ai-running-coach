@@ -9,6 +9,45 @@ import RACES from '@/public/course/races/index.json';
 
 const KONAMI = [38, 38, 40, 40, 37, 39, 37, 39, 66, 65]; // up up down down left right left right B A
 
+type RaceLink = { label: string; detail?: string; href: string };
+
+/** The races that the homepage card shows. The card puts the other races in an accordion. */
+const FEATURED_RACES = ['wser100', 'iat50'];
+const raceLink = (r: { slug: string; name: string; detail: string }): RaceLink => ({
+  label: r.name,
+  detail: r.detail,
+  href: `/race/${r.slug}`,
+});
+
+function RaceLinks({ items }: { items: RaceLink[] }) {
+  return (
+    <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
+      {items.map((item) => (
+        <li key={item.href}>
+          <a
+            href={item.href}
+            style={{
+              display: 'block',
+              padding: '10px 14px',
+              border: '1px solid rgba(255,255,255,0.12)',
+              borderRadius: 8,
+              color: '#f5f5f5',
+              textDecoration: 'none',
+              fontSize: '0.95rem',
+              fontWeight: 600,
+            }}
+          >
+            {item.label}
+            {item.detail && (
+              <span style={{ display: 'block', fontSize: '0.8rem', fontWeight: 400, color: '#a3a3a3' }}>{item.detail}</span>
+            )}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const TOOLS: {
   title: string;
   visual: ReactNode;
@@ -19,7 +58,7 @@ const TOOLS: {
   link?: { label: string; href: string; plain?: boolean };
   secondary?: { label: string; href: string };
   /** A list of links above the buttons. Each one is a static page outside the Next router. */
-  list?: { heading: string; items: { label: string; detail?: string; href: string }[] };
+  list?: { heading: string; items: RaceLink[]; more?: { label: string; items: RaceLink[] } };
 }[] = [
   {
     title: 'Training plan',
@@ -50,7 +89,11 @@ const TOOLS: {
     body: 'Step through every aid station on the course, with cutoffs, crew access and drop bags. Pick a race, or make the map for your own race from its GPX file.',
     list: {
       heading: 'Races with a map',
-      items: RACES.map((r) => ({ label: r.name, detail: r.detail, href: `/race/${r.slug}` })),
+      items: FEATURED_RACES.flatMap((slug) => RACES.filter((r) => r.slug === slug)).map(raceLink),
+      more: {
+        label: 'More races',
+        items: RACES.filter((r) => !FEATURED_RACES.includes(r.slug)).map(raceLink),
+      },
     },
     link: { label: 'Make one for your race', href: '/app/course' },
   },
@@ -347,30 +390,27 @@ export default function HomePage() {
                       <p style={{ fontSize: '0.8rem', fontWeight: 600, color: '#737373', margin: '0 0 8px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                         {tool.list.heading}
                       </p>
-                      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
-                        {tool.list.items.map((item) => (
-                          <li key={item.href}>
-                            <a
-                              href={item.href}
-                              style={{
-                                display: 'block',
-                                padding: '10px 14px',
-                                border: '1px solid rgba(255,255,255,0.12)',
-                                borderRadius: 8,
-                                color: '#f5f5f5',
-                                textDecoration: 'none',
-                                fontSize: '0.95rem',
-                                fontWeight: 600,
-                              }}
-                            >
-                              {item.label}
-                              {item.detail && (
-                                <span style={{ display: 'block', fontSize: '0.8rem', fontWeight: 400, color: '#a3a3a3' }}>{item.detail}</span>
-                              )}
-                            </a>
-                          </li>
-                        ))}
-                      </ul>
+                      <RaceLinks items={tool.list.items} />
+                      {tool.list.more && tool.list.more.items.length > 0 && (
+                        <details className="race-more" style={{ marginTop: 8 }}>
+                          <summary
+                            style={{
+                              padding: '10px 14px',
+                              border: '1px solid rgba(255,255,255,0.12)',
+                              borderRadius: 8,
+                              color: '#a3a3a3',
+                              fontSize: '0.9rem',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {tool.list.more.label} ({tool.list.more.items.length})
+                          </summary>
+                          <div style={{ marginTop: 8 }}>
+                            <RaceLinks items={tool.list.more.items} />
+                          </div>
+                        </details>
+                      )}
                     </div>
                   )}
                   <div style={{ marginTop: 'auto', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 14 }}>
