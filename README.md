@@ -32,7 +32,7 @@ Copy **`.env.example`** to **`.env`** and fill in:
 | `GARMIN_PERSONAL_API_KEY` | No | Your [Garmin Connect personal API key](https://connect.garmin.com/app/settings/personalApiToken), for [running form](#running-form). |
 | `GARMIN_PLAN_IDS` | No | Comma-separated plan ids that need `PASSKEY` to open. Other plans stay open by link. |
 | `GARMIN_TIME_ZONE` | No | IANA time zone so "today" matches your watch, e.g. `America/New_York`. Default `UTC`. |
-| `NEXT_PUBLIC_CONTACT_EMAIL` | No | If set, footer shows this contact email. Otherwise shows "Open an issue in the project repository." |
+| `NEXT_PUBLIC_CONTACT_EMAIL` | No | If set, the footer and the contribute popup show this contact email. Otherwise the footer shows "Open an issue in the project repository." and the popup shows only the GitHub link. |
 | `NEXT_PUBLIC_COPYRIGHT` | No | If set, footer shows this copyright line (e.g. "© 2026 Your Name. All rights reserved."). |
 
 ## Running form
