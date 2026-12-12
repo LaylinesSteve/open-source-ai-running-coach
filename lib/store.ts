@@ -242,6 +242,37 @@ export function setFormChat(messages: FormChatMessage[]): Promise<void> {
   return setJson(FORM_CHAT_KEY, messages);
 }
 
+/**
+ * Strength workouts and sessions kept without a running plan. Like a plan, a
+ * record has no account: anyone with its link can open it.
+ */
+export interface StrengthRecord {
+  id: string;
+  createdAt: string;
+  /** Same shape and meaning as PlanRecord.strengthLog. */
+  strengthLog?: StrengthSession[];
+  /** Same shape and meaning as PlanRecord.strengthWorkouts. */
+  strengthWorkouts?: StrengthWorkout[];
+}
+
+const STRENGTH_PREFIX = 'strength:';
+const STRENGTH_ID_RE = /^[a-f0-9]{12}$/;
+
+export async function getStrengthRecord(id: string): Promise<StrengthRecord | null> {
+  if (!STRENGTH_ID_RE.test(id)) return null;
+  return getJson<StrengthRecord>(STRENGTH_PREFIX + id);
+}
+
+export function setStrengthRecord(record: StrengthRecord): Promise<void> {
+  return setJson(STRENGTH_PREFIX + record.id, record);
+}
+
+export async function updateStrengthRecord(id: string, updates: Partial<StrengthRecord>): Promise<void> {
+  const existing = await getStrengthRecord(id);
+  if (!existing) return;
+  await setStrengthRecord({ ...existing, ...updates });
+}
+
 const COURSE_PREFIX = 'course:';
 
 /** True when Redis is configured. Without it, nothing can be saved. */

@@ -39,9 +39,9 @@ const TOOLS: {
     title: 'Strength session',
     visual: <StrengthVisual />,
     body: 'A tracker to use mid-workout. Tap sets off, log reps and weight, let the rest timer run, then save a summary image for Strava.',
-    note: 'Free · No sign-up to try',
+    note: 'Free · No sign-up or plan needed',
     link: { label: 'Try a session', href: '/app/strength' },
-    secondary: { label: 'Build your own with a plan', href: '/app/form' },
+    secondary: { label: 'Build your own workout', href: '/app/strength/new' },
   },
   {
     title: 'Running form analysis',

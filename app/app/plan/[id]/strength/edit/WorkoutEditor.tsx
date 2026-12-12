@@ -161,15 +161,19 @@ const primary: CSSProperties = {
 const h2: CSSProperties = { margin: 0, fontFamily: DISPLAY, fontSize: 24, letterSpacing: '0.05em', fontWeight: 400 };
 
 export default function WorkoutEditor({
-  planId,
+  pageUrl,
+  apiUrl,
   initial,
   isOwn,
   aiEnabled,
 }: {
-  planId: string;
+  /** The tracker page of the plan or strength record, e.g. /app/plan/abc/strength. */
+  pageUrl: string;
+  /** Its strength API, e.g. /api/plan/abc/strength. The builder uses /workouts and /generate under it. */
+  apiUrl: string;
   /** Workout to start from, or null for a blank one. */
   initial: StrengthWorkout | null;
-  /** True when `initial` belongs to this plan, so saving replaces it. A built-in saves as a new copy. */
+  /** True when `initial` belongs to this plan or record, so saving replaces it. A built-in saves as a new copy. */
   isOwn: boolean;
   aiEnabled: boolean;
 }) {
@@ -185,7 +189,7 @@ export default function WorkoutEditor({
   const [deleteArmed, setDeleteArmed] = useState(false);
 
   const trackerUrl = (workoutId?: string) =>
-    `/app/plan/${planId}/strength${workoutId ? `?workout=${encodeURIComponent(workoutId)}` : ''}`;
+    `${pageUrl}${workoutId ? `?workout=${encodeURIComponent(workoutId)}` : ''}`;
 
   function setBlock(b: number, change: Partial<BlockDraft>) {
     setDraft((d) => ({ ...d, blocks: d.blocks.map((block, k) => (k === b ? { ...block, ...change } : block)) }));
@@ -223,7 +227,7 @@ export default function WorkoutEditor({
     setDraftNote('');
     setDrafting(true);
     try {
-      const res = await fetch(`/api/plan/${planId}/strength/generate`, {
+      const res = await fetch(`${apiUrl}/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ request: text }),
@@ -255,7 +259,7 @@ export default function WorkoutEditor({
     setError('');
     setSaving(true);
     try {
-      const res = await fetch(`/api/plan/${planId}/strength/workouts`, {
+      const res = await fetch(`${apiUrl}/workouts`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(fromDraft(draft)),
@@ -281,7 +285,7 @@ export default function WorkoutEditor({
     }
     setError('');
     try {
-      const res = await fetch(`/api/plan/${planId}/strength/workouts`, {
+      const res = await fetch(`${apiUrl}/workouts`, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: draft.id }),
