@@ -385,7 +385,10 @@ camOff.copy(dir).multiplyScalar(-190).add(new THREE.Vector3(0,125,0));cam.positi
 else ctl.update();
 R.render(scene,cam);
 const w=stage.clientWidth,h=stage.clientHeight;
-const far=cam.position.distanceTo(ctl.target)>1300,placed=[];LOCS.forEach(L=>{v.copy(pinPos(L)).project(cam);let on=v.z<1&&Math.abs(v.x)<1.1&&Math.abs(v.y)<1.1&&!((L.cc||L.hi)&&far);const x=(v.x+1)/2*w,y=(1-v.y)/2*h;if(on){if(!L.w){L.el.style.display='';L.w=L.el.offsetWidth||40;L.h=L.el.offsetHeight||18}const r=[x-L.w/2,y-L.h,x+L.w/2,y];if(placed.some(q=>r[0]<q[2]&&r[2]>q[0]&&r[1]<q[3]&&r[3]>q[1]))on=false;else placed.push(r)}L.el.style.display=on?'':'none';if(on){L.el.style.left=x+'px';L.el.style.top=y+'px'}});
+const far=cam.position.distanceTo(ctl.target)>1300,placed=[];
+// runner's box on screen, so a label that would cover the runner moves above the head
+const rs=runner.scale.x,rf=v.copy(runner.position).project(cam),rx=(rf.x+1)/2*w,ry1=(1-rf.y)/2*h,rz=rf.z;v.copy(runner.position);v.y+=37*rs;v.project(cam);const ry0=Math.min(ry1,(1-v.y)/2*h),rhw=Math.max(10,(ry1-ry0)*.3);
+LOCS.forEach(L=>{v.copy(pinPos(L)).project(cam);let on=v.z<1&&Math.abs(v.x)<1.1&&Math.abs(v.y)<1.1&&!((L.cc||L.hi)&&far);const x=(v.x+1)/2*w;let y=(1-v.y)/2*h;if(on){if(!L.w){L.el.style.display='';L.w=L.el.offsetWidth||40;L.h=L.el.offsetHeight||18}if(rz<1&&x+L.w/2>rx-rhw&&x-L.w/2<rx+rhw&&y>ry0-4&&y-L.h<ry1)y=ry0-4;const r=[x-L.w/2,y-L.h,x+L.w/2,y];if(placed.some(q=>r[0]<q[2]&&r[2]>q[0]&&r[1]<q[3]&&r[3]>q[1]))on=false;else placed.push(r)}L.el.style.display=on?'':'none';if(on){L.el.style.left=x+'px';L.el.style.top=y+'px'}});
 requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 }
