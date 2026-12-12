@@ -2,6 +2,9 @@
 
 import { useMemo, useState, type CSSProperties } from 'react';
 import FormChat from './FormChat';
+import { DeleteRecord, FitUpload, GarminLink } from './RecordControls';
+import { FORM_RECORD_KEY } from '@/lib/form-record';
+import { RememberRecord } from '../SavedRecord';
 import {
   FORM_METRICS,
   fadeChange,
@@ -24,6 +27,14 @@ const RANGES = [
 ];
 const REVIEW_HEADINGS = ['What changed', 'What held up', 'What to work on', 'How sure this is'];
 const LONG_RUN_MINUTES = 60;
+
+/**
+ * Who the page is for. "owner": the site owner's runs, pulled with their Garmin Personal API key.
+ * "record": anyone's runs at a private link, from uploaded FIT files or a linked Garmin account.
+ */
+export type FormPageMode =
+  | { kind: 'owner'; linkPath: string }
+  | { kind: 'record'; id: string; garmin: { available: boolean; connectedAt?: string; status?: string } };
 
 const card: CSSProperties = {
   background: '#141414',
@@ -104,15 +115,17 @@ export default function RunningFormClient({
   initialUpdatedAt,
   initialChat,
   today,
-  linkPath,
+  mode,
 }: {
   initialRuns: RunForm[];
   initialReview?: FormReview;
   initialUpdatedAt?: string;
   initialChat: FormChatMessage[];
   today: string;
-  linkPath: string;
+  mode: FormPageMode;
 }) {
+  const record = mode.kind === 'record' ? mode : null;
+  const apiBase = record ? `/api/running-form/${record.id}` : '/api/form';
   const [runs, setRuns] = useState(initialRuns);
   const [review, setReview] = useState(initialReview);
   const [updatedAt, setUpdatedAt] = useState(initialUpdatedAt);
@@ -191,7 +204,7 @@ export default function RunningFormClient({
     setReviewing(true);
     setReviewError('');
     try {
-      const res = await fetch('/api/form/review', { method: 'POST' });
+      const res = await fetch(`${apiBase}/review`, { method: 'POST' });
       const data = await res.json();
       if (res.ok) setReview(data.review);
       else setReviewError(data.error ?? 'Could not write the review. Try again.');
@@ -202,8 +215,10 @@ export default function RunningFormClient({
   }
 
   async function share() {
-    const url = new URL(linkPath, window.location.origin).href;
-    const warning = 'Anyone with this link can see this page and use the chat, but not your plans.';
+    const url = new URL(mode.kind === 'owner' ? mode.linkPath : `/app/running-form/${mode.id}`, window.location.origin).href;
+    const warning = record
+      ? 'Anyone with this link can see and change this page. Share it only with people you trust, like your coach.'
+      : 'Anyone with this link can see this page and use the chat, but not your plans.';
     try {
       // Phones get their share sheet. Computers usually don't have one, so the link is copied.
       if (navigator.share) {
@@ -241,14 +256,38 @@ export default function RunningFormClient({
           Running form
         </h1>
         <p style={{ ...muted, marginBottom: '1.25rem' }}>
-          How your form is changing, from the activity files your Garmin recorded in the past 6
-          months. Walking and stops are left out.
+          {record
+            ? 'How your form is changing, from your watch\'s activity files for the past 6 months. Walking and stops are left out.'
+            : 'How your form is changing, from the activity files your Garmin recorded in the past 6 months. Walking and stops are left out.'}
         </p>
+        {record && <RememberRecord storageKey={FORM_RECORD_KEY} id={record.id} />}
 
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.75rem' }}>
-          <button type="button" onClick={analyze} disabled={syncing} style={{ ...button, opacity: syncing ? 0.6 : 1 }}>
-            {syncing ? 'Working…' : runs.length ? 'Check for new runs' : 'Analyze my runs'}
-          </button>
+          {record ? (
+            <>
+              <FitUpload
+                recordId={record.id}
+                buttonStyle={button}
+                label={runs.length ? 'Add more files' : 'Upload .fit files'}
+                onRuns={(next, at) => {
+                  setRuns(next);
+                  setUpdatedAt(at);
+                }}
+              />
+              {record.garmin.available && (
+                <GarminLink
+                  recordId={record.id}
+                  connectedAt={record.garmin.connectedAt}
+                  status={record.garmin.status}
+                  buttonStyle={secondaryButton}
+                />
+              )}
+            </>
+          ) : (
+            <button type="button" onClick={analyze} disabled={syncing} style={{ ...button, opacity: syncing ? 0.6 : 1 }}>
+              {syncing ? 'Working…' : runs.length ? 'Check for new runs' : 'Analyze my runs'}
+            </button>
+          )}
           <button type="button" onClick={share} style={secondaryButton}>
             Share
           </button>
@@ -264,12 +303,16 @@ export default function RunningFormClient({
         )}
 
         {runs.length === 0 ? (
-          <div style={{ ...card, marginTop: '1.5rem' }}>
-            <p style={muted}>
-              No runs yet. The first time takes a few minutes, because each run&apos;s file has to
-              be downloaded from Garmin. Keep this page open while it works.
-            </p>
-          </div>
+          record ? (
+            <UploadHelp garminAvailable={record.garmin.available} />
+          ) : (
+            <div style={{ ...card, marginTop: '1.5rem' }}>
+              <p style={muted}>
+                No runs yet. The first time takes a few minutes, because each run&apos;s file has to
+                be downloaded from Garmin. Keep this page open while it works.
+              </p>
+            </div>
+          )
         ) : (
           <>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', margin: '1.5rem 0 1rem' }}>
@@ -487,10 +530,45 @@ export default function RunningFormClient({
               Ask about a trend, a pace or a specific run. Each question sends your form numbers to
               Google Gemini.
             </p>
-            <FormChat initialMessages={initialChat} />
+            <FormChat
+              initialMessages={initialChat}
+              apiUrl={record ? `${apiBase}/chat?today=${today}` : undefined}
+            />
           </>
         )}
+        {record && <DeleteRecord recordId={record.id} />}
       </div>
+    </div>
+  );
+}
+
+/** How to get FIT files, shown on an empty form page. */
+function UploadHelp({ garminAvailable }: { garminAvailable: boolean }) {
+  const item: CSSProperties = { ...muted, margin: '0 0 0.5rem' };
+  return (
+    <div style={{ ...card, marginTop: '1.5rem', lineHeight: 1.5 }}>
+      <h2 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 0.75rem' }}>Add your runs</h2>
+      {garminAvailable && (
+        <p style={item}>
+          <strong style={{ color: '#f5f5f5' }}>Garmin:</strong> select Link Garmin. Your last 6 months
+          arrive in a few minutes, and new runs arrive after each watch sync.
+        </p>
+      )}
+      <p style={item}>
+        <strong style={{ color: '#f5f5f5' }}>One run at a time:</strong> in Garmin Connect on the web,
+        open a run, select the gear icon, then Export File (or Export Original). Coros, Suunto, Polar
+        and Wahoo can export .fit files too.
+      </p>
+      <p style={item}>
+        <strong style={{ color: '#f5f5f5' }}>Everything at once:</strong> request your data from your
+        Garmin account (Data Management, then Export Your Data). When the email arrives, unzip the
+        download and upload the ZIP files in DI_CONNECT/DI-Connect-Uploaded-Files.
+      </p>
+      <p style={{ ...muted, marginTop: '0.75rem' }}>
+        Your files are read in this browser. Only the form numbers are saved: no GPS track and no
+        file. Ground contact time, vertical oscillation and stride need a watch, chest strap or pod
+        that records running dynamics.
+      </p>
     </div>
   );
 }

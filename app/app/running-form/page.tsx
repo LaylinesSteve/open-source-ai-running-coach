@@ -23,7 +23,7 @@ export default async function RunningFormPage() {
       initialUpdatedAt={updatedAt}
       initialChat={chat}
       today={new Date().toISOString().slice(0, 10)}
-      linkPath={`/app/running-form?key=${formLinkKey()}`}
+      mode={{ kind: 'owner', linkPath: `/app/running-form?key=${formLinkKey()}` }}
     />
   );
 }
