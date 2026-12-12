@@ -40,8 +40,9 @@ const TOOLS: {
   {
     title: 'Running form analysis',
     visual: <FormVisual />,
-    badge: 'Coming soon',
-    body: 'See how your cadence, ground contact time and stride change at the same pace, using your Garmin data, then ask AI what to work on.',
+    body: 'See how your cadence, ground contact time and stride change at the same pace, using your watch’s .fit files, then ask AI what to work on.',
+    note: 'Free · No sign-up · Files stay on your device',
+    link: { label: 'Analyze my form', href: '/app/running-form/new' },
   },
   {
     title: 'Race courses in 3D',

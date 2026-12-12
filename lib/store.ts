@@ -2,7 +2,7 @@ import { Redis } from '@upstash/redis';
 import { createClient, type RedisClientType } from 'redis';
 import type { PlanWeek } from '@/lib/plan-generator';
 import type { WeeksSnapshot } from '@/lib/plan-weeks';
-import type { FormChatMessage, FormStore } from '@/lib/form-trends';
+import type { FormChatMessage, FormReview, FormStore, RunForm } from '@/lib/form-trends';
 import type { StrengthSession, StrengthWorkout } from '@/lib/strength';
 
 export interface PlanRecord {
@@ -216,14 +216,24 @@ async function getJson<T>(key: string): Promise<T | null> {
   return raw ? (JSON.parse(raw) as T) : null;
 }
 
-async function setJson(key: string, value: unknown): Promise<void> {
+async function setJson(key: string, value: unknown, ttlSec = TTL_SEC): Promise<void> {
   const upstash = getUpstashRedis();
   if (upstash) {
-    await upstash.set(key, value, { ex: TTL_SEC });
+    await upstash.set(key, value, { ex: ttlSec });
     return;
   }
   const client = await getNodeRedis();
-  await client?.set(key, JSON.stringify(value), { EX: TTL_SEC });
+  await client?.set(key, JSON.stringify(value), { EX: ttlSec });
+}
+
+async function deleteKeys(...keys: string[]): Promise<void> {
+  const upstash = getUpstashRedis();
+  if (upstash) {
+    await upstash.del(...keys);
+    return;
+  }
+  const client = await getNodeRedis();
+  await client?.del(keys);
 }
 
 export async function getFormStore(): Promise<FormStore> {
@@ -240,6 +250,91 @@ export async function getFormChat(): Promise<FormChatMessage[]> {
 
 export function setFormChat(messages: FormChatMessage[]): Promise<void> {
   return setJson(FORM_CHAT_KEY, messages);
+}
+
+/** A Garmin Connect Developer Program link. Tokens are sealed with lib/garmin-oauth.ts before they are stored. */
+export interface GarminLink {
+  userId: string;
+  accessToken: string;
+  refreshToken: string;
+  /** Epoch ms. */
+  accessExpiresAt: number;
+  refreshExpiresAt: number;
+  connectedAt: string;
+}
+
+/**
+ * Running form for one athlete, kept without an account: anyone with the record's link can open it.
+ * Runs come from uploaded FIT files or from a linked Garmin account.
+ */
+export interface FormRecord {
+  id: string;
+  createdAt: string;
+  runs: RunForm[];
+  review?: FormReview;
+  updatedAt?: string;
+  garmin?: GarminLink;
+}
+
+const FORM_RECORD_PREFIX = 'formrec:';
+/** Kept apart from the record, so a chat reply can't overwrite runs an upload is saving. */
+const FORM_RECORD_CHAT_PREFIX = 'formrecchat:';
+const GARMIN_USER_PREFIX = 'garminuser:';
+const GARMIN_AUTH_PREFIX = 'garminauth:';
+const GARMIN_AUTH_TTL_SEC = 15 * 60;
+export const FORM_RECORD_ID_RE = /^[a-f0-9]{12}$/;
+
+export async function getFormRecord(id: string): Promise<FormRecord | null> {
+  if (!FORM_RECORD_ID_RE.test(id)) return null;
+  return getJson<FormRecord>(FORM_RECORD_PREFIX + id);
+}
+
+export function setFormRecord(record: FormRecord): Promise<void> {
+  return setJson(FORM_RECORD_PREFIX + record.id, record);
+}
+
+export async function getFormRecordChat(id: string): Promise<FormChatMessage[]> {
+  if (!FORM_RECORD_ID_RE.test(id)) return [];
+  return (await getJson<FormChatMessage[]>(FORM_RECORD_CHAT_PREFIX + id)) ?? [];
+}
+
+export function setFormRecordChat(id: string, messages: FormChatMessage[]): Promise<void> {
+  return setJson(FORM_RECORD_CHAT_PREFIX + id, messages);
+}
+
+/** Removes the record, its chat and its Garmin user mapping. */
+export async function deleteFormRecord(record: FormRecord): Promise<void> {
+  const keys = [FORM_RECORD_PREFIX + record.id, FORM_RECORD_CHAT_PREFIX + record.id];
+  if (record.garmin) keys.push(GARMIN_USER_PREFIX + record.garmin.userId);
+  await deleteKeys(...keys);
+}
+
+/** Which form record a Garmin user's activity files go to. */
+export async function getGarminUserRecord(userId: string): Promise<string | null> {
+  return getJson<string>(GARMIN_USER_PREFIX + userId);
+}
+
+export function setGarminUserRecord(userId: string, recordId: string): Promise<void> {
+  return setJson(GARMIN_USER_PREFIX + userId, recordId);
+}
+
+export function deleteGarminUserRecord(userId: string): Promise<void> {
+  return deleteKeys(GARMIN_USER_PREFIX + userId);
+}
+
+/** The PKCE verifier and record for one Garmin sign-in, kept for 15 minutes under its state value. */
+export type GarminAuthState = { recordId: string; verifier: string };
+
+export function setGarminAuthState(state: string, value: GarminAuthState): Promise<void> {
+  return setJson(GARMIN_AUTH_PREFIX + state, value, GARMIN_AUTH_TTL_SEC);
+}
+
+/** Reads and removes the state, so a sign-in callback can be used only once. */
+export async function takeGarminAuthState(state: string): Promise<GarminAuthState | null> {
+  if (!/^[A-Za-z0-9_-]{20,100}$/.test(state)) return null;
+  const value = await getJson<GarminAuthState>(GARMIN_AUTH_PREFIX + state);
+  if (value) await deleteKeys(GARMIN_AUTH_PREFIX + state);
+  return value;
 }
 
 /**

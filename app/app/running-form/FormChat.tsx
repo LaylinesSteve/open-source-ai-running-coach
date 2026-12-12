@@ -5,7 +5,13 @@ import type { FormChatMessage } from '@/lib/form-trends';
 
 const MAX_MESSAGE_CHARS = 2000;
 
-export default function FormChat({ initialMessages }: { initialMessages: FormChatMessage[] }) {
+export default function FormChat({
+  initialMessages,
+  apiUrl = '/api/form/chat',
+}: {
+  initialMessages: FormChatMessage[];
+  apiUrl?: string;
+}) {
   const [messages, setMessages] = useState(initialMessages);
   const [draft, setDraft] = useState('');
   const [asking, setAsking] = useState<string | null>(null);
@@ -24,7 +30,7 @@ export default function FormChat({ initialMessages }: { initialMessages: FormCha
     setDraft('');
     setError('');
     try {
-      const res = await fetch('/api/form/chat', {
+      const res = await fetch(apiUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: text }),
@@ -52,7 +58,7 @@ export default function FormChat({ initialMessages }: { initialMessages: FormCha
 
   async function clear() {
     setError('');
-    const res = await fetch('/api/form/chat', { method: 'DELETE' }).catch(() => null);
+    const res = await fetch(apiUrl, { method: 'DELETE' }).catch(() => null);
     if (res?.ok) setMessages([]);
     else setError('Could not clear the chat. Try again.');
   }

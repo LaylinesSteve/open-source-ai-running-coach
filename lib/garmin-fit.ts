@@ -1,8 +1,8 @@
 /**
- * Reads running form from a Garmin activity download (a ZIP holding a FIT file).
- * Only the metrics named here are read, so GPS and device details in the file are never kept.
+ * Reads running form from FIT activity files: a Garmin download (a ZIP holding a FIT file),
+ * or files an athlete uploads. Only the metrics named here are read, so GPS and device details
+ * in the file are never kept. Runs in the browser and on the server.
  */
-import { Buffer } from 'node:buffer';
 import { unzipSync } from 'fflate';
 import FitParser from 'fit-file-parser';
 import type { Averages, FormMetric, RunForm } from '@/lib/form-trends';
@@ -119,18 +119,33 @@ function fade(samples: Sample[]): RunForm['fade'] {
   return { first: average(first), last: average(last) };
 }
 
-/** Form numbers for one run. A run with no usable data comes back empty, so it isn't downloaded again. */
-export async function analyzeRun(
-  run: Pick<RunForm, 'id' | 'date' | 'type'>,
-  zip: Uint8Array
-): Promise<RunForm> {
-  const fit = Object.entries(unzipSync(zip)).find(([name]) => /\.fit$/i.test(name))?.[1];
-  if (!fit) throw new Error('Garmin activity download has no FIT file');
+function isFit(bytes: Uint8Array): boolean {
+  return bytes.length >= 12 && String.fromCharCode(...bytes.subarray(8, 12)) === '.FIT';
+}
 
-  const parsed = await new FitParser({ mode: 'list', speedUnit: 'm/s', lengthUnit: 'm' }).parseAsync(
-    Buffer.from(fit)
-  );
-  const records = (parsed.records ?? []) as unknown as FitRecord[];
+function isZip(bytes: Uint8Array): boolean {
+  return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
+}
+
+/**
+ * The FIT files in an upload. Takes a FIT file, a ZIP of FIT files, or a ZIP of ZIPs
+ * (Garmin's full account export nests them one level deep). Other entries are skipped unread.
+ */
+export function fitFilesIn(bytes: Uint8Array, depth = 0): Uint8Array[] {
+  if (isFit(bytes)) return [bytes];
+  if (!isZip(bytes) || depth > 1) return [];
+  const entries = unzipSync(bytes, { filter: (file) => /\.(fit|zip)$/i.test(file.name) });
+  return Object.values(entries).flatMap((entry) => fitFilesIn(entry, depth + 1));
+}
+
+type ParsedFit = {
+  records?: unknown[];
+  sessions?: { sport?: unknown; sub_sport?: unknown; start_time?: unknown }[];
+  activity?: { local_timestamp?: unknown; timestamp?: unknown };
+};
+
+function formFrom(parsed: ParsedFit, run: Pick<RunForm, 'id' | 'date' | 'type'>): RunForm {
+  const records = (parsed.records ?? []) as FitRecord[];
   const samples = toSamples(records);
   const distance = Math.max(0, ...records.map((record) => record.distance ?? 0));
 
@@ -142,4 +157,58 @@ export async function analyzeRun(
     bands: byPace(samples),
     fade: fade(samples),
   };
+}
+
+function parseFit(fit: Uint8Array): Promise<ParsedFit> {
+  // An exact ArrayBuffer copy, because the parser's types take ArrayBuffer or Node's Buffer only.
+  const bytes = fit.buffer.slice(fit.byteOffset, fit.byteOffset + fit.byteLength) as ArrayBuffer;
+  return new FitParser({ mode: 'list', speedUnit: 'm/s', lengthUnit: 'm' }).parseAsync(bytes) as Promise<ParsedFit>;
+}
+
+function toDate(value: unknown): Date | null {
+  const date = value instanceof Date ? value : typeof value === 'string' || typeof value === 'number' ? new Date(value) : null;
+  return date && Number.isFinite(date.getTime()) ? date : null;
+}
+
+/** YYYY-MM-DD of a moment in a time zone. */
+function dayIn(date: Date, timeZone?: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+}
+
+/**
+ * Form numbers for one FIT file of unknown origin, or null when it isn't a run.
+ * The run's id is its start time in seconds, so the same run is never stored twice,
+ * whether it was uploaded or came from Garmin. The date is the athlete's local day:
+ * from the file's local time when the watch wrote one, else from `timeZone`.
+ */
+export async function analyzeFit(fit: Uint8Array, timeZone?: string): Promise<RunForm | null> {
+  const parsed = await parseFit(fit);
+  const session = parsed.sessions?.[0];
+  const sport = String(session?.sport ?? '');
+  if (sport !== 'running') return null;
+
+  const start = toDate(session?.start_time) ?? toDate((parsed.records?.[0] as FitRecord | undefined)?.timestamp);
+  if (!start) return null;
+  // FIT local times are written as if they were UTC, so reading them in UTC gives the local day.
+  const local = toDate(parsed.activity?.local_timestamp);
+  const end = toDate(parsed.activity?.timestamp);
+  const date =
+    local && end && Math.abs(local.getTime() - end.getTime()) < 15 * 60 * 60 * 1000
+      ? dayIn(new Date(local.getTime() - (end.getTime() - start.getTime())), 'UTC')
+      : dayIn(start, timeZone);
+  const subSport = String(session?.sub_sport ?? '');
+  const type = ['trail', 'treadmill', 'track'].includes(subSport) ? `${subSport}_running` : 'running';
+
+  const form = formFrom(parsed, { id: Math.floor(start.getTime() / 1000), date, type });
+  return form.runningMinutes > 0 ? form : null;
+}
+
+/** Form numbers for one run. A run with no usable data comes back empty, so it isn't downloaded again. */
+export async function analyzeRun(
+  run: Pick<RunForm, 'id' | 'date' | 'type'>,
+  zip: Uint8Array
+): Promise<RunForm> {
+  const fit = fitFilesIn(zip)[0];
+  if (!fit) throw new Error('Garmin activity download has no FIT file');
+  return formFrom(await parseFit(fit), run);
 }
