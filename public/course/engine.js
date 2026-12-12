@@ -223,38 +223,176 @@ function render(D) {
       scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 2, 3.6, 8, false), new THREE.MeshBasicMaterial({ color: s.col })));
     });
 
-    // little runner
-    const runner = new THREE.Group(), rig = new THREE.Group(); runner.add(rig); scene.add(runner);
+    // ---------- runner ----------
+    // The visitor can pick a character and design the runner. The design is saved in the browser, for all races.
+    const SWATCH = ['#f3c623', '#ffffff', '#e5484d', '#ff7a59', '#4ea3ff', '#2fa36b', '#7a4fd0', '#ff7ac6', '#22405f', '#1b1b1b'];
+    const LOOKS = {
+      character: ['runner', 'dinosaur', 'bigfoot', 'santa'],
+      skin: ['#f6c9a0', '#ffdfc4', '#e0ac69', '#c68642', '#8d5524', '#5c3a21'],
+      hairStyle: ['bun', 'short', 'ponytail', 'bald'],
+      hair: ['#4a3020', '#1b1b1b', '#8b5a2b', '#d9b36c', '#b5482f', '#c9c9c9', '#7a4fd0'],
+      hat: ['band', 'cap', 'beanie', 'none'],
+      hatColor: SWATCH,
+      shirt: ['#ff7a59', ...SWATCH.filter(c => c != '#ff7a59')],
+      sleeves: ['short', 'long'],
+      pants: ['shorts', 'tights'],
+      shorts: ['#22405f', ...SWATCH.filter(c => c != '#22405f')],
+      shoes: SWATCH,
+      poles: ['none', 'poles'],
+    };
+    const NAMES = { character: 'Character', skin: 'Skin', hairStyle: 'Hair', hair: 'Hair colour', hat: 'Headwear', hatColor: 'Headwear colour', shirt: 'Top', sleeves: 'Sleeves', pants: 'Pants', shorts: 'Pants colour', shoes: 'Shoes', poles: 'Poles' };
+    const WORDS = { runner: 'Runner', dinosaur: 'Dinosaur', bigfoot: 'Bigfoot', santa: 'Santa', bun: 'Bun', short: 'Short', ponytail: 'Ponytail', bald: 'None', band: 'Headband', cap: 'Cap', beanie: 'Beanie', none: 'None', long: 'Long', shorts: 'Shorts', tights: 'Tights', poles: 'Poles' };
+    const LOOK_KEY = 'course-runner';
+    const look = {}; Object.keys(LOOKS).forEach(k => look[k] = LOOKS[k][0]);
+    try { const saved = JSON.parse(localStorage.getItem(LOOK_KEY) || '{}'); Object.keys(LOOKS).forEach(k => { if (LOOKS[k].includes(saved[k])) look[k] = saved[k]; }); } catch (e) { /* no saved design */ }
+
     const Mt = c => new THREE.MeshLambertMaterial({ color: c }), Mb = c => new THREE.MeshBasicMaterial({ color: c });
     const add = (g, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
-    const skin = Mt('#f6c9a0'), shirt = Mt('#ff7a59'), shorts = Mt('#22405f'), shoe = Mt('#f3c623'), hair = Mt('#4a3020');
-    add(rig, new THREE.CylinderGeometry(4.2, 4.8, 10, 16), shirt, 0, 15.5, 0);
-    add(rig, new THREE.SphereGeometry(4.2, 16, 10), shirt, 0, 20.4, 0).scale.y = .45;
-    add(rig, new THREE.CylinderGeometry(4.9, 4.9, 3.4, 16), shorts, 0, 10.6, 0);
-    add(rig, new THREE.BoxGeometry(4.6, 3.6, .4), Mb('#ffffff'), 0, 15.8, 4.6);
-    add(rig, new THREE.BoxGeometry(2.8, .6, .2), Mb('#22405f'), 0, 15.6, 4.85);
-    const head = new THREE.Group(); head.position.y = 28; rig.add(head);
-    add(head, new THREE.SphereGeometry(7, 24, 18), skin, 0, 0, 0);
-    add(head, new THREE.SphereGeometry(7.25, 24, 18, 0, Math.PI * 2, 0, Math.PI * .42), hair, 0, .4, -.6);
-    const band = add(head, new THREE.TorusGeometry(7.05, 1.05, 8, 28), shoe, 0, 1.9, 0); band.rotation.x = Math.PI / 2;
-    add(head, new THREE.SphereGeometry(2.1, 10, 8), hair, 0, 3.2, -7).scale.set(1, 1.4, 1);
-    [-2.5, 2.5].forEach(x => { add(head, new THREE.SphereGeometry(1.05, 10, 8), Mb('#1b1b1b'), x, -.2, 6.55); add(head, new THREE.SphereGeometry(.35, 6, 6), Mb('#ffffff'), x + .35, .25, 7.5); add(head, new THREE.SphereGeometry(1.2, 10, 8), Mb('#ff9b9b'), x * 1.55, -2.2, 5.6).scale.z = .4; });
-    const smile = add(head, new THREE.TorusGeometry(1.4, .32, 6, 16, Math.PI), Mb('#7a2b2b'), 0, -2.6, 6.6); smile.rotation.z = Math.PI;
-    const limb = (x, y, len, r, mat, end, endMat) => { const p = new THREE.Group(); p.position.set(x, y, 0); rig.add(p); add(p, new THREE.CylinderGeometry(r, r * .9, len, 10), mat, 0, -len / 2, 0); const e = add(p, end, endMat, 0, -len - .6, 0); return [p, e]; };
-    const [legL, shoeL] = limb(-2.2, 10, 8.6, 1.7, skin, new THREE.BoxGeometry(3.2, 2.2, 5.4), shoe), [legR, shoeR] = limb(2.2, 10, 8.6, 1.7, skin, new THREE.BoxGeometry(3.2, 2.2, 5.4), shoe);
-    shoeL.position.z = shoeR.position.z = 1;
-    const [armL] = limb(-5.4, 19.6, 7.6, 1.35, skin, new THREE.SphereGeometry(1.7, 10, 8), skin), [armR] = limb(5.4, 19.6, 7.6, 1.35, skin, new THREE.SphereGeometry(1.7, 10, 8), skin);
-    armL.rotation.z = -.25; armR.rotation.z = .25;
+    const Sph = (r, w, h) => new THREE.SphereGeometry(r, w || 16, h || 12), Cyl = (a, b, h, n) => new THREE.CylinderGeometry(a, b, h, n || 14), Box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
+    const WHITE = Mb('#ffffff'), BLACK = Mb('#1b1b1b');
+    // an arm or a leg: a group at the joint, so the limb swings from the joint
+    const limb = (rig, x, y, len, r, mat, end, endMat) => { const p = new THREE.Group(); p.position.set(x, y, 0); rig.add(p); add(p, Cyl(r, r * .9, len, 10), mat, 0, -len / 2, 0); const e = add(p, end, endMat, 0, -len - .6, 0); return [p, e]; };
+    const eyes = (head, x, y, z, r) => [-x, x].forEach(ex => { add(head, Sph(r, 10, 8), BLACK, ex, y, z); add(head, Sph(r / 3, 6, 6), WHITE, ex + r / 3, y + r * .45, z + r * .9); });
+
+    // a person. The designer and Santa both use it, with different materials and parts.
+    function person(m, o) {
+      const group = new THREE.Group(), rig = new THREE.Group(); group.add(rig);
+      add(rig, Cyl(4.2, 4.8, 10, 16), m.shirt, 0, 15.5, 0);
+      add(rig, Sph(4.2, 16, 10), m.shirt, 0, 20.4, 0).scale.y = .45;
+      add(rig, Cyl(4.9, 4.9, 3.4, 16), m.pants, 0, 10.6, 0);
+      const head = new THREE.Group(); head.position.y = 28; rig.add(head);
+      add(head, Sph(7, 24, 18), m.skin, 0, 0, 0);
+      if (o.hairStyle != 'bald' && o.hat != 'cap' && o.hat != 'beanie' && !o.santa) add(head, new THREE.SphereGeometry(7.25, 24, 18, 0, Math.PI * 2, 0, Math.PI * .42), m.hair, 0, .4, -.6);
+      if (o.hairStyle == 'bun') add(head, Sph(2.1, 10, 8), m.hair, 0, 3.2, -7).scale.set(1, 1.4, 1);
+      if (o.hairStyle == 'ponytail') { const t = add(head, Sph(1.9, 10, 8), m.hair, 0, -2.4, -7.6); t.scale.set(1, 3, 1); t.rotation.x = -.35; }
+      if (o.hat == 'band') add(head, new THREE.TorusGeometry(7.05, 1.05, 8, 28), m.hat, 0, 1.9, 0).rotation.x = Math.PI / 2;
+      if (o.hat == 'cap') { add(head, new THREE.SphereGeometry(7.45, 24, 14, 0, Math.PI * 2, 0, Math.PI * .4), m.hat, 0, .6, 0); add(head, new THREE.CylinderGeometry(4.6, 4.6, .7, 20, 1, false, -Math.PI / 2, Math.PI), m.hat, 0, 2.6, 6.2); }
+      if (o.hat == 'beanie') { add(head, new THREE.SphereGeometry(7.5, 24, 14, 0, Math.PI * 2, 0, Math.PI * .47), m.hat, 0, .3, -.2); add(head, new THREE.TorusGeometry(7.15, 1.2, 8, 28), m.hat, 0, 1.2, -.2).rotation.x = Math.PI / 2; add(head, Sph(1.9, 10, 8), m.hat, 0, 8.2, -.2); }
+      eyes(head, 2.5, -.2, 6.55, 1.05);
+      [-2.5, 2.5].forEach(x => add(head, Sph(1.2, 10, 8), Mb('#ff9b9b'), x * 1.55, -2.2, 5.6).scale.z = .4);
+      if (o.santa) {
+        // red hat with a white brim and a white ball, a beard, a belt and white trim
+        const hat = add(head, new THREE.ConeGeometry(6.9, 12, 20), m.shirt, 0, 8.6, -1.4); hat.rotation.x = -.35;
+        add(head, new THREE.TorusGeometry(7.0, 1.5, 8, 28), WHITE, 0, 3.4, -.2).rotation.x = Math.PI / 2;
+        add(head, Sph(2, 10, 8), WHITE, 0, 13.6, -5.2);
+        add(head, Sph(4.6, 16, 12), WHITE, 0, -4.4, 4.2).scale.set(1.15, 1, .7);
+        add(head, Sph(1.3, 10, 8), Mb('#e9a08a'), 0, -1.6, 7);
+        add(rig, Cyl(5.05, 5.05, 1.5, 16), BLACK, 0, 12.6, 0); add(rig, Box(2.6, 2.2, .5), Mb('#f3c623'), 0, 12.6, 5);
+        add(rig, Cyl(5.1, 5.1, 1.1, 16), WHITE, 0, 9.2, 0); add(rig, Box(1.6, 8, .4), WHITE, 0, 17, 4.5);
+      } else {
+        const smile = add(head, new THREE.TorusGeometry(1.4, .32, 6, 16, Math.PI), Mb('#7a2b2b'), 0, -2.6, 6.6); smile.rotation.z = Math.PI;
+        add(rig, Box(4.6, 3.6, .4), WHITE, 0, 15.8, 4.6); add(rig, Box(2.8, .6, .2), Mb('#22405f'), 0, 15.6, 4.85); // race bib
+      }
+      const [legL, shoeL] = limb(rig, -2.2, 10, 8.6, 1.7, m.leg, Box(3.2, 2.2, 5.4), m.shoes), [legR, shoeR] = limb(rig, 2.2, 10, 8.6, 1.7, m.leg, Box(3.2, 2.2, 5.4), m.shoes);
+      shoeL.position.z = shoeR.position.z = 1;
+      const [armL] = limb(rig, -5.4, 19.6, 7.6, 1.35, m.arm, Sph(1.7, 10, 8), o.santa ? WHITE : m.skin), [armR] = limb(rig, 5.4, 19.6, 7.6, 1.35, m.arm, Sph(1.7, 10, 8), o.santa ? WHITE : m.skin);
+      if (o.poles == 'poles') [armL, armR].forEach(a => { add(a, Cyl(.38, .3, 16, 8), Mb('#c9ced6'), 0, -13.2, 1.2).rotation.x = .12; add(a, Cyl(.6, .6, 3, 8), BLACK, 0, -7, .4).rotation.x = .12; });
+      return { group, rig, head, legL, legR, armL, armR, poles: o.poles == 'poles' };
+    }
+    function bigfoot() {
+      const fur = Mt('#5b3a21'), face = Mt('#8a6242'), dark = Mt('#3d2615');
+      const group = new THREE.Group(), rig = new THREE.Group(); group.add(rig);
+      add(rig, Cyl(6.4, 7, 13, 16), fur, 0, 17, 0); add(rig, Sph(6.4, 16, 10), fur, 0, 23.4, 0).scale.y = .55;
+      add(rig, Sph(4.6, 14, 10), face, 0, 17.5, 3.6).scale.set(1, 1.2, .6);
+      const head = new THREE.Group(); head.position.y = 30.5; rig.add(head);
+      add(head, Sph(6, 20, 16), fur, 0, 0, 0).scale.set(1, 1.18, 1);
+      add(head, Sph(4.3, 16, 12), face, 0, -1, 2.6).scale.set(1, 1, .75);
+      add(head, Box(7.4, 1.4, 1.6), dark, 0, 1.5, 5.1); eyes(head, 2, .1, 5.5, .8);
+      add(head, Sph(1, 8, 8), dark, 0, -1.6, 6); add(head, Box(3.2, .5, .3), dark, 0, -3.4, 5.4);
+      const [legL, footL] = limb(rig, -3.2, 11, 9, 2.7, fur, Box(4.8, 2.4, 8.4), dark), [legR, footR] = limb(rig, 3.2, 11, 9, 2.7, fur, Box(4.8, 2.4, 8.4), dark);
+      footL.position.z = footR.position.z = 2;
+      const [armL] = limb(rig, -7.8, 22.5, 12, 2.1, fur, Sph(2.5, 10, 8), dark), [armR] = limb(rig, 7.8, 22.5, 12, 2.1, fur, Sph(2.5, 10, 8), dark);
+      return { group, rig, head, legL, legR, armL, armR };
+    }
+    function dinosaur() {
+      const skin = Mt('#4caf50'), belly = Mt('#cfe8a3'), spike = Mt('#ff9800');
+      const group = new THREE.Group(), rig = new THREE.Group(); group.add(rig);
+      add(rig, Sph(7, 18, 14), skin, 0, 17, -1).scale.set(1, 1.2, 1.3);
+      add(rig, Sph(5.6, 16, 12), belly, 0, 16, 2.6).scale.set(.85, 1.1, 1);
+      const tail = add(rig, new THREE.ConeGeometry(4.6, 18, 14), skin, 0, 13, -13); tail.rotation.x = -Math.PI / 2 - .25;
+      [[23.5, -5.2], [19.5, -8.6], [15.5, -11.4], [13, -15.5]].forEach(([y, z], k) => add(rig, new THREE.ConeGeometry(1.5 - k * .15, 3.4 - k * .3, 8), spike, 0, y, z).rotation.x = -.7 - k * .25);
+      const head = new THREE.Group(); head.position.set(0, 28, 3); rig.add(head);
+      add(head, Sph(5.6, 18, 14), skin, 0, 0, 0).scale.set(1, .92, 1.1);
+      add(head, Sph(4, 16, 12), skin, 0, -1.4, 6).scale.set(1, .7, 1.35);
+      add(head, Box(6.2, .9, 6.4), WHITE, 0, -3.6, 6.2); add(head, Sph(3.6, 14, 10), skin, 0, -4.9, 5.6).scale.set(.95, .4, 1.35);
+      [-1.4, 1.4].forEach(x => add(head, Sph(.5, 6, 6), BLACK, x, -.2, 11));
+      [-3.2, 3.2].forEach(x => { add(head, Sph(1.7, 10, 8), WHITE, x, 2.6, 3.6); add(head, Sph(.9, 8, 8), BLACK, x * 1.1, 2.8, 4.9); });
+      [3.4, 0].forEach((y, k) => add(head, new THREE.ConeGeometry(1.3, 2.8, 8), spike, 0, 5.2 - k * 1.2, -1.6 - k * 3).rotation.x = -.5 - k * .5);
+      const [legL, footL] = limb(rig, -3.9, 11, 8.6, 2.6, skin, Box(4.4, 2.2, 7.2), skin), [legR, footR] = limb(rig, 3.9, 11, 8.6, 2.6, skin, Box(4.4, 2.2, 7.2), skin);
+      footL.position.z = footR.position.z = 1.8;
+      const [armL] = limb(rig, -5.6, 19, 4.4, 1.1, skin, Sph(1.3, 8, 8), skin), [armR] = limb(rig, 5.6, 19, 4.4, 1.1, skin, Sph(1.3, 8, 8), skin);
+      armL.position.z = armR.position.z = 4.5;
+      return { group, rig, head, legL, legR, armL, armR, shortArms: true };
+    }
+
+    // the runner on the map and the runner in the designer share these materials
+    const mats = { skin: Mt('#fff'), shirt: Mt('#fff'), pants: Mt('#fff'), shoes: Mt('#fff'), hair: Mt('#fff'), hat: Mt('#fff'), arm: Mt('#fff'), leg: Mt('#fff') };
+    const SANTA = { skin: Mt('#f6c9a0'), shirt: Mt('#c1272d'), pants: Mt('#c1272d'), shoes: Mt('#1b1b1b'), hair: Mt('#ffffff'), hat: Mt('#c1272d'), arm: Mt('#c1272d'), leg: Mt('#c1272d') };
+    const build = () => look.character == 'dinosaur' ? dinosaur() : look.character == 'bigfoot' ? bigfoot() : look.character == 'santa' ? person(SANTA, { santa: true }) : person(mats, look);
+    // a slot is one place that shows the runner. The model in it changes with the design.
+    const slots = [];
+    const slot = () => { const s = { holder: new THREE.Group(), r: null, phase: 0 }; slots.push(s); return s; };
+    function applyLook() {
+      ['skin', 'shirt', 'shoes', 'hair'].forEach(k => mats[k].color.set(look[k])); mats.hat.color.set(look.hatColor); mats.pants.color.set(look.shorts);
+      mats.arm.color.set(look.sleeves == 'long' ? look.shirt : look.skin); mats.leg.color.set(look.pants == 'tights' ? look.shorts : look.skin);
+      slots.forEach(s => {
+        if (s.r) { s.holder.remove(s.r.group); s.r.group.traverse(o => o.geometry && o.geometry.dispose()); }
+        s.r = build(); s.holder.add(s.r.group);
+      });
+    }
+    // move the arms and legs: a run when the runner moves, a wave when the runner stands
+    function pose(s, dt, moving) {
+      const r = s.r; s.phase += dt * (moving ? 11 : 2.2); const ph = s.phase, arm = r.shortArms ? .5 : .9;
+      if (moving) { const sw = Math.sin(ph); r.legL.rotation.x = sw * .85; r.legR.rotation.x = -sw * .85; r.armL.rotation.x = -sw * arm; r.armR.rotation.x = sw * arm; r.armL.rotation.z = -.25; r.armR.rotation.z = .25; r.rig.position.y = Math.abs(Math.cos(ph)) * 2.6; r.rig.rotation.x = .12; r.head.rotation.z = 0; }
+      else {
+        r.legL.rotation.x *= .85; r.legR.rotation.x *= .85; r.armL.rotation.x *= .85; r.armL.rotation.z = -.25; r.rig.position.y = Math.sin(ph) * .5; r.rig.rotation.x *= .85; r.head.rotation.z = Math.sin(ph * 1.2) * .12;
+        // a runner with poles keeps the poles on the ground. All others wave.
+        if (r.poles) { r.armR.rotation.x *= .85; r.armR.rotation.z = .25; } else { r.armR.rotation.x = 0; r.armR.rotation.z = 2.5 + Math.sin(ph * 2.4) * .45; }
+      }
+    }
+    const me = slot(), runner = me.holder; scene.add(runner);
     const halo = new THREE.Mesh(new THREE.RingGeometry(7, 10, 32), new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: .6, side: THREE.DoubleSide })); halo.rotation.x = -Math.PI / 2; scene.add(halo);
     const shadow = new THREE.Mesh(new THREE.CircleGeometry(6, 24), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: .3 })); shadow.rotation.x = -Math.PI / 2; runner.add(shadow); shadow.position.y = .3;
-    let phase = 0, heading = 0;
+    let heading = 0;
     function animRunner(dt, moving) {
-      phase += dt * (moving ? 11 : 2.2);
-      if (moving) { const sw = Math.sin(phase); legL.rotation.x = sw * .85; legR.rotation.x = -sw * .85; armL.rotation.x = -sw * .9; armR.rotation.x = sw * .9; armR.rotation.z = .25; rig.position.y = Math.abs(Math.cos(phase)) * 2.6; rig.rotation.x = .12; head.rotation.z = 0; }
-      else { legL.rotation.x *= .85; legR.rotation.x *= .85; armL.rotation.x *= .85; armR.rotation.x = 0; armR.rotation.z = 2.5 + Math.sin(phase * 2.4) * .45; rig.position.y = Math.sin(phase) * .5; rig.rotation.x *= .85; head.rotation.z = Math.sin(phase * 1.2) * .12; }
-      const want = moving ? heading : Math.atan2(cam.position.x - runner.position.x, cam.position.z - runner.position.z); let d = want - runner.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); runner.rotation.y += d * Math.min(1, dt * 6);
-      const sc = clamp(cam.position.distanceTo(runner.position) / 300, 1, 7); runner.scale.setScalar(sc); halo.scale.setScalar(sc * (1 + .12 * Math.sin(phase * 3)));
+      pose(me, dt, moving);
+      // the whole runner always faces along the trail, in the direction of the race
+      let d = heading - runner.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); runner.rotation.y += d * Math.min(1, dt * 6);
+      const sc = clamp(cam.position.distanceTo(runner.position) / 300, 1, 7); runner.scale.setScalar(sc); halo.scale.setScalar(sc * (1 + .12 * Math.sin(me.phase * 3)));
     }
+
+    // runner designer: a small 3D view of the runner and one row of choices for each part
+    {
+      const box = $('lookOpts'), pcv = $('lookCv');
+      const draw = () => {
+        // the parts of the runner show only for the "Runner" character
+        box.innerHTML = Object.keys(LOOKS).filter(k => k == 'character' || look.character == 'runner').map(k => `<div class="lk"><span>${NAMES[k]}</span><div role="radiogroup" aria-label="${NAMES[k]}">${LOOKS[k].map(v => v[0] == '#'
+          ? `<button type="button" class="sw" role="radio" aria-checked="${look[k] == v}" aria-label="${NAMES[k]} ${v}" data-k="${k}" data-v="${v}" style="background:${v}"></button>`
+          : `<button type="button" class="ch" role="radio" aria-checked="${look[k] == v}" data-k="${k}" data-v="${v}">${WORDS[v]}</button>`).join('')}</div></div>`).join('');
+      };
+      box.onclick = e => { const b = e.target.closest('button[data-k]'); if (!b) return; look[b.dataset.k] = b.dataset.v; try { localStorage.setItem(LOOK_KEY, JSON.stringify(look)); } catch (err) { /* private mode */ } applyLook(); draw(); };
+      $('lookReset').onclick = () => { Object.keys(LOOKS).forEach(k => look[k] = LOOKS[k][0]); try { localStorage.removeItem(LOOK_KEY); } catch (err) { /* private mode */ } applyLook(); draw(); };
+      draw(); $('lookSec').hidden = false;
+
+      // the small view draws only while it is on the screen
+      const model = slot();
+      const pR = new THREE.WebGLRenderer({ canvas: pcv, antialias: true, alpha: true }); pR.setPixelRatio(Math.min(2, devicePixelRatio));
+      const pScene = new THREE.Scene(), pCam = new THREE.PerspectiveCamera(30, 1, 1, 500);
+      pScene.add(new THREE.HemisphereLight('#f4f0dc', '#203024', .7)); const pSun = new THREE.DirectionalLight('#fff4d8', .9); pSun.position.set(-40, 80, 60); pScene.add(pSun);
+      pScene.add(model.holder); pCam.position.set(0, 27, 104); pCam.lookAt(0, 18, 0);
+      let seen = false, pLast = 0, turn = .5, grab = null;
+      new IntersectionObserver(es => { seen = es[0].isIntersecting; if (seen) { pLast = performance.now(); requestAnimationFrame(pLoop); } }).observe(pcv);
+      function pLoop(now) {
+        if (!seen) return; const dt = Math.min(.1, (now - pLast) / 1000); pLast = now;
+        const w = pcv.clientWidth, h = pcv.clientHeight; if (pcv.width != Math.round(w * pR.getPixelRatio())) { pR.setSize(w, h, false); pCam.aspect = w / h; pCam.updateProjectionMatrix(); }
+        if (!grab) turn += dt * .5; model.holder.rotation.y = turn; pose(model, dt, true); pR.render(pScene, pCam); requestAnimationFrame(pLoop);
+      }
+      // drag to turn the runner
+      pcv.addEventListener('pointerdown', e => { grab = { x: e.clientX, t: turn }; pcv.setPointerCapture(e.pointerId); });
+      pcv.addEventListener('pointermove', e => { if (grab) turn = grab.t + (e.clientX - grab.x) * .02; });
+      pcv.addEventListener('pointerup', () => grab = null); pcv.addEventListener('pointercancel', () => grab = null);
+    }
+    applyLook();
 
     // pins: one for each place. Stops at the same place share a pin.
     const LOCS = [];
