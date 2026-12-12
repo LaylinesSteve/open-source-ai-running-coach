@@ -1,4 +1,5 @@
 /** Running form data shared by the sync route, the page and the AI review. Safe to import in the browser. */
+import type { VideoCheck } from '@/lib/video-form';
 
 export type FormMetric =
   | 'cadence'
@@ -32,6 +33,8 @@ export type FormChatMessage = { role: 'user' | 'assistant'; content: string; at:
 
 export type FormStore = {
   runs: RunForm[];
+  /** Video form checks, newest first. The type lives in lib/video-form.ts. */
+  videoChecks?: VideoCheck[];
   pending: { id: number; date: string; type: string }[];
   review?: FormReview;
   updatedAt?: string;

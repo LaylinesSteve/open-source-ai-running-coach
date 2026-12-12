@@ -4,6 +4,7 @@ import type { PlanWeek } from '@/lib/plan-generator';
 import type { WeeksSnapshot } from '@/lib/plan-weeks';
 import type { FormChatMessage, FormReview, FormStore, RunForm } from '@/lib/form-trends';
 import type { StrengthSession, StrengthWorkout } from '@/lib/strength';
+import type { VideoCheck } from '@/lib/video-form';
 
 export interface PlanRecord {
   id: string;
@@ -271,6 +272,8 @@ export interface FormRecord {
   id: string;
   createdAt: string;
   runs: RunForm[];
+  /** Video form checks, newest first. */
+  videoChecks?: VideoCheck[];
   review?: FormReview;
   updatedAt?: string;
   garmin?: GarminLink;

@@ -11,6 +11,7 @@
     "build-race-map": "node scripts/build-race-map.mjs"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "^1.4.0",
     "@upstash/redis": "^1.28.0",
     "fflate": "^0.8.3",
     "fit-file-parser": "^6.2.7",

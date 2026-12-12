@@ -13,8 +13,8 @@ export async function POST(request: Request) {
   return formChatResponse(
     request,
     async () => {
-      const [{ runs }, history] = await Promise.all([getFormStore(), getFormChat()]);
-      return { runs, history };
+      const [{ runs, videoChecks }, history] = await Promise.all([getFormStore(), getFormChat()]);
+      return { runs, checks: videoChecks, history };
     },
     setFormChat,
     daysAgo(0)

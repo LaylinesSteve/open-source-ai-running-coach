@@ -10,5 +10,5 @@ export async function POST() {
     return NextResponse.json({ error: 'Enter your passkey to continue.' }, { status: 401 });
   }
   const store = await getFormStore();
-  return formReviewResponse(store.runs, (review) => setFormStore({ ...store, review }));
+  return formReviewResponse(store.runs, store.videoChecks, (review) => setFormStore({ ...store, review }));
 }

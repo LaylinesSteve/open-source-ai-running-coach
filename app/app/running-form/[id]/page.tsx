@@ -30,6 +30,7 @@ export default async function FormRecordPage({
       initialReview={record.review}
       initialUpdatedAt={record.updatedAt}
       initialChat={chat}
+      initialVideoChecks={record.videoChecks ?? []}
       today={new Date().toISOString().slice(0, 10)}
       mode={{
         kind: 'record',
