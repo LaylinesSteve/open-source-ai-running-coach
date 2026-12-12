@@ -15,6 +15,15 @@ button,select,input{font:inherit}
 .top h1{font-size:22px}
 .top h1 b{color:var(--blaze);font-weight:700}
 .top span{font-size:13px;color:#a9b6a7}
+.menu{position:relative;margin-left:auto;align-self:center}
+#optBtn{min-height:36px;padding:0 14px;border-radius:8px;border:1px solid #ffffff30;background:#ffffff12;color:#fff;font:600 14px Barlow,sans-serif;cursor:pointer}
+#optBtn::after{content:" ▾"}
+#optBtn[aria-expanded=true]{background:#fff;color:#111}
+#optMenu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;min-width:210px;padding:6px;border-radius:10px;border:1px solid #ffffff30;background:#0b150f;box-shadow:0 8px 24px #0008}
+#optMenu>*{display:block;width:100%;min-height:42px;padding:0 12px;border:0;border-radius:6px;background:none;color:#eef1e6;font:500 15px/42px Barlow,sans-serif;text-align:left;text-decoration:none;cursor:pointer}
+#optMenu>*:hover,#optMenu>*:focus-visible{background:#ffffff1a;outline:none}
+#optMenu [role=menuitemcheckbox]::before{content:"";display:inline-block;width:1.4em}
+#optMenu [aria-checked=true]::before{content:"✓";color:var(--blaze)}
 
 .app{display:grid;background:var(--forest)}
 .stage{position:relative;background:var(--forest);height:52svh;min-height:300px;overflow:hidden;touch-action:none}
@@ -25,8 +34,6 @@ button,select,input{font:inherit}
 .pin{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;cursor:pointer;background:#0d1a13e6;color:#fff;border:1px solid #ffffff40;border-radius:6px;padding:2px 6px;font:600 12px/1.3 Barlow,sans-serif;white-space:nowrap}
 .pin.cc{background:var(--blaze);color:#111;border-color:transparent}
 .pin.on{outline:2px solid var(--blaze)}
-#rd{right:112px}
-.ovb[aria-pressed=true]{background:#fff;color:#111}
 .pin.rd.lo{background:#0b150fb3;color:#e6eadf;border-color:#ffffff26;font-size:10px;font-weight:400}
 .pin.rd{pointer-events:none;cursor:default;background:#ffffffe6;color:#111;border-color:#0006;font-weight:500;font-size:11px;padding:0 5px}
 .tip{position:absolute;pointer-events:none;background:#000c;color:#fff;font-size:12px;padding:2px 6px;border-radius:4px;display:none}

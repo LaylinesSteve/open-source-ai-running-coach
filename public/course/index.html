@@ -15,7 +15,15 @@
   /course/engine.js reads the race name from the URL, loads
   /course/races/<race>.json and fills the page. See /course/README.md.
 -->
-<header class="top"><div class="wrap"><h1 id="title"></h1><span id="sub"></span></div></header>
+<header class="top"><div class="wrap"><h1 id="title"></h1><span id="sub"></span>
+<div class="menu">
+<button id="optBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="optMenu" hidden>Options</button>
+<div id="optMenu" role="menu" hidden>
+<button id="rd" type="button" role="menuitemcheckbox" aria-checked="false" hidden>Roads</button>
+<a id="optLook" role="menuitem" href="#lookSec" hidden>Design your runner</a>
+</div>
+</div>
+</div></header>
 
 <main class="app">
 <section class="stage" id="stage">
@@ -24,7 +32,6 @@
 <div id="labels"></div>
 <div class="tip" id="tip"></div>
 <button class="ovb" id="ov">Overview</button>
-<button class="ovb" id="rd" aria-pressed="false" hidden>Roads</button>
 </section>
 <aside class="sc" id="sc">
 <div class="nav"><button id="prev" disabled>◀ Back</button><button class="pri" id="next">Next ▶</button></div>

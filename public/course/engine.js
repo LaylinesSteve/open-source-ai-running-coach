@@ -66,6 +66,17 @@ function render(D) {
   const kindColor = key => (KINDS.find(k => k.key === key) || KINDS[0]).color;
   $('legend').innerHTML = KINDS.map(k => `<span><i style="background:${k.color}"></i>${esc(k.label)}</span>`).join('');
 
+  // ---------- options menu ----------
+  // The 3D block shows the button and adds the items that this race has.
+  {
+    const btn = $('optBtn'), menu = $('optMenu');
+    const open = on => { menu.hidden = !on; btn.setAttribute('aria-expanded', on); };
+    btn.onclick = () => open(menu.hidden);
+    addEventListener('click', e => { if (!menu.hidden && !e.target.closest('.menu')) open(false); });
+    addEventListener('keydown', e => { if (e.key == 'Escape' && !menu.hidden) { open(false); btn.focus(); } });
+    $('optLook').onclick = e => { e.preventDefault(); open(false); $('lookSec').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  }
+
   // ---------- terrain grid ----------
   const T = D.terrain, W = T.w, H = T.h, LON0 = T.lon0, LON1 = T.lon1, LAT0 = T.lat0, LAT1 = T.lat1;
   // metres for each degree, at the latitude of the map
@@ -211,8 +222,8 @@ function render(D) {
         draw(0, 1.6, '#ffffff8c'); draw(1, 5, '#0b150f99'); draw(2, 7, '#0b150fb3'); draw(1, 2.6, '#ffffffd9'); draw(2, 4, '#ffffff');
         const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
       };
-      $('rd').hidden = false;
-      $('rd').onclick = () => { roadsOn = !roadsOn; $('rd').setAttribute('aria-pressed', roadsOn); if (roadsOn && !texRd) texRd = roadTex(); terr.material.map = roadsOn ? texRd : tex; terr.material.needsUpdate = true; };
+      $('rd').hidden = false; $('optBtn').hidden = false;
+      $('rd').onclick = () => { roadsOn = !roadsOn; $('rd').setAttribute('aria-checked', roadsOn); if (roadsOn && !texRd) texRd = roadTex(); terr.material.map = roadsOn ? texRd : tex; terr.material.needsUpdate = true; };
     }
 
     // course line: one tube for each section
@@ -372,7 +383,7 @@ function render(D) {
       };
       box.onclick = e => { const b = e.target.closest('button[data-k]'); if (!b) return; look[b.dataset.k] = b.dataset.v; try { localStorage.setItem(LOOK_KEY, JSON.stringify(look)); } catch (err) { /* private mode */ } applyLook(); draw(); };
       $('lookReset').onclick = () => { Object.keys(LOOKS).forEach(k => look[k] = LOOKS[k][0]); try { localStorage.removeItem(LOOK_KEY); } catch (err) { /* private mode */ } applyLook(); draw(); };
-      draw(); $('lookSec').hidden = false;
+      draw(); $('lookSec').hidden = false; $('optLook').hidden = false; $('optBtn').hidden = false;
 
       // the small view draws only while it is on the screen
       const model = slot();

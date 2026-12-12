@@ -18,7 +18,8 @@ A visitor can make a page for a race at `/app/course`. The visitor gives a GPX f
 ## Add a race
 
 1. Add `races/<slug>.json`.
-2. Open `/race/<slug>`.
+2. Add the race to `races/index.json`. The homepage lists the races in that file.
+3. Open `/race/<slug>`.
 
 To test on your computer, run `python3 -m http.server 4173 --directory public` and open `http://localhost:4173/course/index.html?race=<slug>`.
 
