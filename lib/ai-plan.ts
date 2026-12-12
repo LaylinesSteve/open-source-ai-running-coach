@@ -15,7 +15,7 @@ import {
   type StravaActivity,
 } from '@/lib/strava';
 import { getPlan, updatePlan } from '@/lib/store';
-import { reconcileRevisedWeeks, type WeekRebalanceState } from '@/lib/plan-weeks';
+import { lockPastWeeks, pastWeekCount, reconcileRevisedWeeks, type WeekRebalanceState } from '@/lib/plan-weeks';
 
 const FIVE_MINUTES = 5 * 60;
 
@@ -338,13 +338,19 @@ export async function revisePlanWithAI(
   plan: PlanRecord,
   stravaSummary: string,
   currentWeeks: PlanWeek[],
-  userRequest: string
+  userRequest: string,
+  /** The athlete's date (YYYY-MM-DD). Weeks that ended before it are history and are never changed. */
+  today: string
 ): Promise<GeneratePlanResult> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error('GEMINI_API_KEY is not set');
 
   const distance = plan.distance || 'Marathon';
   const numWeeks = currentWeeks.length;
+  const pastWeeks = pastWeekCount(currentWeeks, plan.raceDate, today);
+  const pastWeeksRule = pastWeeks
+    ? `\n\nToday is ${today}. Weeks 1${pastWeeks > 1 ? `–${pastWeeks}` : ''} have already ended: they are the athlete's training history. Copy ${pastWeeks > 1 ? 'them' : 'it'} into your output exactly as given — never change a past week's mileage goal, phase, or days — and make every change from week ${pastWeeks + 1} (the current week) onward. Do not lengthen the plan by adding weeks that would fall in the past.`
+    : '';
   const raceDate = new Date(plan.raceDate + 'T12:00:00');
   const raceDateStr = raceDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
@@ -356,7 +362,7 @@ export async function revisePlanWithAI(
 
   const systemPrompt = `You are an expert running coach. The athlete has requested revisions to their ${numWeeks}-week ${distance} training plan (week ${numWeeks} must remain race week on ${raceDateStr}). You will be given their context, current plan, their request, and (when available) previous revision requests and what you said in past responses. Maintain continuity: acknowledge prior context where relevant and keep your tone and advice consistent.
 
-Return a revised plan that addresses their request. The athlete may ask for a longer or shorter plan: if lengthening, add weeks at the beginning (extra base/build) while keeping the final week as race week on ${raceDateStr}; if shortening, remove weeks from the early/base portion while preserving an appropriate taper and race week. If they do not ask to change length, keep the same number of weeks (${numWeeks}). Week numbers in the output must run contiguously from 1 through N where week N is race week. Always return the WHOLE plan, every week through race week, including weeks you did not change — even when the request is only about one week.
+Return a revised plan that addresses their request. The athlete may ask for a longer or shorter plan: if lengthening, add weeks at the beginning (extra base/build) while keeping the final week as race week on ${raceDateStr}; if shortening, remove weeks from the early/base portion while preserving an appropriate taper and race week. If they do not ask to change length, keep the same number of weeks (${numWeeks}). Week numbers in the output must run contiguously from 1 through N where week N is race week. Always return the WHOLE plan, every week through race week, including weeks you did not change — even when the request is only about one week.${pastWeeksRule}
 
 If SYNCED PRE-PLAN BASELINE appears in the training text (activities before structured plan week 1), use it to judge fitness at plan entry when adjusting early volume—it is not missed plan compliance.
 
@@ -470,7 +476,8 @@ Return JSON: { "weeks": [ ... ], "coachSummary": "..." }. Each run must have day
         raceWeek: i === last,
       }));
   // The model sometimes drops the date from day labels ("Tue" instead of "Tue 3/17"); restore it.
-  const normalized: PlanWeek[] = withDatedDayLabels(shaped, plan.raceDate);
+  // Then put back any week that has already ended, whatever the model did to it.
+  const { weeks: normalized } = lockPastWeeks(currentWeeks, withDatedDayLabels(shaped, plan.raceDate), plan.raceDate, today);
 
   const coachSummary = typeof obj.coachSummary === 'string' ? obj.coachSummary.trim() : 'Plan updated based on your feedback.';
   return { weeks: normalized, coachSummary };

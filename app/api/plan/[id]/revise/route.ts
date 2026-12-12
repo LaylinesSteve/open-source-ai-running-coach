@@ -10,6 +10,7 @@ import {
 import { fetchStravaActivities } from '@/lib/strava';
 import { planWeeksToHtml } from '@/lib/plan-generator';
 import { withWeeksSnapshot } from '@/lib/plan-weeks';
+import { athleteToday } from '@/lib/training-week-calendar';
 
 export async function POST(
   request: NextRequest,
@@ -63,7 +64,8 @@ export async function POST(
       plan,
       stravaForRevise,
       currentWeeks,
-      userRequest
+      userRequest,
+      athleteToday(body.today)
     );
     const distance = plan.distance || 'Marathon';
     const html = planWeeksToHtml(

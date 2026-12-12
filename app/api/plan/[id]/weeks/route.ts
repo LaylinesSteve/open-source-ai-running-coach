@@ -39,6 +39,8 @@ export async function PUT(
     restoreAt?: string;
     weeksData?: unknown;
     coachSummary?: unknown;
+    /** What was put back, for the coach's history; replaces the generic restore note. */
+    note?: unknown;
   };
 
   let weeks: PlanWeek[];
@@ -63,7 +65,10 @@ export async function PUT(
   const distance = plan.distance || 'Marathon';
   weeks[weeks.length - 1] = { ...weeks[weeks.length - 1], longRun: distance };
   const now = new Date().toISOString();
-  const restoredNote = `Plan restored to ${source} (${weeks.length} weeks); the change before it was undone.`;
+  const restoredNote =
+    typeof body.note === 'string' && body.note.trim()
+      ? body.note.trim().slice(0, 500)
+      : `Plan restored to ${source} (${weeks.length} weeks); the change before it was undone.`;
 
   await updatePlan(planId, {
     weeksData: weeks,

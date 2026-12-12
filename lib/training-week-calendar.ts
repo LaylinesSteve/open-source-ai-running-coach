@@ -106,3 +106,11 @@ export function weekNumberFromPlanStart(dateStr: string, planWeek1Monday: Date):
   const diffDays = Math.floor(diffMs / (24 * 60 * 60 * 1000));
   return Math.min(999, Math.floor(diffDays / 7) + 1);
 }
+
+/** The athlete's date (sent by the browser); the server's own date if it's missing or more than a day off. */
+export function athleteToday(clientToday: unknown): string {
+  const server = toLocalYmd(new Date());
+  if (typeof clientToday !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(clientToday)) return server;
+  const drift = Math.abs(new Date(clientToday + 'T12:00:00').getTime() - new Date(server + 'T12:00:00').getTime());
+  return drift <= 36 * 60 * 60 * 1000 ? clientToday : server;
+}

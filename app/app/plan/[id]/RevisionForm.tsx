@@ -16,10 +16,13 @@ export default function RevisionForm({ planId, hasWeeksData }: { planId: string;
     setError('');
     setLoading(true);
     try {
+      const now = new Date();
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       const res = await fetch(`/api/plan/${planId}/revise`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ request: text }),
+        // The server locks every week that ended before this date.
+        body: JSON.stringify({ request: text, today }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
