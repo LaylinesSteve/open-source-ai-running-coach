@@ -482,34 +482,25 @@ export function WeekVisual() {
 /** Made up for the preview, not a real runner's data. */
 const SAMPLE_GROUND_CONTACT = [262, 260, 261, 258, 256, 257, 254, 252, 251, 249, 248, 246];
 
-/** Feet of climb on each leg between aid stations of the Ice Age Trail 50, start to finish. */
-const IAT50_LEG_CLIMB = [331, 404, 66, 223, 500, 250, 252, 357, 201, 439, 254, 621, 297, 349, 627, 100, 118];
-
+/** A picture of the 3D map with the runner on it (the Porkies 50 mile course). */
 export function CourseVisual() {
-  const steepest = Math.max(...IAT50_LEG_CLIMB);
-  const total = IAT50_LEG_CLIMB.reduce((sum, feet) => sum + feet, 0);
-  const last = IAT50_LEG_CLIMB.length - 1;
-  const bars: Bar[] = IAT50_LEG_CLIMB.map((feet, i) => ({
-    id: `leg-${i + 1}`,
-    value: feet,
-    label: feet === steepest ? String(feet) : undefined,
-    tick: i === 0 ? 'Start' : i === last ? 'Finish' : undefined,
-    strong: feet === steepest,
-  }));
   return (
-    <Panel
-      color={GREEN}
-      glow="rgba(34, 197, 94, 0.16)"
-      summary={`Ice Age Trail 50: feet of climb on each of the ${bars.length} legs between aid stations. The steepest leg climbs ${steepest} feet.`}
-      value="50"
-      unit="miles"
-      note="Ice Age Trail 50 · feet of climb on each leg"
-      chart={<Bars bars={bars} color={GREEN} />}
-      stats={[
-        { label: 'Climb', value: total.toLocaleString('en-US'), unit: 'ft' },
-        { label: 'Aid stops', value: String(last) },
-        { label: 'Time limit', value: '12', unit: 'hrs' },
-      ]}
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src="/course/card.jpg"
+      alt="A 3D terrain map of a race course next to a lake. The course line links the aid stations, and a small runner stands at aid station 4."
+      width={800}
+      height={510}
+      loading="lazy"
+      style={{
+        display: 'block',
+        width: '100%',
+        height: 'auto',
+        aspectRatio: '800 / 510',
+        objectFit: 'cover',
+        background: '#10231a',
+        borderBottom: '1px solid rgba(255,255,255,0.08)',
+      }}
     />
   );
 }
