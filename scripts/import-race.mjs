@@ -17,7 +17,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadUrl, sourcePart, sourceType, extractRequest, extractAnswer, check, merge, toJson } from '../lib/course/sources.mjs';
+import { loadUrl, sourcePart, sourceType, extractRequest, extractAnswer, normalise, check, merge, toJson } from '../lib/course/sources.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 for (const f of ['.env.local', '.env']) { try { process.loadEnvFile(resolve(ROOT, f)); } catch { /* the file is optional */ } }
@@ -33,7 +33,7 @@ async function extract(parts, hint) {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(extractRequest(parts, hint)),
   });
   if (!res.ok) throw new Error(`Gemini API error ${res.status}: ${(await res.text()).slice(0, 500)}`);
-  return extractAnswer(await res.json());
+  return normalise(extractAnswer(await res.json()));
 }
 
 async function main() {

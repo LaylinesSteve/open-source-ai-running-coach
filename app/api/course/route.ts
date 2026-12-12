@@ -9,6 +9,7 @@ import {
   extractRequest,
   loadUrl,
   merge,
+  normalise,
   sourcePart,
   sourceType,
   waypointPart,
@@ -96,7 +97,7 @@ export async function POST(request: NextRequest) {
 
     let race;
     try {
-      race = extractAnswer(await geminiGenerate(extractRequest(parts, hint || 'the race of the GPX file')));
+      race = normalise(extractAnswer(await geminiGenerate(extractRequest(parts, hint || 'the race of the GPX file'))));
     } catch (e) {
       if (e instanceof GeminiLimitError) return bad(e.message, 429);
       console.error('Course extract failed:', e instanceof Error ? e.message : 'unknown error');
