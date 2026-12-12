@@ -2,7 +2,7 @@ import type { PlanWeek } from '@/lib/plan-generator';
 import type { LoggedRun } from '@/lib/store';
 import { plannedMiles } from '@/lib/merge-runs';
 import { countsTowardRunningVolume } from '@/lib/strava';
-import { addDaysCalendar, plannedDayDate, toLocalYmd } from '@/lib/training-week-calendar';
+import { addDaysCalendar, getPlanWeek1Monday, plannedDayDate, toLocalYmd } from '@/lib/training-week-calendar';
 
 type PlanRun = PlanWeek['runs'][number];
 
@@ -64,6 +64,41 @@ export function reconcileRevisedWeeks(
     throw new Error('The coach returned an incomplete plan, so nothing was changed. Try asking again.');
   }
   return { weeks: merged, partial: true };
+}
+
+/** Monday of each week, keyed by week index, for a plan of this length ending on the race date. */
+function weekMondays(weeks: PlanWeek[], raceDate: string): string[] {
+  const start = getPlanWeek1Monday(raceDate, weeks.length);
+  return weeks.map((w, i) => toLocalYmd(addDaysCalendar(start, i * 7)));
+}
+
+/** Number of plan weeks that ended (Sunday) before today. Those weeks are history. */
+export function pastWeekCount(weeks: PlanWeek[], raceDate: string, today: string): number {
+  const start = getPlanWeek1Monday(raceDate, weeks.length);
+  return weeks.filter((w, i) => toLocalYmd(addDaysCalendar(start, i * 7 + 6)) < today).length;
+}
+
+/**
+ * The coach never rewrites a week that has already ended: every week whose Sunday is before today is put
+ * back exactly as it was, matched by its dates so this also holds when a revision changes the plan's length.
+ */
+export function lockPastWeeks(
+  current: PlanWeek[],
+  revised: PlanWeek[],
+  raceDate: string,
+  today: string
+): { weeks: PlanWeek[]; restored: number[] } {
+  const currentByMonday = new Map(weekMondays(current, raceDate).map((m, i) => [m, current[i]]));
+  const revisedMondays = weekMondays(revised, raceDate);
+  const restored: number[] = [];
+  const weeks = revised.map((w, i) => {
+    const sunday = toLocalYmd(addDaysCalendar(new Date(revisedMondays[i] + 'T12:00:00'), 6));
+    const before = currentByMonday.get(revisedMondays[i]);
+    if (sunday >= today || !before) return w;
+    if (JSON.stringify({ ...before, num: w.num }) !== JSON.stringify(w)) restored.push(w.num);
+    return { ...before, num: w.num, raceWeek: w.raceWeek };
+  });
+  return { weeks, restored };
 }
 
 /** Checks a weeks array sent from outside (restore endpoint) before it replaces the plan. */

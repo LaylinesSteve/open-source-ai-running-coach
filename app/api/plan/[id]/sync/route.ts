@@ -13,6 +13,7 @@ import {
 } from '@/lib/plan-weeks';
 import {
   addDaysCalendar,
+  athleteToday,
   formatPlanDayLabel,
   getPlanWeek1Monday,
   plannedDayDate,
@@ -185,7 +186,7 @@ export async function POST(
   });
 
   const body = (await request.json().catch(() => ({}))) as { today?: string };
-  const rebalance = await rebalanceCurrentWeek(planId, today(body.today));
+  const rebalance = await rebalanceCurrentWeek(planId, athleteToday(body.today));
 
   /** Refresh coach advice from latest activity log (same flow as /adapt). */
   let adaptation: { ok: true } | { ok: false; error?: string; skipped?: string } = { ok: false };
@@ -223,14 +224,6 @@ export async function POST(
     adaptation,
     rebalance,
   });
-}
-
-/** The athlete's date (sent by the browser); the server's own date if it's missing or more than a day off. */
-function today(clientToday: unknown): string {
-  const server = toLocalYmd(new Date());
-  if (typeof clientToday !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(clientToday)) return server;
-  const drift = Math.abs(new Date(clientToday + 'T12:00:00').getTime() - new Date(server + 'T12:00:00').getTime());
-  return drift <= 36 * 60 * 60 * 1000 ? clientToday : server;
 }
 
 type RebalanceOutcome =
