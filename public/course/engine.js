@@ -126,15 +126,20 @@ function render(D) {
     const pct = s.pct != null ? s.pct : s.dist / DIST;
     let best = 1e9, bi = -1;
     for (let i = 0; i < P.length; i++) { if (Math.abs(cum[i] / TOT - pct) > .04) continue; const d = dm(P[i], s); if (d < best) { best = d; bi = i; } }
+    // When the course goes by the place two times in the window, take the time that is nearest to the stop's distance.
+    if (bi >= 0 && s.lat != null) { let off = 1e9; for (let i = 0; i < P.length; i++) { const o = Math.abs(cum[i] / TOT - pct); if (o <= .04 && o < off && dm(P[i], s) < best + 75) { off = o; bi = i; } } }
     if (bi < 0 || s.lat == null) bi = idxAt(pct * TOT);
     s.i = bi; s.d = cum[bi];
   });
   STOPS[0].i = 0; STOPS[0].d = 0; STOPS[LAST].i = P.length - 1; STOPS[LAST].d = TOT;
   // climb and descent for each leg: use the data when it has them, else measure the track
+  // legClimb: false in the data hides the climb of each leg, for a track with poor altitude
+  const CLIMB = D.legClimb !== false;
   STOPS.forEach((s, k) => {
-    if (!k || (s.gain != null && s.loss != null)) return;
-    let up = 0, down = 0;
-    for (let i = STOPS[k - 1].i + 1; i <= s.i; i++) { const d = P[i].alt - P[i - 1].alt; if (d > 0) up += d; else down -= d; }
+    if (!k || !CLIMB || (s.gain != null && s.loss != null)) return;
+    // count a change only after it is more than 3 m, so small errors in the GPS altitude do not add up
+    let up = 0, down = 0, ref = P[STOPS[k - 1].i].alt;
+    for (let i = STOPS[k - 1].i + 1; i <= s.i; i++) { const d = P[i].alt - ref; if (d > 3) { up += d; ref = P[i].alt; } else if (d < -3) { down -= d; ref = P[i].alt; } }
     if (s.gain == null) s.gain = Math.round(elevOut(up));
     if (s.loss == null) s.loss = Math.round(elevOut(down));
   });
@@ -425,7 +430,7 @@ function render(D) {
     const box = P.reduce((b, p) => ({ x0: Math.min(b.x0, xOf(p.lon)), x1: Math.max(b.x1, xOf(p.lon)), z0: Math.min(b.z0, zOf(p.lat)), z1: Math.max(b.z1, zOf(p.lat)), alt: b.alt + p.alt / P.length }), { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, alt: 0 });
     function frameOverview() {
       follow = false; ctl.enabled = true;
-      const k = Math.max(1, 1 / cam.aspect) * Math.max(.35, Math.max(box.x1 - box.x0, box.z1 - box.z0) / 1240);
+      const k = Math.max(1, 1 / cam.aspect) * Math.max(.35, Math.max(box.x1 - box.x0, (box.z1 - box.z0) * 1.25) / 1240) // a course that is long from north to south needs more distance;
       const cx = (box.x0 + box.x1) / 2, cz = (box.z0 + box.z1) / 2, y = yOf(box.alt);
       ctl.target.set(cx, y, cz); cam.position.set(cx, y + 1650 * k, cz + 700 * k); ctl.update();
     }
@@ -441,9 +446,9 @@ function render(D) {
     // side panel: one stop at a time
     function showStop(k) {
       const s = STOPS[k], p = STOPS[k - 1];
-      let h = `<span class="cnt">${k == 0 ? 'Start line' : k == LAST ? 'Finish line' : 'Aid stop ' + k + ' of ' + (LAST - 1)}</span><h3>${k == 0 ? 'Start' : k == LAST ? 'Finish' : esc(s.id) + ' · ' + esc(s.name)}</h3><div class="sk"><div><b>${esc(s.dist)}</b><span>${DWORD}</span></div>${s.cutoff ? `<div><b>${clock(s.cutoff)}</b><span>cutoff</span></div>` : ''}${p ? `<div><b>+${esc(s.gain)} ${EU}</b><span>climb in ${(s.dist - p.dist).toFixed(1)} ${DU}</span></div>` : ''}</div>${s.note ? `<p>${esc(s.note)}</p>` : ''}`;
+      let h = `<span class="cnt">${k == 0 ? 'Start line' : k == LAST ? 'Finish line' : 'Aid stop ' + k + ' of ' + (LAST - 1)}</span><h3>${k == 0 ? 'Start' : k == LAST ? 'Finish' : esc(s.id) + ' · ' + esc(s.name)}</h3><div class="sk"><div><b>${esc(s.dist)}</b><span>${DWORD}</span></div>${s.cutoff ? `<div><b>${clock(s.cutoff)}</b><span>cutoff</span></div>` : ''}${p ? CLIMB ? `<div><b>+${esc(s.gain)} ${EU}</b><span>climb in ${(s.dist - p.dist).toFixed(1)} ${DU}</span></div>` : `<div><b>${(s.dist - p.dist).toFixed(1)} ${DU}</b><span>from the last stop</span></div>` : ''}</div>${s.note ? `<p>${esc(s.note)}</p>` : ''}`;
       (p ? LAND.filter(L => L[0] > p.dist && L[0] < s.dist) : []).forEach(L => h += `<p class="lm"><b>Passed ${esc(L[1])}:</b> ${esc(L[2])}</p>`);
-      if (k < LAST) { const n = STOPS[k + 1]; h += `<div class="nx"><span>Next: ${esc(stopName(k + 1))}${k + 1 != LAST && n.name ? ' ' + esc(n.name) : ''}</span><div class="sk"><div><b>${(n.dist - s.dist).toFixed(1)} ${DU}</b><span>distance</span></div><div><b>+${esc(n.gain)} ${EU}</b><span>climb</span></div><div><b>−${esc(n.loss)} ${EU}</b><span>descent</span></div></div></div>`; }
+      if (k < LAST) { const n = STOPS[k + 1]; h += `<div class="nx"><span>Next: ${esc(stopName(k + 1))}${k + 1 != LAST && n.name ? ' ' + esc(n.name) : ''}</span><div class="sk"><div><b>${(n.dist - s.dist).toFixed(1)} ${DU}</b><span>distance</span></div>${CLIMB ? `<div><b>+${esc(n.gain)} ${EU}</b><span>climb</span></div><div><b>−${esc(n.loss)} ${EU}</b><span>descent</span></div>` : ''}</div></div>`; }
       if (k > 0) h += `<div class="tg">${s.services ? `<span>${esc(s.services)}</span>` : ''}${s.crew ? `<span>${esc(s.crew)}</span>` : ''}${s.dropBag ? `<span>Drop bag #${esc(s.dropBag)}</span>` : ''}</div>`;
       $('scb').innerHTML = h; $('prev').disabled = k == 0; $('next').disabled = false; $('next').textContent = k == LAST ? '↺ Start over' : 'Next: ' + stopName(k + 1) + ' ▶';
     }
@@ -546,7 +551,7 @@ function render(D) {
 
   // ---------- aid table ----------
   $('aidDist').textContent = DU == 'mi' ? 'Mile' : 'Km';
-  $('aid').tBodies[0].innerHTML = STOPS.map((s, k) => `<tr data-k="${k}"><td>${esc(stopName(k))}</td><td class="n">${esc(s.dist)}</td><td>${esc(s.name)}${s.turnaround ? ' <span class="tag">turnaround</span>' : ''}</td><td class="n">${s.cutoff ? clock(s.cutoff) : '—'}</td><td class="n">${k ? '+' + esc(s.gain) + ' ' + EU : ''}</td><td class="n">${k ? '−' + esc(s.loss) + ' ' + EU : ''}</td><td>${k && s.services ? `<span class="tag">${esc(s.services)}</span>` : ''}${k && s.crew ? `<span class="tag">${esc(s.crew)}</span>` : ''}${s.dropBag ? '<span class="tag">Drop bag #' + esc(s.dropBag) + '</span>' : ''}</td></tr>`).join('');
+  $('aid').tBodies[0].innerHTML = STOPS.map((s, k) => `<tr data-k="${k}"><td>${esc(stopName(k))}</td><td class="n">${esc(s.dist)}</td><td>${esc(s.name)}${s.turnaround ? ' <span class="tag">turnaround</span>' : ''}</td><td class="n">${s.cutoff ? clock(s.cutoff) : '—'}</td><td class="n">${k && CLIMB ? '+' + esc(s.gain) + ' ' + EU : ''}</td><td class="n">${k && CLIMB ? '−' + esc(s.loss) + ' ' + EU : ''}</td><td>${k && s.services ? `<span class="tag">${esc(s.services)}</span>` : ''}${k && s.crew ? `<span class="tag">${esc(s.crew)}</span>` : ''}${s.dropBag ? '<span class="tag">Drop bag #' + esc(s.dropBag) + '</span>' : ''}</td></tr>`).join('');
   document.querySelectorAll('#aid tbody tr').forEach(tr => tr.onclick = () => jumpTo(+tr.dataset.k));
   if (D.aidNote) { $('aidNote').hidden = false; $('aidNote').textContent = D.aidNote; }
 
