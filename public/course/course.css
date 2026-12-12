@@ -13,6 +13,10 @@ button,select,input{font:inherit}
 .top{background:var(--forest);color:#eef1e6;padding:8px 0;border-bottom:1px solid #ffffff14}
 .top .wrap{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px}
 .top h1{font-size:22px}
+.brand{align-self:center;display:flex;margin-right:-4px}
+.brand svg{width:26px;height:26px;display:block}
+.brandfoot{display:inline-block;margin-top:18px;color:var(--ink)}
+.brandfoot svg{height:26px;display:block}
 .top h1 b{color:var(--blaze);font-weight:700}
 .top span{font-size:13px;color:#a9b6a7}
 .menu{position:relative;margin-left:auto;align-self:center}
