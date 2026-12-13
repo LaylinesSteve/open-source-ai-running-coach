@@ -229,6 +229,7 @@ const PLAN_WEEK_JSON_SCHEMA = (n: number, distance: string) => `Each week must b
 export interface PlanTip {
   title: string;
   description: string;
+  /** Saved by older plans; shown only when lib/tip-links.ts lists it. */
   url?: string;
 }
 
@@ -259,7 +260,7 @@ ${longRunRulesPrompt(isUltraDistance(distance))}
 - If the athlete's recent volume is low, suggest a softer start and note it in the week's runs or phase.
 - Use the athlete's goal, target time (if any), and any extra context to tailor advice.
 - Also output "coachSummary": a short paragraph (2-4 sentences) summarizing the athlete's recent training and how it informed the plan.
-- Also output "tips": an array of exactly 6 objects { "title": string, "description": string, "url": string (optional) }. Each tip should be about a topic that will interest this athlete given their goal, target time, recent training, and race distance—e.g. first marathon, trail/ultra fueling, taper, combining running with cross-training, injury prevention, pacing, mental preparation, race-day nutrition. Pick topics that match their situation so the tips feel personally relevant. For "url": only include a link if you know a real, working article URL that you are confident exists and matches the tip. Use full URLs to real articles from trusted sources (e.g. Runner's World, Trail Runner Magazine, iRunFar, Strength Running). Do not invent, guess, or construct URLs. If you are not certain a URL is valid and live, omit "url" for that tip—the tip will still display with title and description. It is better to have no URL than a broken link.
+- Also output "tips": an array of exactly 6 objects { "title": string, "description": string }. Each tip should be about a topic that will interest this athlete given their goal, target time, recent training, and race distance—e.g. first marathon, trail/ultra fueling, taper, combining running with cross-training, injury prevention, pacing, mental preparation, race-day nutrition. Pick topics that match their situation so the tips feel personally relevant. Do not include any URL: the app adds a checked "Learn more" link from the topic of the tip.
 - Output ONLY a valid JSON object with keys "weeks", "coachSummary", and "tips". No markdown, no code fence. ${PLAN_WEEK_JSON_SCHEMA(numWeeks, distance)}${ultraBlock ? `\n\n${ultraBlock}` : ''}`;
 
   const raceContext = [
@@ -277,7 +278,7 @@ ${longRunRulesPrompt(isUltraDistance(distance))}
 Athlete's recent running (from Strava):
 ${stravaSummary}
 
-Generate the ${numWeeks}-week plan. Return JSON: { "weeks": [ ... ], "coachSummary": "...", "tips": [ ... ] } Use real dates. Each run: day, dist, notes, long, coachTip. Last week's longRun must be "${distance}". Include exactly 6 tips on topics that will interest this athlete; only add "url" when you are sure the link is a real, working article—otherwise omit "url".`;
+Generate the ${numWeeks}-week plan. Return JSON: { "weeks": [ ... ], "coachSummary": "...", "tips": [ ... ] } Use real dates. Each run: day, dist, notes, long, coachTip. Last week's longRun must be "${distance}". Include exactly 6 tips on topics that will interest this athlete, with no URLs.`;
 
   const data = await geminiGenerate({
     contents: [{ parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
@@ -329,10 +330,10 @@ Generate the ${numWeeks}-week plan. Return JSON: { "weeks": [ ... ], "coachSumma
 
   const coachSummary = typeof obj.coachSummary === 'string' ? obj.coachSummary.trim() : '';
   const rawTips = Array.isArray(obj.tips) ? obj.tips : [];
-  const tips: PlanTip[] = rawTips.slice(0, 6).map((t: { title?: string; description?: string; url?: string }) => ({
+  // Model URLs are not kept: they were often made up. PlanTips adds a checked link by topic.
+  const tips: PlanTip[] = rawTips.slice(0, 6).map((t: { title?: string; description?: string }) => ({
     title: String(t?.title ?? '').trim() || 'Tip',
     description: String(t?.description ?? '').trim() || '',
-    url: typeof t?.url === 'string' && t.url.trim() ? t.url.trim() : undefined,
   })).filter((t) => t.description);
   return { weeks: ruled, coachSummary, tips };
 }
