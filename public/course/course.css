@@ -115,3 +115,8 @@ tr{cursor:pointer}tr:hover td{background:light-dark(#0000000a,#ffffff08)}
 @media(max-width:600px){.lk{grid-template-columns:1fr;gap:4px}}
 footer{margin-top:44px;padding:22px 0 40px;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
 footer a{color:inherit}
+
+/* the "Start the Race!" button bounces a little until the visitor starts */
+.nav .pri.go{animation:go-bounce 1.6s ease-in-out infinite}
+@keyframes go-bounce{0%,55%,100%{transform:translateY(0)}20%{transform:translateY(-6px)}35%{transform:translateY(0)}45%{transform:translateY(-3px)}}
+@media (prefers-reduced-motion:reduce){.nav .pri.go{animation:none}}

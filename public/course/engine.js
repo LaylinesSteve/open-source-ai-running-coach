@@ -521,12 +521,13 @@ function render(D) {
       (p ? LAND.filter(L => L[0] > p.dist && L[0] < s.dist) : []).forEach(L => h += `<p class="lm"><b>Passed ${esc(L[1])}:</b> ${esc(L[2])}</p>`);
       if (k < LAST) { const n = STOPS[k + 1]; h += `<div class="nx"><span>Next: ${esc(stopName(k + 1))}${k + 1 != LAST && n.name ? ' ' + esc(n.name) : ''}</span><div class="sk"><div><b>${(n.dist - s.dist).toFixed(1)} ${DU}</b><span>distance</span></div>${CLIMB ? `<div><b>+${esc(n.gain)} ${EU}</b><span>climb</span></div><div><b>−${esc(n.loss)} ${EU}</b><span>descent</span></div>` : ''}</div></div>`; }
       if (k > 0) h += `<div class="tg">${s.services ? `<span>${esc(s.services)}</span>` : ''}${s.crew ? `<span>${esc(s.crew)}</span>` : ''}${s.dropBag ? `<span>Drop bag #${esc(s.dropBag)}</span>` : ''}</div>`;
-      $('scb').innerHTML = h; $('prev').disabled = k == 0; $('next').disabled = false; $('next').textContent = k == LAST ? '↺ Start over' : 'Next: ' + stopName(k + 1) + ' ▶';
+      $('scb').innerHTML = h; $('prev').disabled = k == 0; $('next').disabled = false; $('next').textContent = k == LAST ? '↺ Start over' : k == 0 ? 'Start the Race!' : 'Next: ' + stopName(k + 1) + ' ▶';
+      $('next').classList.toggle('go', k == 0); // the button bounces at the start line
     }
     function goStop(k) {
       if (anim) return; if (k > LAST) k = 0; if (k < 0) return; setView(true);
       if (k == 0) { dist = 0; place(0); cur = 0; drawCursor(); showStop(0); return; }
-      const s = STOPS[k]; $('scb').innerHTML = `<span class="cnt">On the move</span><h3>Heading to ${k == LAST ? 'the finish' : esc(s.id) + ' ' + esc(s.name)}…</h3>`; $('prev').disabled = true; $('next').disabled = true;
+      const s = STOPS[k]; $('scb').innerHTML = `<span class="cnt">On the move</span><h3>Heading to ${k == LAST ? 'the finish' : esc(s.id) + ' ' + esc(s.name)}…</h3>`; $('prev').disabled = true; $('next').disabled = true; $('next').classList.remove('go');
       anim = { a: dist, b: s.d, t: 0, dur: Math.min(4.5, 1.2 + Math.abs(s.d - dist) / TOT * 16), k }; cur = k;
     }
     function goPin(n) { const L = LOCS[n]; if (!L.visits.length) return; const v = L.visits.find(k => k > cur); goStop(v === undefined ? L.visits[0] : v); }
