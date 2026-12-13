@@ -133,6 +133,17 @@ export function pickChanges(
   return fields;
 }
 
+/**
+ * "Anything else" is the runner's own notes. On a turn with a race lookup,
+ * take it from the answer made before the search, so that race facts from
+ * the search do not go into it.
+ */
+export function keepRunnerNotes(fields: unknown, before: unknown): unknown {
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return fields;
+  const notes = before && typeof before === 'object' ? (before as Record<string, unknown>).additionalInfo : '';
+  return { ...(fields as Record<string, unknown>), additionalInfo: typeof notes === 'string' ? notes : '' };
+}
+
 function lookupText(lookup: RaceLookup | null, query: string): string {
   if (!lookup) {
     return `A web search for "${query}" found nothing. Do not fill in a date or link for it. Tell the runner that you could not find the race, and ask for the date.`;
@@ -150,7 +161,7 @@ function lookupText(lookup: RaceLookup | null, query: string): string {
     '- Fill in raceName, and raceDate when the next date is given. Set raceDateGuessed to true when raceDate comes from this search.',
     '- Fill in raceUrl with the website, if one is given.',
     '- If the race has one distance, or the runner said which one, fill in distance. If it has more than one and the runner did not say, ask which one.',
-    '- Add the place and the notes to additionalInfo in one short sentence, and keep what is there already.',
+    '- Do not put the place or the notes in additionalInfo. That field is only for what the runner tells you.',
     '- In the reply, say what you found (name, date, place) and ask the runner to check the date on the race website.',
     '- Set raceToLookUp to "".',
   ].join('\n');
@@ -190,7 +201,7 @@ The fields:
 - runThisDistanceBefore, crossTraining: "yes" or "no".
 - crossTrainingType: short text, for example "cycling".
 - injuriesOrLimitations: short text in the runner's words, for example "left knee sore on downhills". "none" is a valid answer.
-- additionalInfo: useful context that has no field, for example work travel, a vacation week, or facts about the race course. Send the whole new text and keep what is there already.
+- additionalInfo: context from the runner that has no field, for example work travel or a vacation week. Use only what the runner tells you, never facts from a race lookup. Send the whole new text and keep what is there already.
 
 Example. Today is 2026-12-12 and the form is blank. The runner writes: "Half marathon on March 14. I run 20 miles a week over 3 days, long run Saturday, and want to go under 2 hours. My Achilles is sore." Then fields has raceDate "2027-03-14", distance "Half Marathon", currentWeeklyMiles "20 mi", trainingDaysPerWeek "3", longRunDay "Sat", goal "PR / time goal", targetTime "under 2 hours", injuriesOrLimitations "sore Achilles", and "" for all the other fields.
 
@@ -267,14 +278,16 @@ export async function chatAboutPlanSetup(
   today: string
 ): Promise<PlanSetupChatResult> {
   const runnerText = [...history.filter((m) => m.role === 'user').map((m) => m.content), message].join('\n');
-  let answer = await ask(form, history, message, today);
+  const first = await ask(form, history, message, today);
+  let answer = first;
   let lookedUp: RaceLookup | null = null;
   const raceKnown = !!form.raceDate && !!form.raceUrl;
 
   if (answer.raceToLookUp && !raceKnown) {
     try {
       lookedUp = await lookUpRace(answer.raceToLookUp, today);
-      answer = await ask(form, history, message, today, lookupText(lookedUp, answer.raceToLookUp));
+      const second = await ask(form, history, message, today, lookupText(lookedUp, first.raceToLookUp));
+      answer = { ...second, fields: keepRunnerNotes(second.fields, first.fields) };
     } catch (e) {
       // Keep the first answer when the search or the second answer fails.
       if (!(e instanceof GeminiLimitError)) {
