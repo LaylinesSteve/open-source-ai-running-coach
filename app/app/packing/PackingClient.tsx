@@ -200,6 +200,18 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
     }
   }
 
+  type ChatReply = { reply?: string; ops?: PackOp[]; setup?: Partial<RaceSetup>; error?: string };
+
+  async function ask(body: { setup: RaceSetup; items: PackItem[]; history: ChatMessage[]; message: string }) {
+    const res = await fetch('/api/packing/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, history: body.history.map(({ role, content }) => ({ role, content })) }),
+    });
+    const data = (await res.json()) as ChatReply;
+    return res.ok && data.reply ? data : { error: data.error ?? 'Could not get an answer. Try again.' };
+  }
+
   async function send(text: string) {
     const message = text.trim();
     if (!message || asking) return;
@@ -207,32 +219,42 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
     setDraft('');
     setChatError('');
     try {
-      const res = await fetch('/api/packing/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          setup,
-          items,
-          history: chat.map(({ role, content }) => ({ role, content })),
-          message,
-        }),
-      });
-      const data = (await res.json()) as { reply?: string; ops?: PackOp[]; setup?: Partial<RaceSetup>; error?: string };
-      if (res.ok && data.reply) {
-        const result = applyOps(items, data.ops ?? []);
-        setItems(result.items);
-        const fields = applySetupPatch(setup, data.setup ?? {}, races);
-        if (fields.filled.length) {
-          setSetup(fields.setup);
-          result.changes.unshift(`Filled in ${fields.filled.join(', ')}`);
-          // With a date and a place, the weather can come without another click.
-          const placed = fields.setup.raceSlug || fields.setup.location;
-          if (fields.setup.date && placed && fields.setup.highF === null) void getWeather(fields.setup);
+      const data = await ask({ setup, items, history: chat, message });
+      if (data.reply) {
+        let reply = data.reply;
+        let list = applyOps(items, data.ops ?? []);
+        const changes: string[] = [];
+        let fields = applySetupPatch(setup, data.setup ?? {}, races);
+        if (fields.filled.length) changes.push(`Filled in ${fields.filled.join(', ')}`);
+
+        // An empty list starts from the stock list that fits the race. Then the AI fits it to the runner.
+        if (!items.length && fields.filled.length && fields.setup.distanceMi > 0) {
+          const stock = STOCK_LISTS.find((entry) => entry.key === suggestedStockKey(fields.setup)) ?? STOCK_LISTS[0];
+          list = { items: buildList(stock.key, fields.setup), changes: [`Loaded the ${stock.name} stock list`] };
+          const second = await ask({
+            setup: fields.setup,
+            items: list.items,
+            history: [...chat, { role: 'user', content: message }, { role: 'assistant', content: reply }],
+            message: `(From the app, not the runner: the list was empty, so the app loaded the ${stock.name} stock list and fitted it to the race. Change it now to match everything that the runner said so far. Then tell the runner in one or two sentences what the list is and what you changed, and ask your next question.)`,
+          }).catch(() => null);
+          if (second?.reply) {
+            reply = second.reply;
+            const fitted = applyOps(list.items, second.ops ?? []);
+            list = { items: fitted.items, changes: [...list.changes, ...fitted.changes] };
+            const more = applySetupPatch(fields.setup, second.setup ?? {}, races);
+            fields = { setup: more.setup, filled: fields.filled };
+          }
         }
+
+        setItems(list.items);
+        if (fields.setup !== setup) setSetup(fields.setup);
+        // With a date and a place, the weather can come without another click.
+        const placed = fields.setup.raceSlug || fields.setup.location;
+        if (changes.length && fields.setup.date && placed && fields.setup.highF === null) void getWeather(fields.setup);
         setChat((current) => [
           ...current,
           { role: 'user', content: message },
-          { role: 'assistant', content: data.reply as string, changes: result.changes },
+          { role: 'assistant', content: reply, changes: [...changes, ...list.changes] },
         ]);
       } else {
         setChatError(data.error ?? 'Could not get an answer. Try again.');

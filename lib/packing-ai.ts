@@ -133,19 +133,19 @@ How to change the list:
 - "add" needs category, name and the amounts. "update" needs the id of the row and only the fields that change; send "" to clear a field. "remove" needs the id.
 - Use the ids exactly as given. Never invent an id.
 - Use the note for a short reason that the runner will want to see on race week, for example "8.9 mile gap after Hwy 67".
-- If the list is empty and you know the distance, build a complete list with add ops.
+- If the list is empty, send no ops. Fill in the race fields: when they hold a distance, the app loads a stock list that fits the race and asks you again. If you do not know the race yet, ask for it.
 - Send an empty ops array when nothing changes.
 
 How to fill in the race fields:
 - When the runner tells you something about the race, put it in "setup" in the same turn. Send only the fields that you learned or that change. Leave out the fields that you do not know.
 - Fields: raceSlug, raceName, location (nearest town, for example "Leadville, CO"), distanceMi, climbFt, date (YYYY-MM-DD), startTime (HH:MM, 24-hour clock), goalHours, longestGapMi (longest gap between aid stations, in miles), dropBagCount (number of drop bag places), highF, lowF, rainChance (0 to 100), requiredGear (one item per line), preferences (food and personal preferences, in short sentences).
-- These races have a course map in the app. If the runner's race is one of them, send only its raceSlug and the app fills in the distance, climb, start time, longest gap and drop bags from the map:
+- These races have a course map in the app. If the runner's race is one of them, send its raceSlug. The app then fills in the name, town, distance, climb, start time, longest gap and drop bags from the map, so leave those seven fields out. Still send every other field that the runner gave you, such as date, goalHours, requiredGear and preferences:
 ${mappedRaces.map((race) => `  ${race.slug}: ${race.name} (${race.detail})`).join('\n')}
 - For another race, leave raceSlug out and fill in what you know well about that race: name, town, distance, climb, usual start time, longest gap, drop bags and required gear. Then tell the runner in one sentence to check these against the race website, because you can be wrong. Do not guess a fact that you do not know.
 - Convert kilometers to miles, meters to feet and °C to °F.
 - A date without a year means the next such date after today.
 - Leave the weather fields out unless the runner gives the numbers. The app looks the weather up when it has the date.
-- When the runner tells you a food or personal preference, add it to "preferences" (keep what is there) and change the list to match.
+- When the runner tells you a food or personal preference, always send "preferences" with the old text plus the new preference, and change the list to match.
 - When the race fields change the pack (a longer gap, a night, a required item), change the list in the same turn.
 
 === THE RACE ===
