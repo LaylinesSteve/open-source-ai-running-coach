@@ -497,8 +497,10 @@ function render(D) {
     // camera: the overview frames the whole track
     let cur = 0, anim = null;
     const box = P.reduce((b, p) => ({ x0: Math.min(b.x0, xOf(p.lon)), x1: Math.max(b.x1, xOf(p.lon)), z0: Math.min(b.z0, zOf(p.lat)), z1: Math.max(b.z1, zOf(p.lat)), alt: b.alt + p.alt / P.length }), { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, alt: 0 });
+    // the two views: the overview shows the whole course, and the point of view stays behind the runner
+    function setView(pov) { follow = pov; ctl.enabled = !pov; $('ov').setAttribute('aria-checked', !pov); $('pov').setAttribute('aria-checked', pov); }
     function frameOverview() {
-      follow = false; ctl.enabled = true;
+      setView(false);
       const k = Math.max(1, 1 / cam.aspect) * Math.max(.35, Math.max(box.x1 - box.x0, (box.z1 - box.z0) * 1.25) / 1240) // a course that is long from north to south needs more distance;
       const cx = (box.x0 + box.x1) / 2, cz = (box.z0 + box.z1) / 2, y = yOf(box.alt);
       ctl.target.set(cx, y, cz); cam.position.set(cx, y + 1650 * k, cz + 700 * k); ctl.update();
@@ -522,7 +524,7 @@ function render(D) {
       $('scb').innerHTML = h; $('prev').disabled = k == 0; $('next').disabled = false; $('next').textContent = k == LAST ? '↺ Start over' : 'Next: ' + stopName(k + 1) + ' ▶';
     }
     function goStop(k) {
-      if (anim) return; if (k > LAST) k = 0; if (k < 0) return; follow = true; ctl.enabled = false;
+      if (anim) return; if (k > LAST) k = 0; if (k < 0) return; setView(true);
       if (k == 0) { dist = 0; place(0); cur = 0; drawCursor(); showStop(0); return; }
       const s = STOPS[k]; $('scb').innerHTML = `<span class="cnt">On the move</span><h3>Heading to ${k == LAST ? 'the finish' : esc(s.id) + ' ' + esc(s.name)}…</h3>`; $('prev').disabled = true; $('next').disabled = true;
       anim = { a: dist, b: s.d, t: 0, dur: Math.min(4.5, 1.2 + Math.abs(s.d - dist) / TOT * 16), k }; cur = k;
@@ -530,7 +532,7 @@ function render(D) {
     function goPin(n) { const L = LOCS[n]; if (!L.visits.length) return; const v = L.visits.find(k => k > cur); goStop(v === undefined ? L.visits[0] : v); }
     jump.stop = goStop;
     jump.near = m => { let b = 0; STOPS.forEach((s, k) => { if (Math.abs(s.dist - m) < Math.abs(STOPS[b].dist - m)) b = k; }); goStop(b); };
-    $('next').onclick = () => goStop(cur + 1); $('prev').onclick = () => goStop(cur - 1); $('ov').onclick = frameOverview;
+    $('next').onclick = () => goStop(cur + 1); $('prev').onclick = () => goStop(cur - 1); $('ov').onclick = frameOverview; $('pov').onclick = () => setView(true);
     addEventListener('keydown', e => { if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; if (e.key == 'ArrowRight') { e.preventDefault(); goStop(cur + 1); } if (e.key == 'ArrowLeft') { e.preventDefault(); goStop(cur - 1); } });
     place(0); showStop(0);
 
