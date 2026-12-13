@@ -238,10 +238,12 @@ function render(D) {
       $('rd').hidden = false; $('optBtn').hidden = false;
       $('rd').onclick = () => { roadsOn = !roadsOn; $('rd').setAttribute('aria-checked', roadsOn); showLayers(); };
     }
+    const SAT_KEY = 'course-satellite';
     if (hasSat) {
       $('sat').hidden = false; $('optBtn').hidden = false;
       $('sat').onclick = () => {
         satOn = !satOn; $('sat').setAttribute('aria-checked', satOn);
+        try { localStorage.setItem(SAT_KEY, satOn ? '1' : '0'); } catch (err) { /* private mode */ }
         if (satOn && !satImg) {
           const im = new Image(); $('sat').disabled = true;
           im.onload = () => { satImg = im; $('sat').disabled = false; showLayers(); };
@@ -249,6 +251,9 @@ function render(D) {
           im.src = '/course/races/' + D.satellite;
         } else showLayers();
       };
+      // the satellite view is on at the start, unless the visitor turned it off on an earlier visit
+      let satPref = '1'; try { satPref = localStorage.getItem(SAT_KEY) || '1'; } catch (err) { /* private mode */ }
+      if (satPref != '0') $('sat').onclick();
     }
 
     // course line: one flat ribbon for each section. The ribbon lies on the terrain.
