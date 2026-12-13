@@ -349,8 +349,9 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
               style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: 'min(52vh, 480px)', overflowY: 'auto', marginBottom: '1rem' }}
             >
               <p style={{ margin: 0, color: '#d4d4d4' }}>
-                Tell me your race, the date and your goal time. I fill in the race details for you and build the list.
-                Then tell me what you like to eat and what worries you, and I change the list as we talk.
+                Tell me your race, the date and your goal time, or paste a link to the race website or to your training
+                plan. I fill in the race details for you and build the list. Then tell me what you like to eat and what
+                worries you, and I change the list as we talk.
               </p>
               {shownChat.map((message, index) => (
                 <div
@@ -395,7 +396,7 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
                 rows={3}
                 maxLength={MAX_MESSAGE_CHARS}
                 value={draft}
-                placeholder="My race is…"
+                placeholder="My race is… or paste the race website link"
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={onKeyDown}
                 style={{ flex: 1, minWidth: 0, resize: 'vertical' }}

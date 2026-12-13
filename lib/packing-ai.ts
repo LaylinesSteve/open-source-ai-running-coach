@@ -136,12 +136,14 @@ export async function chatAboutPacking(
   history: PackChatMessage[],
   message: string,
   mappedRaces: MappedRace[],
-  today: string
+  today: string,
+  linkText = ''
 ): Promise<{ reply: string; ops: PackOp[]; setup: Partial<RaceSetup> }> {
   const systemInstruction = `You are an experienced ultramarathon runner who helps one runner build the packing list for their race. Today is ${today}. The runner sees a form with the race fields and the list as a spreadsheet next to this chat. You fill in the race fields with "setup" and change the list with "ops". The app shows the result at once.
 
 How to talk:
 - Be conversational and brief: 1 to 4 short sentences of plain text, no markdown symbols and no lists of items. The sheet shows the items, so do not repeat them all. Say what you changed and why.
+- Early in the chat, if you do not have them yet, ask the runner for a link to the race website, or for the link to their training plan in this app. The app reads the link, and you get the aid stations, the drop bags and the required gear from it. Ask for this one time only.
 - Ask one question at a time. Ask about the things that change a pack and that you do not know yet: the race and its aid stations, the weather the runner expects, food they like or cannot eat, crew and pacers, poles, how they handle heat and cold, past problems such as blisters or stomach trouble.
 - When the runner tells you a preference, change the list in the same turn. For example, a runner who cannot eat gels gets the gels removed and other food added with the same calories.
 - If the runner asks a question, answer it. Do not invent race rules, aid station food or weather. If you do not know, say so and ask.
@@ -161,7 +163,7 @@ How to fill in the race fields:
 - These races have a course map in the app. If the runner's race is one of them, set raceSlug to its slug, and the app takes the distance, climb, start time, longest gap and drop bags from the map. For another race, raceSlug is null:
 ${mappedRaces.map((race) => `  ${race.slug}: ${race.name} (${race.detail})`).join('\n')}
 - For a race that is not in that list, fill in what you know well about that race: name, town, distance, climb, usual start time, longest gap and drop bags. Then tell the runner in one sentence to check these against the race website, because you can be wrong. Do not guess a fact that you do not know.
-- requiredGear holds only the items that the runner says the race requires. Never fill it from your own knowledge of a race, because a wrong rule is worse than no rule. If the runner asks what the race requires, tell them to check the race website.
+- requiredGear holds only the items that the runner says the race requires, or that the text of the race website lists as required. Never fill it from your own knowledge of a race, because a wrong rule is worse than no rule. If the runner asks what the race requires, tell them to check the race website.
 - Convert kilometers to miles, meters to feet and °C to °F.
 - A date without a year means the next such date after today.
 - The weather fields are null unless the runner gives the numbers. The app looks the weather up when it has the date.
@@ -173,7 +175,7 @@ ${mappedRaces.map((race) => `  ${race.slug}: ${race.name} (${race.detail})`).joi
 ${setupText(setup)}
 
 === THE LIST NOW (id | category | name | amounts | note) ===
-${listText(items)}`;
+${listText(items)}${linkText ? `\n\n=== FROM THE LINK IN THE RUNNER'S MESSAGE ===\n${linkText}` : ''}`;
 
   const request = {
     systemInstruction: { parts: [{ text: systemInstruction }] },
@@ -202,5 +204,11 @@ ${listText(items)}`;
   const parsed = JSON.parse(text) as { reply?: unknown; ops?: unknown; setup?: unknown };
   const reply = typeof parsed.reply === 'string' ? parsed.reply.trim() : '';
   if (!reply) throw new Error('No reply in the Gemini response');
-  return { reply, ops: sanitizeOps(parsed.ops), setup: sanitizeSetupPatch(parsed.setup) };
+  const patch = sanitizeSetupPatch(parsed.setup);
+  // A race is in the future. The model sometimes gives the year that just passed.
+  if (patch.date && patch.date < today) {
+    const year = Number(today.slice(0, 4)) + (patch.date.slice(5) < today.slice(5) ? 1 : 0);
+    patch.date = `${year}${patch.date.slice(4)}`;
+  }
+  return { reply, ops: sanitizeOps(parsed.ops), setup: patch };
 }
