@@ -263,6 +263,7 @@ function render(D) {
     const SWATCH = ['#f3c623', '#ffffff', '#e5484d', '#ff7a59', '#4ea3ff', '#2fa36b', '#7a4fd0', '#ff7ac6', '#22405f', '#1b1b1b'];
     const LOOKS = {
       character: ['runner', 'dinosaur', 'bigfoot', 'santa'],
+      move: ['dance', 'wave', 'cheer'],
       skin: ['#f6c9a0', '#ffdfc4', '#e0ac69', '#c68642', '#8d5524', '#5c3a21'],
       hairStyle: ['bun', 'short', 'ponytail', 'bald'],
       hair: ['#4a3020', '#1b1b1b', '#8b5a2b', '#d9b36c', '#b5482f', '#c9c9c9', '#7a4fd0'],
@@ -275,8 +276,8 @@ function render(D) {
       shoes: SWATCH,
       poles: ['none', 'poles'],
     };
-    const NAMES = { character: 'Character', skin: 'Skin', hairStyle: 'Hair', hair: 'Hair colour', hat: 'Headwear', hatColor: 'Headwear colour', shirt: 'Top', sleeves: 'Sleeves', pants: 'Pants', shorts: 'Pants colour', shoes: 'Shoes', poles: 'Poles' };
-    const WORDS = { runner: 'Runner', dinosaur: 'Dinosaur', bigfoot: 'Bigfoot', santa: 'Santa', bun: 'Bun', short: 'Short', ponytail: 'Ponytail', bald: 'None', band: 'Headband', cap: 'Cap', beanie: 'Beanie', none: 'None', long: 'Long', shorts: 'Shorts', tights: 'Tights', poles: 'Poles' };
+    const NAMES = { character: 'Character', move: 'Move at a stop', skin: 'Skin', hairStyle: 'Hair', hair: 'Hair colour', hat: 'Headwear', hatColor: 'Headwear colour', shirt: 'Top', sleeves: 'Sleeves', pants: 'Pants', shorts: 'Pants colour', shoes: 'Shoes', poles: 'Poles' };
+    const WORDS = { dance: 'Dance', wave: 'Wave', cheer: 'Cheer', runner: 'Runner', dinosaur: 'Dinosaur', bigfoot: 'Bigfoot', santa: 'Santa', bun: 'Bun', short: 'Short', ponytail: 'Ponytail', bald: 'None', band: 'Headband', cap: 'Cap', beanie: 'Beanie', none: 'None', long: 'Long', shorts: 'Shorts', tights: 'Tights', poles: 'Poles' };
     const LOOK_KEY = 'course-runner';
     const look = {}; Object.keys(LOOKS).forEach(k => look[k] = LOOKS[k][0]);
     try { const saved = JSON.parse(localStorage.getItem(LOOK_KEY) || '{}'); Object.keys(LOOKS).forEach(k => { if (LOOKS[k].includes(saved[k])) look[k] = saved[k]; }); } catch (e) { /* no saved design */ }
@@ -375,15 +376,27 @@ function render(D) {
         s.r = build(); s.holder.add(s.r.group);
       });
     }
-    // move the arms and legs: a run when the runner moves, a wave when the runner stands
+    // move the arms and legs: a run when the runner moves, and the move from the design when the runner stands
     function pose(s, dt, moving) {
-      const r = s.r; s.phase += dt * (moving ? 11 : 2.2); const ph = s.phase, arm = r.shortArms ? .5 : .9;
-      if (moving) { const sw = Math.sin(ph); r.legL.rotation.x = sw * .85; r.legR.rotation.x = -sw * .85; r.armL.rotation.x = -sw * arm; r.armR.rotation.x = sw * arm; r.armL.rotation.z = -.25; r.armR.rotation.z = .25; r.rig.position.y = Math.abs(Math.cos(ph)) * 2.6; r.rig.rotation.x = .12; r.head.rotation.z = 0; }
-      else {
-        r.legL.rotation.x *= .85; r.legR.rotation.x *= .85; r.armL.rotation.x *= .85; r.armL.rotation.z = -.25; r.rig.position.y = Math.sin(ph) * .5; r.rig.rotation.x *= .85; r.head.rotation.z = Math.sin(ph * 1.2) * .12;
-        // a runner with poles keeps the poles on the ground. All others wave.
-        if (r.poles) { r.armR.rotation.x *= .85; r.armR.rotation.z = .25; } else { r.armR.rotation.x = 0; r.armR.rotation.z = 2.5 + Math.sin(ph * 2.4) * .45; }
-      }
+      const r = s.r; s.phase += dt * (moving ? 11 : 2.2); const ph = s.phase, arm = r.shortArms ? .5 : .9, mv = look.move;
+      // only the dance and the cheer use these, so they go back to zero each frame
+      r.rig.rotation.y = r.rig.rotation.z = r.legL.rotation.z = r.legR.rotation.z = 0;
+      if (moving) { const sw = Math.sin(ph); r.legL.rotation.x = sw * .85; r.legR.rotation.x = -sw * .85; r.armL.rotation.x = -sw * arm; r.armR.rotation.x = sw * arm; r.armL.rotation.z = -.25; r.armR.rotation.z = .25; r.rig.position.y = Math.abs(Math.cos(ph)) * 2.6; r.rig.rotation.x = .12; r.head.rotation.z = 0; return; }
+      [r.legL, r.legR, r.armL, r.armR, r.rig].forEach(o => o.rotation.x *= .85);
+      r.armL.rotation.z = -.25; r.armR.rotation.z = .25; r.rig.position.y = Math.sin(ph) * .5; r.head.rotation.z = Math.sin(ph * 1.2) * .12;
+      if (mv == 'dance') {
+        // a side to side groove: the hips sway, the body turns, the feet step and the arms pump in turn
+        const b = Math.sin(ph * 3), up = r.shortArms ? 1.1 : 1.9;
+        r.rig.position.y = Math.abs(Math.cos(ph * 3)) * 1.8; r.rig.rotation.z = b * .16; r.rig.rotation.y = Math.sin(ph * 1.5) * .45; r.head.rotation.z = -b * .2;
+        r.legL.rotation.z = Math.min(0, b) * .35; r.legR.rotation.z = Math.max(0, b) * .35;
+        if (!r.poles) { r.armL.rotation.z = -(up + b * .8); r.armR.rotation.z = up - b * .8; r.armL.rotation.x = r.armR.rotation.x = Math.cos(ph * 6) * .3; }
+      } else if (mv == 'cheer') {
+        // jumps with the two arms up and the legs apart
+        const j = Math.abs(Math.sin(ph * 1.7));
+        r.rig.position.y = j * 6; r.legL.rotation.z = -j * .45; r.legR.rotation.z = j * .45; r.head.rotation.z = 0;
+        if (!r.poles) { const w = Math.sin(ph * 10.4) * .15; r.armL.rotation.z = -(2 + j * .7) + w; r.armR.rotation.z = 2 + j * .7 + w; }
+      } else if (!r.poles) { r.armR.rotation.x = 0; r.armR.rotation.z = 2.5 + Math.sin(ph * 2.4) * .45; }
+      // a runner with poles keeps the poles on the ground, so the arms stay down in each move
     }
     const me = slot(), runner = me.holder; scene.add(runner);
     const halo = new THREE.Mesh(new THREE.RingGeometry(7, 10, 32), new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: .6, side: THREE.DoubleSide })); halo.rotation.x = -Math.PI / 2; scene.add(halo);
@@ -401,11 +414,13 @@ function render(D) {
       const box = $('lookOpts'), pcv = $('lookCv');
       const draw = () => {
         // the parts of the runner show only for the "Runner" character
-        box.innerHTML = Object.keys(LOOKS).filter(k => k == 'character' || look.character == 'runner').map(k => `<div class="lk"><span>${NAMES[k]}</span><div role="radiogroup" aria-label="${NAMES[k]}">${LOOKS[k].map(v => v[0] == '#'
+        box.innerHTML = Object.keys(LOOKS).filter(k => k == 'character' || k == 'move' || look.character == 'runner').map(k => `<div class="lk"><span>${NAMES[k]}</span><div role="radiogroup" aria-label="${NAMES[k]}">${LOOKS[k].map(v => v[0] == '#'
           ? `<button type="button" class="sw" role="radio" aria-checked="${look[k] == v}" aria-label="${NAMES[k]} ${v}" data-k="${k}" data-v="${v}" style="background:${v}"></button>`
           : `<button type="button" class="ch" role="radio" aria-checked="${look[k] == v}" data-k="${k}" data-v="${v}">${WORDS[v]}</button>`).join('')}</div></div>`).join('');
       };
-      box.onclick = e => { const b = e.target.closest('button[data-k]'); if (!b) return; look[b.dataset.k] = b.dataset.v; try { localStorage.setItem(LOOK_KEY, JSON.stringify(look)); } catch (err) { /* private mode */ } applyLook(); draw(); };
+      // the small view shows the run for 4 seconds, then the move at a stop for 4 seconds. A new move shows immediately.
+      let showT = 0;
+      box.onclick = e => { const b = e.target.closest('button[data-k]'); if (!b) return; look[b.dataset.k] = b.dataset.v; if (b.dataset.k == 'move') showT = 4; try { localStorage.setItem(LOOK_KEY, JSON.stringify(look)); } catch (err) { /* private mode */ } applyLook(); draw(); };
       $('lookReset').onclick = () => { Object.keys(LOOKS).forEach(k => look[k] = LOOKS[k][0]); try { localStorage.removeItem(LOOK_KEY); } catch (err) { /* private mode */ } applyLook(); draw(); };
       draw(); $('lookSec').hidden = false; $('optLook').hidden = false; $('optBtn').hidden = false;
 
@@ -420,7 +435,7 @@ function render(D) {
       function pLoop(now) {
         if (!seen) return; const dt = Math.min(.1, (now - pLast) / 1000); pLast = now;
         const w = pcv.clientWidth, h = pcv.clientHeight; if (pcv.width != Math.round(w * pR.getPixelRatio())) { pR.setSize(w, h, false); pCam.aspect = w / h; pCam.updateProjectionMatrix(); }
-        if (!grab) turn += dt * .5; model.holder.rotation.y = turn; pose(model, dt, true); pR.render(pScene, pCam); requestAnimationFrame(pLoop);
+        if (!grab) turn += dt * .5; model.holder.rotation.y = turn; showT += dt; pose(model, dt, showT % 8 < 4); pR.render(pScene, pCam); requestAnimationFrame(pLoop);
       }
       // drag to turn the runner
       pcv.addEventListener('pointerdown', e => { grab = { x: e.clientX, t: turn }; pcv.setPointerCapture(e.pointerId); });
