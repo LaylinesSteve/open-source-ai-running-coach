@@ -550,11 +550,11 @@ function render(D) {
     function goPin(n) { const L = LOCS[n]; if (!L.visits.length) return; const v = L.visits.find(k => k > cur); goStop(v === undefined ? L.visits[0] : v); }
     jump.stop = goStop;
     jump.near = m => { let b = 0; STOPS.forEach((s, k) => { if (Math.abs(s.dist - m) < Math.abs(STOPS[b].dist - m)) b = k; }); goStop(b); };
-    // run speed: how fast the runner goes from one stop to the next. Speed 3 is the normal speed. The browser keeps the choice.
-    const SPEEDS = { 1: .4, 2: .65, 3: 1, 4: 1.6, 5: 2.5 }, SPEED_KEY = 'course-speed'; let speed = 3;
+    // run speed: how fast the runner goes from one stop to the next. Each click goes to the next step: 1x, 2x, 4x, 8x, then 1x again. The browser keeps the choice.
+    const SPEEDS = { 1: .25, 2: .5, 4: 1, 8: 2 }, STEPS = [1, 2, 4, 8], SPEED_KEY = 'course-speed-x'; let speed = 1;
     try { const v = +localStorage.getItem(SPEED_KEY); if (SPEEDS[v]) speed = v; } catch (err) { /* private mode */ }
-    const showSpeed = () => $('speed').querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', +b.dataset.v == speed));
-    $('speed').onclick = e => { const b = e.target.closest('button[data-v]'); if (!b) return; speed = +b.dataset.v; try { localStorage.setItem(SPEED_KEY, speed); } catch (err) { /* private mode */ } showSpeed(); };
+    const showSpeed = () => { $('speed').textContent = speed + 'x'; $('speed').setAttribute('aria-label', 'Run speed ' + speed + 'x. Click to change.'); };
+    $('speed').onclick = () => { speed = STEPS[(STEPS.indexOf(speed) + 1) % STEPS.length]; try { localStorage.setItem(SPEED_KEY, speed); } catch (err) { /* private mode */ } showSpeed(); };
     showSpeed();
     $('next').onclick = () => goStop(cur + 1); $('prev').onclick = () => goStop(cur - 1); $('ov').onclick = frameOverview; $('pov').onclick = () => { povFree = false; setView(true); };
     addEventListener('keydown', e => { if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; if (e.key == 'ArrowRight') { e.preventDefault(); goStop(cur + 1); } if (e.key == 'ArrowLeft') { e.preventDefault(); goStop(cur - 1); } });
