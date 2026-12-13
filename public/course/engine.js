@@ -257,7 +257,7 @@ function render(D) {
     }
 
     // course line: one flat ribbon for each section. The ribbon lies on the terrain.
-    const lift = 1.5, HALF = 4.5;
+    const lift = 1.5, HALF = 4.5, HALF_NEAR = 1.8; // half of the line width, for a far camera and a near camera
     // height of the terrain mesh at a scene position. It uses the same triangles as the mesh, so the ribbon does not go below the surface.
     const groundY = (x, z) => {
       const gx = clamp((x + MX * S / 2) / (MX * S) * (W - 1), 0, W - 1), gy = clamp((z + MZ * S / 2) / (MZ * S) * (H - 1), 0, H - 1);
@@ -266,22 +266,35 @@ function render(D) {
       return yOf(fx + fy <= 1 ? ha + (hd - ha) * fx + (hb - ha) * fy : hc + (hb - hc) * (1 - fx) + (hd - hc) * (1 - fy));
     };
     const posAt = i => { const x = xOf(P[i].lon), z = zOf(P[i].lat); return new THREE.Vector3(x, groundY(x, z) + lift, z); };
+    // each ribbon keeps its centre line and its side direction, so the width can change with the camera distance
+    const ribbons = []; let lineHalf = 0;
     SEC.forEach((s, k) => {
       const n = s.b - s.a + 1; if (n < 2) return;
-      const pos = new Float32Array(n * 6), idx = [];
+      const mid = new Float32Array(n * 4), idx = [];
       for (let i = s.a, q = 0; i <= s.b; i++, q++) {
         const c = posAt(i), A = posAt(Math.max(s.a, i - 1)), B = posAt(Math.min(s.b, i + 1));
         // the side direction is level and square to the course
-        let dx = B.x - A.x, dz = B.z - A.z; const len = Math.hypot(dx, dz) || 1; dx /= len; dz /= len;
-        const lx = c.x - dz * HALF, lz = c.z + dx * HALF, rx = c.x + dz * HALF, rz = c.z - dx * HALF;
-        pos.set([lx, groundY(lx, lz) + lift, lz, rx, groundY(rx, rz) + lift, rz], q * 6);
+        let dx = B.x - A.x, dz = B.z - A.z; const len = Math.hypot(dx, dz) || 1;
+        mid.set([c.x, c.z, -dz / len, dx / len], q * 4);
         if (q) { const v = q * 2; idx.push(v - 2, v, v - 1, v - 1, v, v + 1); }
       }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3)); g.setIndex(idx);
       // the offset keeps the ribbon in front of the terrain. A later section goes on top where two sections share ground.
       const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: s.col, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 - k, polygonOffsetUnits: -4 - k }));
-      m.renderOrder = 1 + k; scene.add(m);
+      m.renderOrder = 1 + k; m.frustumCulled = false; scene.add(m); ribbons.push({ mid, pos: g.attributes.position });
     });
+    function setLineWidth(half) {
+      lineHalf = half;
+      ribbons.forEach(({ mid, pos }) => {
+        const a = pos.array;
+        for (let q = 0, o = 0; q < mid.length; q += 4, o += 6) {
+          const lx = mid[q] + mid[q + 2] * half, lz = mid[q + 1] + mid[q + 3] * half, rx = mid[q] - mid[q + 2] * half, rz = mid[q + 1] - mid[q + 3] * half;
+          a[o] = lx; a[o + 1] = groundY(lx, lz) + lift; a[o + 2] = lz; a[o + 3] = rx; a[o + 4] = groundY(rx, rz) + lift; a[o + 5] = rz;
+        }
+        pos.needsUpdate = true;
+      });
+    }
+    setLineWidth(HALF);
 
     // ---------- runner ----------
     // The visitor can pick a character and design the runner. The design is saved in the browser, for all races.
@@ -567,7 +580,9 @@ function render(D) {
       } else ctl.update();
       R.render(scene, cam);
       const w = stage.clientWidth, h = stage.clientHeight;
-      const far = cam.position.distanceTo(ctl.target) > 1300, placed = [];
+      const camDist = cam.position.distanceTo(ctl.target), far = camDist > 1300, placed = [];
+      // the course line gets thinner as the camera gets near. A small change does not make a new line.
+      const half = clamp(camDist / 260, HALF_NEAR, HALF); if (Math.abs(half - lineHalf) > lineHalf * .06) setLineWidth(half);
       // runner's box on screen, so a label that would cover the runner moves above the head
       const rs = runner.scale.x, rf = v.copy(runner.position).project(cam), rx = (rf.x + 1) / 2 * w, ry1 = (1 - rf.y) / 2 * h, rz = rf.z; v.copy(runner.position); v.y += 37 * rs; v.project(cam); const ry0 = Math.min(ry1, (1 - v.y) / 2 * h), rhw = Math.max(10, (ry1 - ry0) * .3);
       LOCS.forEach(L => {
