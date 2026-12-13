@@ -12,7 +12,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     request,
     async () => {
       const [record, history] = await Promise.all([getFormRecord(id), getFormRecordChat(id)]);
-      return { runs: record?.runs ?? [], history };
+      return { runs: record?.runs ?? [], checks: record?.videoChecks, history };
     },
     (messages) => setFormRecordChat(id, messages),
     today

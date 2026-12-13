@@ -38,6 +38,9 @@ export default function NewFormPage() {
           Upload the .fit files from your watch. Your files are read right here in your browser, and only the form numbers are saved. No GPS, no sign-up.
         </p>
         <p style={{ margin: 0, color: '#a3a3a3' }}>
+          Or film 10–20 seconds of running from the side for a video form check: landing, knee bend, lean and bounce. The video is read on your device too.
+        </p>
+        <p style={{ margin: 0, color: '#a3a3a3' }}>
           You get your own private page. Bookmark it to come back.
         </p>
         <StartRecordButton

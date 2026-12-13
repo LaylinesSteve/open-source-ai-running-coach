@@ -2,6 +2,8 @@
 
 import { useMemo, useState, type CSSProperties } from 'react';
 import FormChat from './FormChat';
+import VideoCheckPanel from './VideoCheckPanel';
+import type { VideoCheck } from '@/lib/video-form';
 import { DeleteRecord, FitUpload, GarminLink } from './RecordControls';
 import { FORM_RECORD_KEY } from '@/lib/form-record';
 import { RememberRecord } from '../SavedRecord';
@@ -114,6 +116,7 @@ export default function RunningFormClient({
   initialReview,
   initialUpdatedAt,
   initialChat,
+  initialVideoChecks,
   today,
   mode,
 }: {
@@ -121,6 +124,7 @@ export default function RunningFormClient({
   initialReview?: FormReview;
   initialUpdatedAt?: string;
   initialChat: FormChatMessage[];
+  initialVideoChecks: VideoCheck[];
   today: string;
   mode: FormPageMode;
 }) {
@@ -128,6 +132,7 @@ export default function RunningFormClient({
   const apiBase = record ? `/api/running-form/${record.id}` : '/api/form';
   const [runs, setRuns] = useState(initialRuns);
   const [review, setReview] = useState(initialReview);
+  const [videoChecks, setVideoChecks] = useState(initialVideoChecks);
   const [updatedAt, setUpdatedAt] = useState(initialUpdatedAt);
   const [days, setDays] = useState(RANGES[0].days);
   const [chosenBand, setChosenBand] = useState<string | null>(null);
@@ -486,54 +491,65 @@ export default function RunningFormClient({
               </>
             )}
 
-            <h2 style={heading}>AI form review</h2>
-            <p style={{ ...muted, marginBottom: '0.75rem' }}>
-              Reviews all 6 months. This sends your form numbers to Google Gemini. It works from
-              sensor averages, so it isn&apos;t a video gait analysis or medical advice.
-            </p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.75rem' }}>
-              <button
-                type="button"
-                onClick={getReview}
-                disabled={reviewing}
-                style={{ ...button, opacity: reviewing ? 0.6 : 1 }}
-              >
-                {reviewing ? 'Writing…' : review ? 'Update the review' : 'Review my form'}
-              </button>
-              {review && <p style={muted}>Written {shortDate(review.at.slice(0, 10))}</p>}
-            </div>
-            {reviewError && (
-              <p role="alert" style={{ color: '#f87171', fontSize: '0.9rem', marginTop: '0.75rem' }}>
-                {reviewError}
-              </p>
-            )}
-            {review && (
-              <div style={{ ...card, marginTop: '1rem', lineHeight: 1.6 }}>
-                {review.text.split('\n').map((line, index) =>
-                  REVIEW_HEADINGS.includes(line.trim()) ? (
-                    <h3 key={index} style={{ fontSize: '1rem', margin: '1rem 0 0.25rem' }}>
-                      {line.trim()}
-                    </h3>
-                  ) : (
-                    line.trim() && (
-                      <p key={index} style={{ margin: '0 0 0.5rem', color: '#d4d4d4' }}>
-                        {line}
-                      </p>
-                    )
-                  )
-                )}
-              </div>
-            )}
+          </>
+        )}
+        <VideoCheckPanel
+          apiUrl={`${apiBase}/video-checks`}
+          checks={videoChecks}
+          onChecks={setVideoChecks}
+          buttonStyle={button}
+        />
 
-            <h2 style={heading}>Ask about your form</h2>
-            <p style={{ ...muted, marginBottom: '0.75rem' }}>
-              Ask about a trend, a pace or a specific run. Each question sends your form numbers to
-              Google Gemini.
-            </p>
-            <FormChat
-              initialMessages={initialChat}
-              apiUrl={record ? `${apiBase}/chat?today=${today}` : undefined}
-            />
+        {(runs.length > 0 || videoChecks.length > 0) && (
+          <>
+        <h2 style={heading}>AI form review</h2>
+        <p style={{ ...muted, marginBottom: '0.75rem' }}>
+          Reviews your last 6 months and your saved video checks. This sends your form numbers to
+          Google Gemini. It isn&apos;t a lab gait analysis or medical advice.
+        </p>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.75rem' }}>
+          <button
+            type="button"
+            onClick={getReview}
+            disabled={reviewing}
+            style={{ ...button, opacity: reviewing ? 0.6 : 1 }}
+          >
+            {reviewing ? 'Writing…' : review ? 'Update the review' : 'Review my form'}
+          </button>
+          {review && <p style={muted}>Written {shortDate(review.at.slice(0, 10))}</p>}
+        </div>
+        {reviewError && (
+          <p role="alert" style={{ color: '#f87171', fontSize: '0.9rem', marginTop: '0.75rem' }}>
+            {reviewError}
+          </p>
+        )}
+        {review && (
+          <div style={{ ...card, marginTop: '1rem', lineHeight: 1.6 }}>
+            {review.text.split('\n').map((line, index) =>
+              REVIEW_HEADINGS.includes(line.trim()) ? (
+                <h3 key={index} style={{ fontSize: '1rem', margin: '1rem 0 0.25rem' }}>
+                  {line.trim()}
+                </h3>
+              ) : (
+                line.trim() && (
+                  <p key={index} style={{ margin: '0 0 0.5rem', color: '#d4d4d4' }}>
+                    {line}
+                  </p>
+                )
+              )
+            )}
+          </div>
+        )}
+
+        <h2 style={heading}>Ask about your form</h2>
+        <p style={{ ...muted, marginBottom: '0.75rem' }}>
+          Ask about a trend, a pace or a specific run. Each question sends your form numbers to
+          Google Gemini.
+        </p>
+        <FormChat
+          initialMessages={initialChat}
+          apiUrl={record ? `${apiBase}/chat?today=${today}` : undefined}
+        />
           </>
         )}
         {record && <DeleteRecord recordId={record.id} />}

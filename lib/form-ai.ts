@@ -1,5 +1,6 @@
 import { geminiGenerate } from '@/lib/gemini';
 import { formChatContext, formSummary, type FormChatMessage, type RunForm } from '@/lib/form-trends';
+import { videoChecksSummary, type VideoCheck } from '@/lib/video-form';
 
 
 const REVIEW_INSTRUCTION = `You are an expert running form coach reviewing one athlete's data from a Garmin watch. Everything you know comes from the numbers provided.
@@ -15,7 +16,7 @@ Rules:
 - Quote the numbers behind each claim, with their dates or months.
 - A small change can be noise. Don't call something a trend unless it holds across several months or is large.
 - In "What to work on", give at most 3 specific, practical cues or drills, each tied to a number you quoted.
-- Say plainly when data is thin or a metric is missing. These are sensor averages, not a video gait analysis, so don't diagnose causes you can't see.
+- Say plainly when data is thin or a metric is missing. Watch numbers are sensor averages. Video checks, when present, are rough 2D estimates from one phone clip: use them for landing and posture, compare them with the typical ranges given, and don't diagnose causes you can't see.
 - This is training guidance, not medical advice. If something could be an injury sign, such as a growing left-right imbalance, suggest getting it checked rather than explaining it.
 - No markdown symbols. Keep it under 350 words.`;
 
@@ -36,16 +37,20 @@ async function askGemini(
   return text;
 }
 
-export function reviewForm(runs: RunForm[]): Promise<string> {
-  return askGemini(
-    REVIEW_INSTRUCTION,
-    [{ role: 'user', parts: [{ text: formSummary(runs) }] }],
-    0.3
-  );
+/** The watch numbers and the video checks, as one text for the AI. */
+function withVideo(text: string, checks: VideoCheck[] | undefined): string {
+  const video = videoChecksSummary(checks);
+  return [text, video].filter(Boolean).join('\n\n');
+}
+
+export function reviewForm(runs: RunForm[], checks?: VideoCheck[]): Promise<string> {
+  const watch = runs.some((run) => run.runningMinutes > 0) ? formSummary(runs) : 'No watch data yet.';
+  return askGemini(REVIEW_INSTRUCTION, [{ role: 'user', parts: [{ text: withVideo(watch, checks) }] }], 0.3);
 }
 
 export function chatAboutForm(
   runs: RunForm[],
+  checks: VideoCheck[] | undefined,
   history: FormChatMessage[],
   message: string,
   today: string
@@ -56,12 +61,12 @@ Rules:
 - Use only the numbers below. Never invent runs, dates or metrics. If the data can't answer the question, say so.
 - Form changes with pace, so compare at the same pace where you can, and say when you can't.
 - A small change can be noise. Don't call something a trend unless it holds across several weeks or is large.
-- These are sensor averages per run, not second-by-second data or a video gait analysis, so don't diagnose causes you can't see.
+- Watch numbers are sensor averages per run, not second-by-second data. Video checks, when present, are rough 2D estimates from one phone clip each. Don't diagnose causes you can't see.
 - This is training guidance, not medical advice. If something could be an injury sign, suggest getting it checked rather than explaining it.
 - Answer in plain text with no markdown symbols, usually in 2 to 4 short paragraphs.
 
 === ATHLETE DATA ===
-${formChatContext(runs)}`;
+${withVideo(runs.some((run) => run.runningMinutes > 0) ? formChatContext(runs) : 'No watch data yet.', checks)}`;
 
   return askGemini(
     systemInstruction,
