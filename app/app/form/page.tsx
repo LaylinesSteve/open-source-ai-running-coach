@@ -9,6 +9,17 @@ import {
   clampPlanWeeks,
   weeksFromNowToRaceWeek,
 } from '@/lib/race-distances';
+import {
+  ADVANCED_FIELDS,
+  DAYS,
+  GENDERS,
+  GOALS,
+  SURFACES,
+  TIMES_OF_DAY,
+  TRAINING_DAYS,
+  type PlanSetupFields,
+} from '@/lib/plan-setup';
+import SetupChat from './SetupChat';
 
 function defaultWeeksForDistance(d: string): number {
   return RACE_DISTANCE_OPTIONS.find((o) => o.value === d)?.weeks ?? 12;
@@ -43,8 +54,44 @@ function FormContent() {
   const [runThisDistanceBefore, setRunThisDistanceBefore] = useState<'yes' | 'no' | ''>('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [raceDateGuessed, setRaceDateGuessed] = useState(false);
 
-  const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  /** The form as the setup chat sees it. */
+  const form: PlanSetupFields = {
+    firstName, lastName, age, gender, raceName, raceDate, planWeeks, distance, raceUrl, goal, targetTime,
+    trainingDaysPerWeek, preferredDays, longRunDay, currentWeeklyMiles, preferredTimeOfDay, trailVsRoad,
+    runThisDistanceBefore, crossTraining, crossTrainingType, injuriesOrLimitations, additionalInfo,
+  };
+
+  /** Copy the fields that the setup chat filled in into the form. */
+  const fill = (f: Partial<PlanSetupFields>, dateGuessed: boolean) => {
+    if (f.firstName !== undefined) setFirstName(f.firstName);
+    if (f.lastName !== undefined) setLastName(f.lastName);
+    if (f.age !== undefined) setAge(f.age);
+    if (f.gender !== undefined) setGender(f.gender);
+    if (f.raceName !== undefined) setRaceName(f.raceName);
+    if (f.raceDate !== undefined) {
+      setRaceDate(f.raceDate);
+      setRaceDateGuessed(dateGuessed);
+    }
+    if (f.planWeeks !== undefined) setPlanWeeks(f.planWeeks);
+    if (f.distance !== undefined) setDistance(f.distance);
+    if (f.raceUrl !== undefined) setRaceUrl(f.raceUrl);
+    if (f.goal !== undefined) setGoal(f.goal);
+    if (f.targetTime !== undefined) setTargetTime(f.targetTime);
+    if (f.trainingDaysPerWeek !== undefined) setTrainingDaysPerWeek(f.trainingDaysPerWeek);
+    if (f.preferredDays !== undefined) setPreferredDays(f.preferredDays);
+    if (f.longRunDay !== undefined) setLongRunDay(f.longRunDay);
+    if (f.currentWeeklyMiles !== undefined) setCurrentWeeklyMiles(f.currentWeeklyMiles);
+    if (f.preferredTimeOfDay !== undefined) setPreferredTimeOfDay(f.preferredTimeOfDay);
+    if (f.trailVsRoad !== undefined) setTrailVsRoad(f.trailVsRoad);
+    if (f.runThisDistanceBefore !== undefined) setRunThisDistanceBefore(f.runThisDistanceBefore);
+    if (f.crossTraining !== undefined) setCrossTraining(f.crossTraining);
+    if (f.crossTrainingType !== undefined) setCrossTrainingType(f.crossTrainingType);
+    if (f.injuriesOrLimitations !== undefined) setInjuriesOrLimitations(f.injuriesOrLimitations);
+    if (f.additionalInfo !== undefined) setAdditionalInfo(f.additionalInfo);
+    if (ADVANCED_FIELDS.some((key) => f[key] !== undefined)) setAdvancedOpen(true);
+  };
   const toggleDay = (day: string) => {
     setPreferredDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
   };
@@ -134,6 +181,7 @@ function FormContent() {
         <p style={{ color: '#737373', fontSize: '0.9rem', marginBottom: 24 }}>
           We’ll build a plan from your race date—by default from this week through race week—and tailor it to your distance.
         </p>
+        <SetupChat form={form} onFill={fill} />
         <form onSubmit={submit}>
           <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
             First name
@@ -212,10 +260,9 @@ function FormContent() {
             }}
           >
             <option value="">Prefer not to say</option>
-            <option value="Female">Female</option>
-            <option value="Male">Male</option>
-            <option value="Non-binary">Non-binary</option>
-            <option value="Other">Other</option>
+            {GENDERS.map((g) => (
+              <option key={g} value={g}>{g}</option>
+            ))}
           </select>
           <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
             Race name
@@ -242,7 +289,10 @@ function FormContent() {
           <input
             type="date"
             value={raceDate}
-            onChange={(e) => setRaceDate(e.target.value)}
+            onChange={(e) => {
+              setRaceDate(e.target.value);
+              setRaceDateGuessed(false);
+            }}
             required
             style={{
               width: '100%',
@@ -255,6 +305,11 @@ function FormContent() {
               marginBottom: 16,
             }}
           />
+          {raceDateGuessed && (
+            <p style={{ color: '#e85d04', fontSize: '0.8rem', marginTop: -8, marginBottom: 16, lineHeight: 1.45 }}>
+              The coach filled in this date from the race name. Check it on the race website.
+            </p>
+          )}
           <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
             Plan length in weeks (optional)
           </label>
@@ -350,12 +405,9 @@ function FormContent() {
             }}
           >
             <option value="">Select a goal (optional)</option>
-            <option value="Finish strong / have fun">Finish strong / have fun</option>
-            <option value="First marathon">First marathon</option>
-            <option value="PR / time goal">PR / time goal</option>
-            <option value="Qualify for longer race">Qualify for longer race</option>
-            <option value="Stay consistent">Stay consistent</option>
-            <option value="Other">Other</option>
+            {GOALS.map((g) => (
+              <option key={g} value={g}>{g}</option>
+            ))}
           </select>
           <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
             Target time (optional)
@@ -417,7 +469,7 @@ function FormContent() {
                   }}
                 >
                   <option value="">Select</option>
-                  {[2, 3, 4, 5, 6, 7].map((n) => (
+                  {TRAINING_DAYS.map((n) => (
                     <option key={n} value={n}>{n} days</option>
                   ))}
                 </select>
@@ -495,10 +547,9 @@ function FormContent() {
                   }}
                 >
                   <option value="">Select</option>
-                  <option value="Morning">Morning</option>
-                  <option value="Afternoon">Afternoon</option>
-                  <option value="Evening">Evening</option>
-                  <option value="Flexible">Flexible</option>
+                  {TIMES_OF_DAY.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
                 </select>
                 <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
                   Trail vs road preference?
@@ -518,10 +569,9 @@ function FormContent() {
                   }}
                 >
                   <option value="">Select</option>
-                  <option value="Trail">Trail</option>
-                  <option value="Road">Road</option>
-                  <option value="Both">Both</option>
-                  <option value="No preference">No preference</option>
+                  {SURFACES.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
                 </select>
                 <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
                   Have you run this distance before?
