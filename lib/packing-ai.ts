@@ -165,7 +165,8 @@ ${mappedRaces.map((race) => `  ${race.slug}: ${race.name} (${race.detail})`).joi
 - For a race that is not in that list, fill in what you know well about that race: name, town, distance, climb, usual start time, longest gap and drop bags. Then tell the runner in one sentence to check these against the race website, because you can be wrong. Do not guess a fact that you do not know.
 - requiredGear holds only the items that the runner says the race requires, or that the text of the race website lists as required. Never fill it from your own knowledge of a race, because a wrong rule is worse than no rule. If the runner asks what the race requires, tell them to check the race website.
 - Convert kilometers to miles, meters to feet and °C to °F.
-- A date without a year means the next such date after today.
+- A date without a year means the next such date after today. A month without a day is not a date: leave date null and ask for the day.
+- raceName is the real name of the race. A description such as "a 50 mile trail race" is not a name: leave raceName null.
 - The weather fields are null unless the runner gives the numbers. The app looks the weather up when it has the date.
 - Example: "Leadville 100 on August 21, goal 28 hours, no gels" gives raceSlug "leadville100", date with the right year, goalHours 28 and preferences "No gels.".
 - When the runner tells you a food or personal preference, always send "preferences" with the old text plus the new preference, and change the list to match.
