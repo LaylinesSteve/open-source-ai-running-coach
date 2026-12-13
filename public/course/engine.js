@@ -387,8 +387,9 @@ function render(D) {
       if (mv == 'dance') {
         // a hula: the hips swing from side to side, the feet stay in place, and the two arms flow to one side, then to the other side
         const hip = Math.sin(ph * 3), side = Math.sin(ph * .75), reach = r.shortArms ? .6 : .9;
-        r.rig.position.x = hip * 1.6; r.rig.position.y = -Math.abs(hip) * .5; r.rig.rotation.z = hip * .1; r.rig.rotation.y = side * .2;
-        r.legL.rotation.z = r.legR.rotation.z = -hip * .1 - hip * .12; r.head.rotation.z = -hip * .1 + side * .12;
+        // the body moves to the side and leans back to the middle, so the hips go out and the head stays in place. The legs lean the other way, so the feet stay in place.
+        r.rig.position.x = hip * 4.5; r.rig.position.y = -Math.abs(hip) * .5; r.rig.rotation.z = hip * .18; r.rig.rotation.y = side * .2;
+        r.legL.rotation.z = r.legR.rotation.z = -hip * .5; r.head.rotation.z = -hip * .18 + side * .12;
         if (!r.poles) {
           r.armL.rotation.z = -.5 + side * reach; r.armR.rotation.z = .5 + side * reach;
           r.armL.rotation.x = -.55 + Math.sin(ph * 4) * .18; r.armR.rotation.x = -.55 + Math.sin(ph * 4 + 1.6) * .18;
