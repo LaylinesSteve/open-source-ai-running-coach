@@ -4,6 +4,7 @@ import {
   darkHours,
   raceInsights,
   sanitizeOps,
+  sanitizeSetupPatch,
   type PackItem,
   type PackOp,
   type RaceSetup,
@@ -41,6 +42,34 @@ const RESPONSE_SCHEMA = {
   },
   required: ['reply', 'ops'],
 };
+
+const SETUP_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    raceSlug: { type: 'STRING' },
+    raceName: { type: 'STRING' },
+    location: { type: 'STRING' },
+    distanceMi: { type: 'NUMBER' },
+    climbFt: { type: 'NUMBER' },
+    date: { type: 'STRING' },
+    startTime: { type: 'STRING' },
+    goalHours: { type: 'NUMBER' },
+    longestGapMi: { type: 'NUMBER' },
+    dropBagCount: { type: 'NUMBER' },
+    highF: { type: 'NUMBER' },
+    lowF: { type: 'NUMBER' },
+    rainChance: { type: 'NUMBER' },
+    requiredGear: { type: 'STRING' },
+    preferences: { type: 'STRING' },
+  },
+};
+
+/** A race that has a course map in the app. */
+export interface MappedRace {
+  slug: string;
+  name: string;
+  detail: string;
+}
 
 function setupText(setup: RaceSetup): string {
   const lines = [
@@ -86,9 +115,11 @@ export async function chatAboutPacking(
   setup: RaceSetup,
   items: PackItem[],
   history: PackChatMessage[],
-  message: string
-): Promise<{ reply: string; ops: PackOp[] }> {
-  const systemInstruction = `You are an experienced ultramarathon runner who helps one runner build the packing list for their race. The runner sees the list as a spreadsheet next to this chat. You change the list with "ops", and the app shows the result at once.
+  message: string,
+  mappedRaces: MappedRace[],
+  today: string
+): Promise<{ reply: string; ops: PackOp[]; setup: Partial<RaceSetup> }> {
+  const systemInstruction = `You are an experienced ultramarathon runner who helps one runner build the packing list for their race. Today is ${today}. The runner sees a form with the race fields and the list as a spreadsheet next to this chat. You fill in the race fields with "setup" and change the list with "ops". The app shows the result at once.
 
 How to talk:
 - Be conversational and brief: 1 to 4 short sentences of plain text, no markdown symbols and no lists of items. The sheet shows the items, so do not repeat them all. Say what you changed and why.
@@ -105,6 +136,18 @@ How to change the list:
 - If the list is empty and you know the distance, build a complete list with add ops.
 - Send an empty ops array when nothing changes.
 
+How to fill in the race fields:
+- When the runner tells you something about the race, put it in "setup" in the same turn. Send only the fields that you learned or that change. Leave out the fields that you do not know.
+- Fields: raceSlug, raceName, location (nearest town, for example "Leadville, CO"), distanceMi, climbFt, date (YYYY-MM-DD), startTime (HH:MM, 24-hour clock), goalHours, longestGapMi (longest gap between aid stations, in miles), dropBagCount (number of drop bag places), highF, lowF, rainChance (0 to 100), requiredGear (one item per line), preferences (food and personal preferences, in short sentences).
+- These races have a course map in the app. If the runner's race is one of them, send only its raceSlug and the app fills in the distance, climb, start time, longest gap and drop bags from the map:
+${mappedRaces.map((race) => `  ${race.slug}: ${race.name} (${race.detail})`).join('\n')}
+- For another race, leave raceSlug out and fill in what you know well about that race: name, town, distance, climb, usual start time, longest gap, drop bags and required gear. Then tell the runner in one sentence to check these against the race website, because you can be wrong. Do not guess a fact that you do not know.
+- Convert kilometers to miles, meters to feet and °C to °F.
+- A date without a year means the next such date after today.
+- Leave the weather fields out unless the runner gives the numbers. The app looks the weather up when it has the date.
+- When the runner tells you a food or personal preference, add it to "preferences" (keep what is there) and change the list to match.
+- When the race fields change the pack (a longer gap, a night, a required item), change the list in the same turn.
+
 === THE RACE ===
 ${setupText(setup)}
 
@@ -120,12 +163,12 @@ ${listText(items)}`;
       })),
       { role: 'user', parts: [{ text: message }] },
     ],
-    generationConfig: { temperature: 0.5, responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA },
+    generationConfig: { temperature: 0.5, responseMimeType: 'application/json', responseSchema: { ...RESPONSE_SCHEMA, properties: { ...RESPONSE_SCHEMA.properties, setup: SETUP_SCHEMA } } },
   });
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!text) throw new Error('Empty response from Gemini');
-  const parsed = JSON.parse(text) as { reply?: unknown; ops?: unknown };
+  const parsed = JSON.parse(text) as { reply?: unknown; ops?: unknown; setup?: unknown };
   const reply = typeof parsed.reply === 'string' ? parsed.reply.trim() : '';
   if (!reply) throw new Error('No reply in the Gemini response');
-  return { reply, ops: sanitizeOps(parsed.ops) };
+  return { reply, ops: sanitizeOps(parsed.ops), setup: sanitizeSetupPatch(parsed.setup) };
 }

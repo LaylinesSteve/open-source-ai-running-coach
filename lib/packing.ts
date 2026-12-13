@@ -682,3 +682,87 @@ export function sheetRows(items: PackItem[]): string[][] {
   }
   return rows;
 }
+
+// ---------- Race fields from the chat ----------
+
+const SETUP_TEXT: Partial<Record<keyof RaceSetup, number>> = { raceSlug: 40, raceName: 120, location: 120, requiredGear: 2000, preferences: 2000 };
+const SETUP_NUMBER: Partial<Record<keyof RaceSetup, [number, number]>> = {
+  distanceMi: [1, 500],
+  climbFt: [0, 100000],
+  goalHours: [1, 200],
+  longestGapMi: [0, 100],
+  dropBagCount: [0, 20],
+  highF: [-60, 140],
+  lowF: [-60, 140],
+  rainChance: [0, 100],
+};
+
+/** Keep only the valid race fields that the AI sent. A field that is not there does not change. */
+export function sanitizeSetupPatch(raw: unknown): Partial<RaceSetup> {
+  if (!raw || typeof raw !== 'object') return {};
+  const r = raw as Record<string, unknown>;
+  const patch: Record<string, unknown> = {};
+  for (const [key, max] of Object.entries(SETUP_TEXT)) {
+    if (typeof r[key] === 'string') patch[key] = (r[key] as string).trim().slice(0, max);
+  }
+  for (const [key, [min, max]] of Object.entries(SETUP_NUMBER)) {
+    const n = Number(r[key]);
+    if (r[key] !== null && r[key] !== undefined && r[key] !== '' && Number.isFinite(n)) {
+      patch[key] = Math.min(max, Math.max(min, key === 'dropBagCount' ? Math.round(n) : n));
+    }
+  }
+  if (typeof r.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.date)) patch.date = r.date;
+  if (typeof r.startTime === 'string' && /^\d{1,2}:\d{2}$/.test(r.startTime)) patch.startTime = r.startTime.padStart(5, '0');
+  return patch as Partial<RaceSetup>;
+}
+
+const SETUP_LABELS: Record<keyof RaceSetup, string> = {
+  raceSlug: 'race',
+  raceName: 'race name',
+  location: 'town',
+  distanceMi: 'distance',
+  climbFt: 'climb',
+  date: 'race date',
+  startTime: 'start time',
+  goalHours: 'goal time',
+  longestGapMi: 'longest gap',
+  dropBagCount: 'drop bags',
+  highF: 'high',
+  lowF: 'low',
+  rainChance: 'chance of rain',
+  requiredGear: 'required gear',
+  preferences: 'preferences',
+};
+
+/**
+ * Put the race fields from the chat on the setup. For a race with a course map, the map gives
+ * the course facts, so the AI's guesses for them are dropped.
+ */
+export function applySetupPatch(
+  setup: RaceSetup,
+  patch: Partial<RaceSetup>,
+  races: RaceFacts[]
+): { setup: RaceSetup; filled: string[] } {
+  let next = { ...setup };
+  const rest: Partial<RaceSetup> = { ...patch };
+  const race = patch.raceSlug ? races.find((r) => r.slug === patch.raceSlug) : undefined;
+  delete rest.raceSlug;
+  if (race) {
+    const goalHours = rest.goalHours;
+    if (race.slug !== setup.raceSlug) {
+      next = { ...setupFromRace(race, next), highF: null, lowF: null, rainChance: null };
+    }
+    for (const key of ['raceName', 'location', 'distanceMi', 'climbFt', 'startTime', 'longestGapMi', 'dropBagCount'] as const) {
+      delete rest[key];
+    }
+    if (goalHours !== undefined) rest.goalHours = goalHours;
+  } else if (rest.raceName && rest.raceName !== setup.raceName) {
+    // The runner named a race without a course map.
+    next.raceSlug = '';
+  }
+  next = { ...next, ...rest };
+  const filled = (Object.keys(SETUP_LABELS) as (keyof RaceSetup)[])
+    .filter((key) => key !== 'raceName' && next[key] !== setup[key])
+    .map((key) => SETUP_LABELS[key]);
+  return { setup: next, filled };
+}

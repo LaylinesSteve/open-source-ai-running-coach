@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import RACES from '@/public/course/races/index.json';
 import { GeminiLimitError } from '@/lib/gemini';
 import { chatAboutPacking, type PackChatMessage } from '@/lib/packing-ai';
 import { EMPTY_SETUP, MAX_ITEMS, type PackItem, type RaceSetup } from '@/lib/packing';
@@ -89,7 +90,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'That message is too long.' }, { status: 400 });
   }
   try {
-    const result = await chatAboutPacking(readSetup(body.setup), readItems(body.items), readHistory(body.history), message);
+    const result = await chatAboutPacking(readSetup(body.setup), readItems(body.items), readHistory(body.history), message, RACES, new Date().toISOString().slice(0, 10));
     return NextResponse.json(result);
   } catch (e) {
     if (e instanceof GeminiLimitError) return NextResponse.json({ error: e.message }, { status: 429 });
