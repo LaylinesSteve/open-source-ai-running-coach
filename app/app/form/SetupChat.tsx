@@ -3,7 +3,12 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { FIELD_LABELS, type PlanSetupFields, type PlanSetupKey } from '@/lib/plan-setup';
 
-type ChatMessage = { role: 'user' | 'assistant'; content: string; filled?: string[] };
+type ChatMessage = {
+  role: 'user' | 'assistant';
+  content: string;
+  filled?: string[];
+  lookedUp?: { name: string; website: string };
+};
 
 function localToday(): string {
   const d = new Date();
@@ -54,6 +59,7 @@ export default function SetupChat({
         reply?: string;
         fields?: Partial<PlanSetupFields>;
         raceDateGuessed?: boolean;
+        lookedUp?: { name: string; website: string };
         error?: string;
       };
       if (res.ok && data.reply) {
@@ -63,7 +69,7 @@ export default function SetupChat({
         setChat((current) => [
           ...current,
           { role: 'user', content: message },
-          { role: 'assistant', content: data.reply as string, filled },
+          { role: 'assistant', content: data.reply as string, filled, lookedUp: data.lookedUp },
         ]);
       } else {
         setError(data.error ?? 'Could not get an answer. Try again.');
@@ -132,6 +138,19 @@ export default function SetupChat({
               >
                 {m.content}
               </div>
+              {m.lookedUp && (
+                <p style={{ color: '#737373', fontSize: '0.75rem', marginTop: 4 }}>
+                  Looked up online: {m.lookedUp.name}
+                  {m.lookedUp.website && (
+                    <>
+                      {' · '}
+                      <a href={m.lookedUp.website} target="_blank" rel="noopener noreferrer" style={{ color: '#e85d04' }}>
+                        race website
+                      </a>
+                    </>
+                  )}
+                </p>
+              )}
               {m.filled && m.filled.length > 0 && (
                 <p style={{ color: '#737373', fontSize: '0.75rem', marginTop: 4 }}>Filled in: {m.filled.join(', ')}</p>
               )}
@@ -139,7 +158,7 @@ export default function SetupChat({
           ))}
           {asking && (
             <div style={{ alignSelf: 'flex-start', color: '#737373', fontSize: '0.85rem', padding: '4px 2px' }}>
-              Thinking…
+              {chat.length === 0 ? 'Thinking… (looking up a race can take a few seconds)' : 'Thinking…'}
             </div>
           )}
         </div>

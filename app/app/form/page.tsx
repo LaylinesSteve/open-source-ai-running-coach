@@ -307,7 +307,7 @@ function FormContent() {
           />
           {raceDateGuessed && (
             <p style={{ color: '#e85d04', fontSize: '0.8rem', marginTop: -8, marginBottom: 16, lineHeight: 1.45 }}>
-              The coach filled in this date from the race name. Check it on the race website.
+              The coach found this date online. Check it on the race website.
             </p>
           )}
           <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
