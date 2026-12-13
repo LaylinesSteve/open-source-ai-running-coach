@@ -498,7 +498,11 @@ function render(D) {
     let cur = 0, anim = null;
     const box = P.reduce((b, p) => ({ x0: Math.min(b.x0, xOf(p.lon)), x1: Math.max(b.x1, xOf(p.lon)), z0: Math.min(b.z0, zOf(p.lat)), z1: Math.max(b.z1, zOf(p.lat)), alt: b.alt + p.alt / P.length }), { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, alt: 0 });
     // the two views: the overview shows the whole course, and the point of view stays behind the runner
-    function setView(pov) { follow = pov; ctl.enabled = !pov; $('ov').setAttribute('aria-checked', !pov); $('pov').setAttribute('aria-checked', pov); }
+    // In the point of view the camera starts behind the runner. When the visitor zooms or turns the camera,
+    // povFree goes on: the camera then keeps the visitor's distance and angle, and only moves with the runner.
+    let povFree = false;
+    function setView(pov) { follow = pov; if (!pov) povFree = false; $('ov').setAttribute('aria-checked', !pov); $('pov').setAttribute('aria-checked', pov); }
+    ctl.addEventListener('start', () => { if (follow) povFree = true; });
     function frameOverview() {
       setView(false);
       const k = Math.max(1, 1 / cam.aspect) * Math.max(.35, Math.max(box.x1 - box.x0, (box.z1 - box.z0) * 1.25) / 1240) // a course that is long from north to south needs more distance;
@@ -533,7 +537,7 @@ function render(D) {
     function goPin(n) { const L = LOCS[n]; if (!L.visits.length) return; const v = L.visits.find(k => k > cur); goStop(v === undefined ? L.visits[0] : v); }
     jump.stop = goStop;
     jump.near = m => { let b = 0; STOPS.forEach((s, k) => { if (Math.abs(s.dist - m) < Math.abs(STOPS[b].dist - m)) b = k; }); goStop(b); };
-    $('next').onclick = () => goStop(cur + 1); $('prev').onclick = () => goStop(cur - 1); $('ov').onclick = frameOverview; $('pov').onclick = () => setView(true);
+    $('next').onclick = () => goStop(cur + 1); $('prev').onclick = () => goStop(cur - 1); $('ov').onclick = frameOverview; $('pov').onclick = () => { povFree = false; setView(true); };
     addEventListener('keydown', e => { if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; if (e.key == 'ArrowRight') { e.preventDefault(); goStop(cur + 1); } if (e.key == 'ArrowLeft') { e.preventDefault(); goStop(cur - 1); } });
     place(0); showStop(0);
 
@@ -554,7 +558,10 @@ function render(D) {
       const dt = Math.min(.1, (now - last) / 1000); last = now;
       if (anim) { anim.t += dt; const f = Math.min(1, anim.t / anim.dur), e = f < .5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2; dist = anim.a + (anim.b - anim.a) * e; place(idxAt(dist)); drawCursor(); if (f >= 1) { const k = anim.k; anim = null; showStop(k); } }
       animRunner(dt, !!anim);
-      if (follow) {
+      if (follow && povFree) {
+        // move the camera and its target by the same step, so the visitor's zoom and angle stay
+        camOff.copy(runner.position).sub(ctl.target).multiplyScalar(.12); ctl.target.add(camOff); cam.position.add(camOff); ctl.update();
+      } else if (follow) {
         const i = idxAt(dist), a = posAt(Math.max(0, i - 8)), b = posAt(Math.min(P.length - 1, i + 8)); const dir = b.sub(a).setY(0); if (dir.lengthSq() > 1e-6) dir.normalize(); else dir.set(0, 0, -1);
         camOff.copy(dir).multiplyScalar(-190).add(new THREE.Vector3(0, 125, 0)); cam.position.lerp(runner.position.clone().add(camOff), .05); ctl.target.lerp(runner.position, .12); cam.lookAt(ctl.target);
       } else ctl.update();
