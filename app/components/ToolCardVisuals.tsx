@@ -207,8 +207,10 @@ function TrendLine({ values, unit, color, ticks }: { values: number[]; unit: str
   );
 }
 
-/** Long runs from public/training-plan.html, ending with the 50K. */
-const SAMPLE_LONG_RUNS = [6, 8, 10, 11, 12, 14, 16, 18, 14, 8];
+/** Long runs from public/training-plan.html, ending with the 50K. Each is at most 30% of its week. */
+const SAMPLE_LONG_RUNS = [6, 7, 8, 6, 9, 10, 11, 12, 10, 7];
+/** Highest weekly total in public/training-plan.html. */
+const SAMPLE_PEAK_WEEK = 40;
 const SAMPLE_RACE_MILES = 31;
 
 export function PlanVisual() {
@@ -226,13 +228,13 @@ export function PlanVisual() {
     <Panel
       color={ORANGE}
       glow="rgba(232, 93, 4, 0.2)"
-      summary="Sample 50K plan: long runs build over 11 weeks from 6 to 18 miles, then taper for two weeks before race day."
+      summary="Sample 50K plan: long runs build over 11 weeks from 6 to 12 miles, each at most 30% of its week, then taper for two weeks before race day."
       value={String(bars.length)}
       unit="weeks"
       note="Sample plan: long runs building to a 50K"
       chart={<Bars bars={bars} color={ORANGE} />}
       stats={[
-        { label: 'Peak week', value: '28', unit: 'mi' },
+        { label: 'Peak week', value: String(SAMPLE_PEAK_WEEK), unit: 'mi' },
         { label: 'Longest', value: String(longest), unit: 'mi' },
         { label: 'Taper', value: '2', unit: 'wks' },
       ]}
