@@ -9,6 +9,7 @@ import {
   STOCK_LISTS,
   analyzeStops,
   applyOps,
+  applySetupPatch,
   buildList,
   newItemId,
   raceInsights,
@@ -30,10 +31,10 @@ type ChatMessage = { role: 'user' | 'assistant'; content: string; changes?: stri
 type Saved = { setup: RaceSetup; items: PackItem[]; chat: ChatMessage[] };
 
 const STARTERS = [
+  'I’m running the Leadville 100 on August 21. My goal is 28 hours.',
   'Build my list for this race',
   'I can’t eat gels. What should I carry?',
   'My crew meets me at every crew stop',
-  'What am I missing?',
 ];
 
 const CSS = `
@@ -41,9 +42,12 @@ const CSS = `
 .pack-wrap { max-width: 1240px; margin: 0 auto; padding: 1rem 1rem 3rem; }
 .pack-grid { display: grid; gap: 24px; align-items: start; }
 @media (min-width: 1080px) {
-  .pack-grid { grid-template-columns: minmax(0, 1fr) 380px; }
+  .pack-grid { grid-template-columns: 400px minmax(0, 1fr); }
   .pack-chat { position: sticky; top: 16px; }
 }
+.pack-card.pack-chat { border: 2px solid ${ORANGE}; background: linear-gradient(180deg, rgba(232, 93, 4, 0.14), #141414 140px); box-shadow: 0 0 0 4px rgba(232, 93, 4, 0.12), 0 12px 40px rgba(232, 93, 4, 0.18); }
+.pack-badge { display: inline-block; margin-bottom: 8px; padding: 2px 10px; border-radius: 999px; background: ${ORANGE}; color: #fff; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.pack-stock-links { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 20px; font-size: 0.9rem; color: #a3a3a3; }
 .pack-card { background: #141414; border: 1px solid #262626; border-radius: 10px; padding: 1rem; }
 .pack-h2 { margin: 0 0 12px; font-family: 'Bebas Neue', sans-serif; font-weight: 400; font-size: 1.6rem; letter-spacing: 0.03em; line-height: 1; }
 .pack-fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
@@ -122,14 +126,15 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
     else patch({ raceSlug: '', raceName: '', location: '' });
   }
 
-  async function getWeather() {
-    if (!setup.date) return setWeather({ busy: false, text: 'Add the race date first.', error: true });
-    const query = race
-      ? `lat=${race.lat}&lon=${race.lon}`
-      : `place=${encodeURIComponent(setup.location)}`;
+  async function getWeather(target: RaceSetup = setup) {
+    if (!target.date) return setWeather({ busy: false, text: 'Add the race date first.', error: true });
+    const mapped = races.find((r) => r.slug === target.raceSlug);
+    const query = mapped
+      ? `lat=${mapped.lat}&lon=${mapped.lon}`
+      : `place=${encodeURIComponent(target.location)}`;
     setWeather({ busy: true, text: '', error: false });
     try {
-      const res = await fetch(`/api/packing/weather?date=${setup.date}&${query}`);
+      const res = await fetch(`/api/packing/weather?date=${target.date}&${query}`);
       const data = await res.json();
       if (!res.ok) return setWeather({ busy: false, text: data.error ?? 'Could not get the weather.', error: true });
       patch({ highF: data.highF, lowF: data.lowF, rainChance: data.rainChance });
@@ -147,9 +152,10 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
     }
   }
 
-  function pickStock(key: string) {
+  function pickStock(key: string, show = false) {
     if (items.length && !window.confirm('Replace your current list with this stock list?')) return;
     setItems(buildList(key, setup));
+    if (show) document.getElementById('pack-sheet')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   const editItem = (id: string, changes: Partial<PackItem>) =>
@@ -194,6 +200,18 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
     }
   }
 
+  type ChatReply = { reply?: string; ops?: PackOp[]; setup?: Partial<RaceSetup>; error?: string };
+
+  async function ask(body: { setup: RaceSetup; items: PackItem[]; history: ChatMessage[]; message: string }) {
+    const res = await fetch('/api/packing/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, history: body.history.map(({ role, content }) => ({ role, content })) }),
+    });
+    const data = (await res.json()) as ChatReply;
+    return res.ok && data.reply ? data : { error: data.error ?? 'Could not get an answer. Try again.' };
+  }
+
   async function send(text: string) {
     const message = text.trim();
     if (!message || asking) return;
@@ -201,24 +219,42 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
     setDraft('');
     setChatError('');
     try {
-      const res = await fetch('/api/packing/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          setup,
-          items,
-          history: chat.map(({ role, content }) => ({ role, content })),
-          message,
-        }),
-      });
-      const data = (await res.json()) as { reply?: string; ops?: PackOp[]; error?: string };
-      if (res.ok && data.reply) {
-        const result = applyOps(items, data.ops ?? []);
-        setItems(result.items);
+      const data = await ask({ setup, items, history: chat, message });
+      if (data.reply) {
+        let reply = data.reply;
+        let list = applyOps(items, data.ops ?? []);
+        const changes: string[] = [];
+        let fields = applySetupPatch(setup, data.setup ?? {}, races);
+        if (fields.filled.length) changes.push(`Filled in ${fields.filled.join(', ')}`);
+
+        // An empty list starts from the stock list that fits the race. Then the AI fits it to the runner.
+        if (!items.length && fields.filled.length && fields.setup.distanceMi > 0) {
+          const stock = STOCK_LISTS.find((entry) => entry.key === suggestedStockKey(fields.setup)) ?? STOCK_LISTS[0];
+          list = { items: buildList(stock.key, fields.setup), changes: [`Loaded the ${stock.name} stock list`] };
+          const second = await ask({
+            setup: fields.setup,
+            items: list.items,
+            history: [...chat, { role: 'user', content: message }, { role: 'assistant', content: reply }],
+            message: `(From the app, not the runner: the list was empty, so the app loaded the ${stock.name} stock list and fitted it to the race. Change it now to match everything that the runner said so far. Then tell the runner in one or two sentences what the list is and what you changed, and ask your next question.)`,
+          }).catch(() => null);
+          if (second?.reply) {
+            reply = second.reply;
+            const fitted = applyOps(list.items, second.ops ?? []);
+            list = { items: fitted.items, changes: [...list.changes, ...fitted.changes] };
+            const more = applySetupPatch(fields.setup, second.setup ?? {}, races);
+            fields = { setup: more.setup, filled: fields.filled };
+          }
+        }
+
+        setItems(list.items);
+        if (fields.setup !== setup) setSetup(fields.setup);
+        // With a date and a place, the weather can come without another click.
+        const placed = fields.setup.raceSlug || fields.setup.location;
+        if (changes.length && fields.setup.date && placed && fields.setup.highF === null) void getWeather(fields.setup);
         setChat((current) => [
           ...current,
           { role: 'user', content: message },
-          { role: 'assistant', content: data.reply as string, changes: result.changes },
+          { role: 'assistant', content: reply, changes: [...changes, ...list.changes] },
         ]);
       } else {
         setChatError(data.error ?? 'Could not get an answer. Try again.');
@@ -288,12 +324,99 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
         <h1 style={{ margin: '16px 0 4px', fontFamily: '"Bebas Neue", sans-serif', fontSize: 44, lineHeight: 1, letterSpacing: '0.03em', fontWeight: 400 }}>
           Ultra packing list
         </h1>
-        <p style={{ margin: '0 0 20px', color: '#a3a3a3', maxWidth: 720 }}>
-          Tell us about your race, start from a stock list, then chat to make it yours. The list is a spreadsheet that
-          you can edit here and download. It stays on this device. No sign-up.
+        <p style={{ margin: '0 0 12px', color: '#a3a3a3', maxWidth: 720 }}>
+          Tell the AI about your race, or start from a stock list. The list is a spreadsheet that you can edit here and
+          download. It stays on this device. No sign-up.
         </p>
+        <nav className="pack-stock-links" aria-label="Stock lists">
+          Stock lists:
+          {STOCK_LISTS.map((list) => (
+            <button key={list.key} type="button" className="pack-btn" title={list.detail} onClick={() => pickStock(list.key, true)}>
+              {list.name}
+            </button>
+          ))}
+        </nav>
 
         <div className="pack-grid">
+          <section className="pack-card pack-chat" aria-labelledby="pack-chat">
+            <span className="pack-badge">Start here</span>
+            <h2 id="pack-chat" className="pack-h2" style={{ fontSize: '2rem' }}>Tell the AI about your race</h2>
+            <div
+              ref={log}
+              role="log"
+              aria-label="Chat about your packing list"
+              tabIndex={0}
+              style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: 'min(52vh, 480px)', overflowY: 'auto', marginBottom: '1rem' }}
+            >
+              <p style={{ margin: 0, color: '#d4d4d4' }}>
+                Tell me your race, the date and your goal time, or paste a link to the race website or to your training
+                plan. I fill in the race details for you and build the list. Then tell me what you like to eat and what
+                worries you, and I change the list as we talk.
+              </p>
+              {shownChat.map((message, index) => (
+                <div
+                  key={index}
+                  style={{
+                    alignSelf: message.role === 'user' ? 'flex-end' : 'flex-start',
+                    maxWidth: '90%',
+                    background: message.role === 'user' ? '#262626' : 'transparent',
+                    borderRadius: 8,
+                    padding: message.role === 'user' ? '0.5rem 0.75rem' : 0,
+                    color: message.role === 'user' ? '#f5f5f5' : '#d4d4d4',
+                    whiteSpace: 'pre-wrap',
+                    overflowWrap: 'anywhere',
+                  }}
+                >
+                  {message.content}
+                  {!!message.changes?.length && (
+                    <span style={{ display: 'block', marginTop: 6, fontSize: '0.8rem', color: ORANGE }}>
+                      {message.changes.slice(0, 8).join(' · ')}
+                      {message.changes.length > 8 && ` · and ${message.changes.length - 8} more`}
+                    </span>
+                  )}
+                </div>
+              ))}
+              {asking && <p style={{ color: '#a3a3a3', margin: 0 }}>Thinking…</p>}
+            </div>
+
+            {!chat.length && !asking && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+                {STARTERS.map((starter) => (
+                  <button key={starter} type="button" className="pack-btn" style={{ fontWeight: 400, fontSize: '0.82rem', padding: '0.35rem 0.6rem' }} onClick={() => void send(starter)}>
+                    {starter}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <form onSubmit={onSubmit} style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-end' }}>
+              <textarea
+                className="pack-input"
+                aria-label="Your message"
+                rows={3}
+                maxLength={MAX_MESSAGE_CHARS}
+                value={draft}
+                placeholder="My race is… or paste the race website link"
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={onKeyDown}
+                style={{ flex: 1, minWidth: 0, resize: 'vertical' }}
+              />
+              <button type="submit" className="pack-btn pack-btn-main" disabled={!!asking || !draft.trim()}>
+                Send
+              </button>
+            </form>
+            {chatError && (
+              <p role="alert" style={{ color: '#f87171', fontSize: '0.9rem', margin: '0.75rem 0 0' }}>
+                {chatError}
+              </p>
+            )}
+            {chat.length > 0 && !asking && (
+              <button type="button" className="pack-link" style={{ marginTop: 12 }} onClick={() => setChat([])}>
+                Clear chat
+              </button>
+            )}
+          </section>
+
           <div style={{ display: 'grid', gap: 24, minWidth: 0 }}>
             <section className="pack-card" aria-labelledby="pack-race">
               <h2 id="pack-race" className="pack-h2">1. Your race</h2>
@@ -359,7 +482,7 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
                 {numberField('Low (°F)', setup.lowF, (v) => patch({ lowF: numberOrNull(v) }))}
                 {numberField('Chance of rain (%)', setup.rainChance, (v) => patch({ rainChance: numberOrNull(v) }), { min: 0, max: 100 })}
                 <div style={{ display: 'flex', alignItems: 'flex-end' }}>
-                  <button type="button" className="pack-btn" style={{ width: '100%' }} onClick={getWeather} disabled={weather.busy}>
+                  <button type="button" className="pack-btn" style={{ width: '100%' }} onClick={() => void getWeather()} disabled={weather.busy}>
                     {weather.busy ? 'Looking…' : 'Get expected weather'}
                   </button>
                 </div>
@@ -531,83 +654,6 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
               </button>
             </section>
           </div>
-
-          <section className="pack-card pack-chat" aria-labelledby="pack-chat">
-            <h2 id="pack-chat" className="pack-h2">Make it yours</h2>
-            <div
-              ref={log}
-              role="log"
-              aria-label="Chat about your packing list"
-              tabIndex={0}
-              style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: 'min(52vh, 480px)', overflowY: 'auto', marginBottom: '1rem' }}
-            >
-              <p style={{ margin: 0, color: '#d4d4d4' }}>
-                Tell me about your race and what you like to eat, and I will change the list as we talk. What worries you
-                most about this one?
-              </p>
-              {shownChat.map((message, index) => (
-                <div
-                  key={index}
-                  style={{
-                    alignSelf: message.role === 'user' ? 'flex-end' : 'flex-start',
-                    maxWidth: '90%',
-                    background: message.role === 'user' ? '#262626' : 'transparent',
-                    borderRadius: 8,
-                    padding: message.role === 'user' ? '0.5rem 0.75rem' : 0,
-                    color: message.role === 'user' ? '#f5f5f5' : '#d4d4d4',
-                    whiteSpace: 'pre-wrap',
-                    overflowWrap: 'anywhere',
-                  }}
-                >
-                  {message.content}
-                  {!!message.changes?.length && (
-                    <span style={{ display: 'block', marginTop: 6, fontSize: '0.8rem', color: ORANGE }}>
-                      {message.changes.slice(0, 8).join(' · ')}
-                      {message.changes.length > 8 && ` · and ${message.changes.length - 8} more`}
-                    </span>
-                  )}
-                </div>
-              ))}
-              {asking && <p style={{ color: '#a3a3a3', margin: 0 }}>Thinking…</p>}
-            </div>
-
-            {!chat.length && !asking && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
-                {STARTERS.map((starter) => (
-                  <button key={starter} type="button" className="pack-btn" style={{ fontWeight: 400, fontSize: '0.82rem', padding: '0.35rem 0.6rem' }} onClick={() => void send(starter)}>
-                    {starter}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <form onSubmit={onSubmit} style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-end' }}>
-              <textarea
-                className="pack-input"
-                aria-label="Your message"
-                rows={2}
-                maxLength={MAX_MESSAGE_CHARS}
-                value={draft}
-                placeholder="I get blisters when my feet are wet…"
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={onKeyDown}
-                style={{ flex: 1, minWidth: 0, resize: 'vertical' }}
-              />
-              <button type="submit" className="pack-btn" disabled={!!asking || !draft.trim()} style={{ background: '#f5f5f5', color: '#0a0a0a' }}>
-                Send
-              </button>
-            </form>
-            {chatError && (
-              <p role="alert" style={{ color: '#f87171', fontSize: '0.9rem', margin: '0.75rem 0 0' }}>
-                {chatError}
-              </p>
-            )}
-            {chat.length > 0 && !asking && (
-              <button type="button" className="pack-link" style={{ marginTop: 12 }} onClick={() => setChat([])}>
-                Clear chat
-              </button>
-            )}
-          </section>
         </div>
       </div>
     </div>
