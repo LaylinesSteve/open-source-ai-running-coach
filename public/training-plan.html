@@ -252,12 +252,40 @@
     .progress-section.visible .progress-bar-wrap:nth-child(10) { animation-delay: 0.5s; }
     .progress-section.visible .progress-bar-wrap:nth-child(11) { animation-delay: 0.55s; }
 
+    /* The space above the labels. Bar heights are a share of it, so a tall bar never squeezes the labels. */
+    .progress-track {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+    }
+
+    /* The full bar is the week's miles; the solid part at the bottom is the long run. */
     .progress-bar {
+      position: absolute;
+      left: 0;
+      bottom: 0;
       width: 100%;
       min-height: 8px;
-      background: linear-gradient(180deg, var(--accent) 0%, var(--accent-bright) 100%);
+      background: rgba(232, 93, 4, 0.22);
       border-radius: 4px 4px 0 0;
       transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .progress-long {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: linear-gradient(180deg, var(--accent) 0%, var(--accent-bright) 100%);
+      border-radius: 4px 4px 0 0;
+    }
+
+    .progress-legend {
+      margin: -2rem 0 0;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      max-width: 640px;
     }
 
     .progress-bar-wrap {
@@ -274,10 +302,18 @@
     }
 
     .progress-bar.race {
+      background: rgba(34, 197, 94, 0.2);
+    }
+
+    .progress-bar.race .progress-long {
       background: linear-gradient(180deg, var(--success) 0%, #4ade80 100%);
     }
 
     .progress-bar.taper {
+      background: rgba(115, 115, 115, 0.25);
+    }
+
+    .progress-bar.taper .progress-long {
       background: linear-gradient(180deg, var(--text-muted) 0%, #525252 100%);
     }
 
@@ -288,10 +324,15 @@
       color: var(--text);
     }
 
+    .progress-week,
     .progress-date {
       font-size: 0.65rem;
       color: var(--text-muted);
       margin-top: 0.25rem;
+    }
+
+    .progress-week {
+      margin-top: 0;
     }
 
     /* Week cards */
@@ -399,7 +440,7 @@
     }
 
     .week-card.open .week-body {
-      max-height: 420px;
+      max-height: 900px;
     }
 
     .week-body-inner {
@@ -442,6 +483,29 @@
     .run-notes {
       color: var(--text-muted);
       font-size: 0.85rem;
+    }
+
+    .run-row.strength .run-dist {
+      color: var(--text);
+    }
+
+    .run-notes a,
+    .tip-card a,
+    .plan-note a {
+      color: var(--accent);
+    }
+
+    .week-summary {
+      padding-top: 1rem;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .plan-note {
+      margin: -2rem 0 2rem;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      max-width: 640px;
     }
 
     /* Softer start */
@@ -523,6 +587,7 @@
     .tips-section.visible .tip-card:nth-child(4) { animation-delay: 0.25s; }
     .tips-section.visible .tip-card:nth-child(5) { animation-delay: 0.3s; }
     .tips-section.visible .tip-card:nth-child(6) { animation-delay: 0.35s; }
+    .tips-section.visible .tip-card:nth-child(7) { animation-delay: 0.4s; }
 
     .tip-card strong {
       color: var(--text);
@@ -558,7 +623,7 @@
     @media (max-width: 768px) {
       .progress-grid {
         grid-template-columns: repeat(6, 1fr);
-        height: 320px;
+        height: 420px;
       }
 
       .progress-bar-wrap:nth-child(n+7) {
@@ -583,27 +648,16 @@
     <h1 class="font-display">50K</h1>
     <p class="sub">Trail</p>
     <p class="date font-display">May 23, 2026</p>
-    <p class="weeks">11 Weeks · Mar 7 → May 23</p>
+    <p class="weeks">11 Weeks · Mar 9 → May 23</p>
     <a href="/app" class="plan-cta">Make your own plan</a>
     <a href="#progress" class="scroll-hint" aria-label="Scroll to plan">Scroll</a>
   </header>
 
   <section class="progress-section" id="progress">
-    <p class="section-label">Long run progression</p>
+    <p class="section-label">Long run and weekly miles</p>
     <h2 class="section-title font-display">Build to race day</h2>
-    <div class="progress-grid">
-      <div class="progress-bar-wrap" data-week="1" data-mi="6" data-date="Mar 14"><div class="progress-bar" style="height: 21%;"></div><span class="progress-label">6 mi</span><span class="progress-date">Mar 14</span></div>
-      <div class="progress-bar-wrap" data-week="2" data-mi="8" data-date="Mar 21"><div class="progress-bar" style="height: 28%;"></div><span class="progress-label">8 mi</span><span class="progress-date">Mar 21</span></div>
-      <div class="progress-bar-wrap" data-week="3" data-mi="10" data-date="Mar 28"><div class="progress-bar" style="height: 35%;"></div><span class="progress-label">10 mi</span><span class="progress-date">Mar 28</span></div>
-      <div class="progress-bar-wrap" data-week="4" data-mi="11" data-date="Apr 4"><div class="progress-bar" style="height: 39%;"></div><span class="progress-label">11 mi</span><span class="progress-date">Apr 4</span></div>
-      <div class="progress-bar-wrap" data-week="5" data-mi="12" data-date="Apr 11"><div class="progress-bar" style="height: 43%;"></div><span class="progress-label">12 mi</span><span class="progress-date">Apr 11</span></div>
-      <div class="progress-bar-wrap" data-week="6" data-mi="14" data-date="Apr 18"><div class="progress-bar" style="height: 50%;"></div><span class="progress-label">14 mi</span><span class="progress-date">Apr 18</span></div>
-      <div class="progress-bar-wrap" data-week="7" data-mi="16" data-date="Apr 25"><div class="progress-bar" style="height: 57%;"></div><span class="progress-label">16 mi</span><span class="progress-date">Apr 25</span></div>
-      <div class="progress-bar-wrap" data-week="8" data-mi="18" data-date="May 2"><div class="progress-bar" style="height: 64%;"></div><span class="progress-label">18 mi</span><span class="progress-date">May 2</span></div>
-      <div class="progress-bar-wrap" data-week="9" data-mi="14" data-date="May 9"><div class="progress-bar taper" style="height: 50%;"></div><span class="progress-label">14 mi</span><span class="progress-date">May 9</span></div>
-      <div class="progress-bar-wrap" data-week="10" data-mi="8" data-date="May 16"><div class="progress-bar taper" style="height: 28%;"></div><span class="progress-label">8 mi</span><span class="progress-date">May 16</span></div>
-      <div class="progress-bar-wrap" data-week="11" data-mi="50K" data-date="May 23"><div class="progress-bar race" style="height: 100%;"></div><span class="progress-label">50K</span><span class="progress-date">May 23</span></div>
-    </div>
+    <p class="progress-legend">Solid: the Saturday long run. Shaded: the rest of the week. No long run is more than 30% of its week's miles.</p>
+    <div class="progress-grid" id="progressGrid"></div>
     <p style="text-align: center; margin-top: 2.5rem;">
       <a href="/app" class="plan-cta secondary">Make your own plan</a>
     </p>
@@ -612,15 +666,16 @@
   <section id="weeks">
     <p class="section-label">Weekly plan</p>
     <h2 class="section-title font-display">11 weeks</h2>
+    <p class="plan-note">Five runs and two strength sessions a week. Strength comes on Monday and Wednesday, so your legs are fresh for the Saturday long run. Open a week to see each day, or <a href="/app/strength">try the strength tracker</a>.</p>
     <div class="weeks-grid" id="weeksGrid"></div>
 
     <div class="soft-start">
       <h3>Softer start (Weeks 1–2)</h3>
-      <p>If Week 1 feels like too big a jump: do 4 mi long run and ~10–12 mi in Week 1, then 6 mi and ~14–16 mi in Week 2, then rejoin the plan at Week 3.</p>
+      <p>If Week 1 feels like too big a jump: run a 4 mi long run and ~14 mi in Week 1, then 6 mi and ~20 mi in Week 2, then rejoin the plan at Week 3. Keep both strength sessions, with light weights.</p>
       <table>
         <tr><th>Week</th><th>Focus</th><th>Long run</th><th>Weekly total</th></tr>
-        <tr><td>1</td><td>Get 3 runs in, no heroics</td><td>4 mi (not 6)</td><td>~10–12 mi</td></tr>
-        <tr><td>2</td><td>Same, add a little length</td><td>6 mi</td><td>~14–16 mi</td></tr>
+        <tr><td>1</td><td>Get 4 runs in, no heroics</td><td>4 mi (not 6)</td><td>~14 mi</td></tr>
+        <tr><td>2</td><td>Same, add a little length</td><td>6 mi</td><td>~20 mi</td></tr>
       </table>
     </div>
   </section>
@@ -631,10 +686,11 @@
     <div class="tips-grid">
       <div class="tip-card"><strong>Trail time</strong> Get on trail for every long run and at least one other run per week.</div>
       <div class="tip-card"><strong>Walk when you need to</strong> Same approach as 2024: some running, some walking.</div>
-      <div class="tip-card"><strong>CrossFit</strong> Keep 2–3x/week; avoid heavy legs the day before your Saturday long run.</div>
-      <div class="tip-card"><strong>Back-to-backs (optional)</strong> Week 7 or 8: long run Saturday, 3–4 mi easy Sunday.</div>
-      <div class="tip-card"><strong>Race week</strong> Short, easy runs only Tue/Thu; rest or walk Friday; race Saturday.</div>
-      <div class="tip-card"><strong>Fueling</strong> Practice race-day nutrition and hydration on 14–18 mi long runs.</div>
+      <div class="tip-card"><strong>Strength twice a week</strong> Monday and Wednesday, so there's no heavy leg work in the 48 hours before your long run. Use the <a href="/app/strength">strength tracker</a> for Strength A, or <a href="/app/strength/new">build your own workout</a>.</div>
+      <div class="tip-card"><strong>Long run cap</strong> No long run is more than 30% of the week's miles. To earn a longer long run, build the week around it first.</div>
+      <div class="tip-card"><strong>Back-to-backs</strong> Weeks 7–9 pair the Saturday long run with a longer Sunday run. Two days on tired legs builds 50K endurance without one huge run.</div>
+      <div class="tip-card"><strong>Race week</strong> Short, easy runs only Tue/Thu; rest or walk Friday; race Saturday. No strength.</div>
+      <div class="tip-card"><strong>Fueling</strong> Practice race-day nutrition and hydration on every long run and back-to-back weekend.</div>
     </div>
   </section>
 
@@ -649,74 +705,150 @@
   </section>
 
   <script>
+    const STRENGTH_URL = '/app/strength';
+    /** A strength session. Strength sits on Mon and Wed, at least 48 hours before the Saturday long run. */
+    const lift = (day, notes) => ({ day, strength: true, notes });
+
+    // total = the week's running miles; long = the Saturday long run. long is never more than 30% of total.
     const weeksData = [
-      { num: 1, range: 'Mar 7–13', miles: '~16 mi', phase: 'Base', longRun: '6 mi', runs: [
-        { day: 'Tue 3/10', dist: '4 mi', notes: 'Road or trail' },
-        { day: 'Thu 3/12', dist: '3 mi', notes: 'Or same day as CF' },
+      { num: 1, range: 'Mar 9–15', total: 20, long: 6, phase: 'Base', date: 'Mar 14', runs: [
+        lift('Mon 3/9', 'Strength A, about 40 min. Start lighter than you think.'),
+        { day: 'Tue 3/10', dist: '4 mi', notes: 'Easy, road or trail' },
+        lift('Wed 3/11', 'Strength A, then the easy run'),
+        { day: 'Wed 3/11', dist: '3 mi', notes: 'Easy, right after strength' },
+        { day: 'Thu 3/12', dist: '4 mi', notes: 'Easy' },
         { day: 'Sat 3/14', dist: '6 mi', notes: 'Long run — easy, trail if possible', long: true },
-        { day: '+ 1–2 more', dist: '3–4 mi', notes: 'Optional easy or with CF day' }
+        { day: 'Sun 3/15', dist: '3 mi', notes: 'Recovery pace' }
       ]},
-      { num: 2, range: 'Mar 14–20', miles: '~18 mi', phase: 'Build', longRun: '8 mi', runs: [
-        { day: 'Tue 3/17', dist: '4 mi', notes: '' },
-        { day: 'Thu 3/19', dist: '4 mi', notes: '' },
-        { day: 'Sat 3/21', dist: '8 mi', notes: 'Long run — trail', long: true },
-        { day: '+ 1 optional', dist: '2–3 mi', notes: 'Shakeout or skip' }
+      { num: 2, range: 'Mar 16–22', total: 24, long: 7, phase: 'Build', date: 'Mar 21', runs: [
+        lift('Mon 3/16', 'Strength A. Keep last week\'s weights if they felt hard.'),
+        { day: 'Tue 3/17', dist: '5 mi', notes: 'Easy' },
+        lift('Wed 3/18', 'Strength A, then the easy run'),
+        { day: 'Wed 3/18', dist: '3 mi', notes: 'Easy, right after strength' },
+        { day: 'Thu 3/19', dist: '5 mi', notes: 'Hilly if you can' },
+        { day: 'Sat 3/21', dist: '7 mi', notes: 'Long run — trail', long: true },
+        { day: 'Sun 3/22', dist: '4 mi', notes: 'Recovery pace' }
       ]},
-      { num: 3, range: 'Mar 21–27', miles: '~20 mi', phase: 'Build', longRun: '10 mi', runs: [
-        { day: 'Tue 3/24', dist: '4 mi', notes: '' },
-        { day: 'Thu 3/26', dist: '4 mi', notes: '' },
-        { day: 'Sat 3/28', dist: '10 mi', notes: 'Long run — trail, first 10-miler', long: true },
-        { day: '+ 1 optional', dist: '2 mi', notes: 'Easy' }
+      { num: 3, range: 'Mar 23–29', total: 27, long: 8, phase: 'Build', date: 'Mar 28', runs: [
+        lift('Mon 3/23', 'Strength A. Add a little weight if you had reps to spare.'),
+        { day: 'Tue 3/24', dist: '5 mi', notes: 'Easy' },
+        lift('Wed 3/25', 'Strength A, then the easy run'),
+        { day: 'Wed 3/25', dist: '4 mi', notes: 'Easy, right after strength' },
+        { day: 'Thu 3/26', dist: '5 mi', notes: 'Hilly if you can' },
+        { day: 'Sat 3/28', dist: '8 mi', notes: 'Long run — trail', long: true },
+        { day: 'Sun 3/29', dist: '5 mi', notes: 'Recovery pace' }
       ]},
-      { num: 4, range: 'Mar 28–Apr 3', miles: '~22 mi', phase: 'Build', longRun: '11 mi', runs: [
-        { day: 'Tue 3/31', dist: '5 mi', notes: '' },
-        { day: 'Thu 4/2', dist: '4 mi', notes: '' },
-        { day: 'Sat 4/4', dist: '11 mi', notes: 'Long run — trail', long: true },
-        { day: '+ 1 optional', dist: '2 mi', notes: '' }
+      { num: 4, range: 'Mar 30–Apr 5', total: 22, long: 6, phase: 'Cutback', date: 'Apr 4', runs: [
+        lift('Mon 3/30', 'Strength A, 2 sets of each. Lighter week.'),
+        { day: 'Tue 3/31', dist: '4 mi', notes: 'Easy' },
+        lift('Wed 4/1', 'Strength A, 2 sets of each, then the easy run'),
+        { day: 'Wed 4/1', dist: '3 mi', notes: 'Easy, right after strength' },
+        { day: 'Thu 4/2', dist: '5 mi', notes: 'Easy' },
+        { day: 'Sat 4/4', dist: '6 mi', notes: 'Long run — easy, let the legs recover', long: true },
+        { day: 'Sun 4/5', dist: '4 mi', notes: 'Recovery pace' }
       ]},
-      { num: 5, range: 'Apr 4–10', miles: '~24 mi', phase: 'Build', longRun: '12 mi', runs: [
-        { day: 'Tue 4/7', dist: '5 mi', notes: '' },
-        { day: 'Thu 4/9', dist: '5 mi', notes: '' },
-        { day: 'Sat 4/11', dist: '12 mi', notes: 'Long run — trail', long: true },
-        { day: '+ 1 optional', dist: '2 mi', notes: '' }
+      { num: 5, range: 'Apr 6–12', total: 30, long: 9, phase: 'Build', date: 'Apr 11', runs: [
+        lift('Mon 4/6', 'Strength A, full sets again'),
+        { day: 'Tue 4/7', dist: '6 mi', notes: 'Easy' },
+        lift('Wed 4/8', 'Strength A, then the easy run'),
+        { day: 'Wed 4/8', dist: '4 mi', notes: 'Easy, right after strength' },
+        { day: 'Thu 4/9', dist: '6 mi', notes: 'Hilly, steady effort on the climbs' },
+        { day: 'Sat 4/11', dist: '9 mi', notes: 'Long run — trail', long: true },
+        { day: 'Sun 4/12', dist: '5 mi', notes: 'Recovery pace' }
       ]},
-      { num: 6, range: 'Apr 11–17', miles: '~26 mi', phase: 'Build', longRun: '14 mi', runs: [
-        { day: 'Tue 4/14', dist: '5 mi', notes: '' },
-        { day: 'Thu 4/16', dist: '5 mi', notes: '' },
-        { day: 'Sat 4/18', dist: '14 mi', notes: 'Long run — trail, first half-marathon distance', long: true },
-        { day: '+ 1 optional', dist: '2 mi', notes: '' }
+      { num: 6, range: 'Apr 13–19', total: 34, long: 10, phase: 'Build', date: 'Apr 18', runs: [
+        lift('Mon 4/13', 'Strength A'),
+        { day: 'Tue 4/14', dist: '6 mi', notes: 'Easy' },
+        lift('Wed 4/15', 'Strength A, then the easy run'),
+        { day: 'Wed 4/15', dist: '5 mi', notes: 'Easy, right after strength' },
+        { day: 'Thu 4/16', dist: '7 mi', notes: 'Hilly, steady effort on the climbs' },
+        { day: 'Sat 4/18', dist: '10 mi', notes: 'Long run — trail, practice race fueling', long: true },
+        { day: 'Sun 4/19', dist: '6 mi', notes: 'Easy' }
       ]},
-      { num: 7, range: 'Apr 18–24', miles: '~28 mi', phase: 'Peak', longRun: '16 mi', runs: [
-        { day: 'Tue 4/21', dist: '5 mi', notes: '' },
-        { day: 'Thu 4/23', dist: '6 mi', notes: '' },
-        { day: 'Sat 4/25', dist: '16 mi', notes: 'Long run — trail, key confidence run', long: true },
-        { day: '+ 1 optional', dist: '1–2 mi', notes: '' }
+      { num: 7, range: 'Apr 20–26', total: 37, long: 11, phase: 'Peak', date: 'Apr 25', runs: [
+        lift('Mon 4/20', 'Strength A. Hold your weights; don\'t add sets.'),
+        { day: 'Tue 4/21', dist: '6 mi', notes: 'Easy' },
+        lift('Wed 4/22', 'Strength A, then the easy run'),
+        { day: 'Wed 4/22', dist: '5 mi', notes: 'Easy, right after strength' },
+        { day: 'Thu 4/23', dist: '7 mi', notes: 'Hilly, steady effort on the climbs' },
+        { day: 'Sat 4/25', dist: '11 mi', notes: 'Long run — trail, first back-to-back', long: true },
+        { day: 'Sun 4/26', dist: '8 mi', notes: 'Back-to-back — easy on tired legs, trail' }
       ]},
-      { num: 8, range: 'Apr 25–May 1', miles: '~28 mi', phase: 'Peak', longRun: '18 mi', runs: [
-        { day: 'Tue 4/28', dist: '5 mi', notes: '' },
-        { day: 'Thu 4/30', dist: '5 mi', notes: '' },
-        { day: 'Sat 5/2', dist: '18 mi', notes: 'Long run — trail, peak long run', long: true },
-        { day: '+ 1 optional', dist: '0–2 mi', notes: '' }
+      { num: 8, range: 'Apr 27–May 3', total: 40, long: 12, phase: 'Peak', date: 'May 2', runs: [
+        lift('Mon 4/27', 'Strength A. Hold your weights; don\'t add sets.'),
+        { day: 'Tue 4/28', dist: '7 mi', notes: 'Easy' },
+        lift('Wed 4/29', 'Strength A, then the easy run'),
+        { day: 'Wed 4/29', dist: '5 mi', notes: 'Easy, right after strength' },
+        { day: 'Thu 4/30', dist: '7 mi', notes: 'Hilly, steady effort on the climbs' },
+        { day: 'Sat 5/2', dist: '12 mi', notes: 'Long run — trail, peak long run, race gear', long: true },
+        { day: 'Sun 5/3', dist: '9 mi', notes: 'Back-to-back — peak weekend, 21 mi in two days' }
       ]},
-      { num: 9, range: 'May 2–8', miles: '~26 mi', phase: 'Last full week', longRun: '14 mi', runs: [
-        { day: 'Tue 5/5', dist: '5 mi', notes: '' },
-        { day: 'Thu 5/7', dist: '6 mi', notes: '' },
-        { day: 'Sat 5/9', dist: '14 mi', notes: 'Long run — trail, last big long run', long: true },
-        { day: 'Optional', dist: '1–2 mi', notes: '' }
+      { num: 9, range: 'May 4–10', total: 34, long: 10, phase: 'Last full week', date: 'May 9', runs: [
+        lift('Mon 5/4', 'Strength A. Last full session.'),
+        { day: 'Tue 5/5', dist: '6 mi', notes: 'Easy' },
+        lift('Wed 5/6', 'Strength A, 2 sets of each, then the easy run'),
+        { day: 'Wed 5/6', dist: '4 mi', notes: 'Easy, right after strength' },
+        { day: 'Thu 5/7', dist: '6 mi', notes: 'Easy, a few strides at the end' },
+        { day: 'Sat 5/9', dist: '10 mi', notes: 'Long run — trail, last big weekend', long: true },
+        { day: 'Sun 5/10', dist: '8 mi', notes: 'Back-to-back — easy' }
       ]},
-      { num: 10, range: 'May 9–15', miles: '~18 mi', phase: 'Taper 1', longRun: '8 mi', runs: [
-        { day: 'Tue 5/12', dist: '4 mi', notes: '' },
-        { day: 'Thu 5/14', dist: '4 mi', notes: '' },
-        { day: 'Sat 5/16', dist: '8 mi', notes: 'Long run — easy, last long before race', long: true },
-        { day: 'Optional', dist: '2 mi', notes: '' }
+      { num: 10, range: 'May 11–17', total: 24, long: 7, phase: 'Taper 1', date: 'May 16', runs: [
+        lift('Mon 5/11', 'Strength A, light: 2 sets of each, same weights. Only session this week.'),
+        { day: 'Tue 5/12', dist: '5 mi', notes: 'Easy' },
+        { day: 'Wed 5/13', dist: '3 mi', notes: 'Easy' },
+        { day: 'Thu 5/14', dist: '5 mi', notes: 'Easy, a few strides at the end' },
+        { day: 'Sat 5/16', dist: '7 mi', notes: 'Long run — easy, last long before race', long: true },
+        { day: 'Sun 5/17', dist: '4 mi', notes: 'Recovery pace' }
       ]},
-      { num: 11, range: 'May 16–23', miles: '—', phase: 'Race week', longRun: '50K', runs: [
-        { day: 'Tue 5/19', dist: '3–4 mi', notes: 'Keep legs moving' },
-        { day: 'Thu 5/21', dist: '2–3 mi', notes: 'Optional' },
+      { num: 11, range: 'May 18–23', total: 38, long: 31, phase: 'Race week', date: 'May 23', label: '50K', raceWeek: true, runs: [
+        { day: 'Tue 5/19', dist: '4 mi', notes: 'Keep legs moving' },
+        { day: 'Thu 5/21', dist: '3 mi', notes: 'Easy, optional' },
         { day: 'Fri 5/22', dist: 'Rest', notes: 'Or 20 min walk' },
         { day: 'Sat 5/23', dist: '50K', notes: 'Race day', long: true }
-      ], raceWeek: true }
+      ]}
     ];
+
+    function weekSummary(week) {
+      if (week.raceWeek) return 'Race week. No strength: short, easy runs and rest.';
+      const lifts = week.runs.filter(r => r.strength).length;
+      const share = Math.round(week.long / week.total * 100);
+      return `Long run ${week.long} of ${week.total} mi (${share}% of the week) · ${lifts} strength session${lifts === 1 ? '' : 's'}`;
+    }
+
+    function rowHtml(r) {
+      if (r.strength) {
+        return `
+          <div class="run-row strength">
+            <span class="run-day">${r.day}</span>
+            <span class="run-dist">Strength</span>
+            <span class="run-notes">${r.notes.replace(/\.$/, '')}. <a href="${STRENGTH_URL}">Open the tracker →</a></span>
+          </div>
+        `;
+      }
+      return `
+        <div class="run-row ${r.long ? 'long' : ''}">
+          <span class="run-day">${r.day}</span>
+          <span class="run-dist">${r.dist}</span>
+          <span class="run-notes">${r.notes}</span>
+        </div>
+      `;
+    }
+
+    // Long run chart: the bar is the week's miles, the solid part is the long run.
+    const peakWeek = Math.max(...weeksData.map(w => w.total));
+    document.getElementById('progressGrid').innerHTML = weeksData.map((week, i) => {
+      const kind = week.raceWeek ? ' race' : i >= weeksData.length - 3 ? ' taper' : '';
+      const height = Math.round(week.total / peakWeek * 100);
+      const longShare = Math.round(week.long / week.total * 100);
+      return `
+        <div class="progress-bar-wrap" data-week="${week.num}" title="Week ${week.num}: long run ${week.label || week.long + ' mi'} of ${week.total} mi">
+          <div class="progress-track"><div class="progress-bar${kind}" style="height: ${height}%;"><div class="progress-long" style="height: ${longShare}%;"></div></div></div>
+          <span class="progress-label">${week.label || week.long + ' mi'}</span>
+          <span class="progress-week">${week.raceWeek ? 'race' : 'of ' + week.total}</span>
+          <span class="progress-date">${week.date}</span>
+        </div>
+      `;
+    }).join('');
 
     const grid = document.getElementById('weeksGrid');
     weeksData.forEach((week, i) => {
@@ -730,21 +862,16 @@
             <div class="week-range">${week.range}</div>
           </div>
           <div class="week-meta">
-            <span class="week-miles">${week.miles}</span>
+            <span class="week-miles">${week.raceWeek ? 'Race' : week.total + ' mi'}</span>
             <span class="week-phase">${week.phase}</span>
             <span class="week-chevron">▼</span>
           </div>
         </div>
         <div class="week-body">
           <div class="week-body-inner">
+            <p class="week-summary">${weekSummary(week)}</p>
             <div class="week-runs">
-              ${week.runs.map(r => `
-                <div class="run-row ${r.long ? 'long' : ''}">
-                  <span class="run-day">${r.day}</span>
-                  <span class="run-dist">${r.dist}</span>
-                  <span class="run-notes">${r.notes}</span>
-                </div>
-              `).join('')}
+              ${week.runs.map(rowHtml).join('')}
             </div>
           </div>
         </div>
