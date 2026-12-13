@@ -117,6 +117,18 @@ function listText(items: PackItem[]): string {
     .join('\n');
 }
 
+const ATTEMPT_MS = 25000;
+
+class TimeoutError extends Error {}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new TimeoutError('Gemini did not answer in time')), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 /** One turn of the packing chat: the reply, and the changes to make on the list. */
 export async function chatAboutPacking(
   setup: RaceSetup,
@@ -148,7 +160,8 @@ How to fill in the race fields:
 - Fields: raceSlug, raceName, location (nearest town, for example "Leadville, CO"), distanceMi, climbFt, date (YYYY-MM-DD), startTime (HH:MM, 24-hour clock), goalHours, longestGapMi (longest gap between aid stations, in miles), dropBagCount (number of drop bag places), highF, lowF, rainChance (0 to 100), requiredGear (one item per line), preferences (food and personal preferences, in short sentences).
 - These races have a course map in the app. If the runner's race is one of them, set raceSlug to its slug, and the app takes the distance, climb, start time, longest gap and drop bags from the map. For another race, raceSlug is null:
 ${mappedRaces.map((race) => `  ${race.slug}: ${race.name} (${race.detail})`).join('\n')}
-- For a race that is not in that list, fill in what you know well about that race: name, town, distance, climb, usual start time, longest gap, drop bags and required gear. Then tell the runner in one sentence to check these against the race website, because you can be wrong. Do not guess a fact that you do not know.
+- For a race that is not in that list, fill in what you know well about that race: name, town, distance, climb, usual start time, longest gap and drop bags. Then tell the runner in one sentence to check these against the race website, because you can be wrong. Do not guess a fact that you do not know.
+- requiredGear holds only the items that the runner says the race requires. Never fill it from your own knowledge of a race, because a wrong rule is worse than no rule. If the runner asks what the race requires, tell them to check the race website.
 - Convert kilometers to miles, meters to feet and °C to °F.
 - A date without a year means the next such date after today.
 - The weather fields are null unless the runner gives the numbers. The app looks the weather up when it has the date.
@@ -162,7 +175,7 @@ ${setupText(setup)}
 === THE LIST NOW (id | category | name | amounts | note) ===
 ${listText(items)}`;
 
-  const data = await geminiGenerate({
+  const request = {
     systemInstruction: { parts: [{ text: systemInstruction }] },
     contents: [
       ...history.map((entry) => ({
@@ -178,6 +191,11 @@ ${listText(items)}`;
         propertyOrdering: ['setup', 'ops', 'reply'],
       },
     },
+  };
+  // A request that hangs would use the whole time limit of the route, so stop it early and try once more.
+  const data = await withTimeout(geminiGenerate(request), ATTEMPT_MS).catch((e) => {
+    if (!(e instanceof TimeoutError)) throw e;
+    return withTimeout(geminiGenerate(request), ATTEMPT_MS);
   });
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!text) throw new Error('Empty response from Gemini');
