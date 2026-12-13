@@ -542,7 +542,7 @@ function render(D) {
       $('next').classList.toggle('go', k == 0); // the button bounces at the start line
     }
     function goStop(k) {
-      if (anim) return; if (k > LAST) k = 0; if (k < 0) return; setView(true);
+      if (anim) return; if (k > LAST) k = 0; if (k < 0) return;
       if (k == 0) { dist = 0; place(0); cur = 0; drawCursor(); showStop(0); return; }
       const s = STOPS[k]; $('scb').innerHTML = `<span class="cnt">On the move</span><h3>Heading to ${k == LAST ? 'the finish' : esc(s.id) + ' ' + esc(s.name)}…</h3>`; $('prev').disabled = true; $('next').disabled = true; $('next').classList.remove('go');
       anim = { a: dist, b: s.d, t: 0, dur: Math.min(4.5, 1.2 + Math.abs(s.d - dist) / TOT * 16), k }; cur = k;
