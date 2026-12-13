@@ -23,7 +23,8 @@ function FormContent() {
   const [raceName, setRaceName] = useState('');
   const [raceDate, setRaceDate] = useState('');
   const [distance, setDistance] = useState('Marathon');
-  const [planWeeks, setPlanWeeks] = useState(() => defaultWeeksForDistance('Marathon'));
+  // Blank means automatic: from this week through race week.
+  const [planWeeks, setPlanWeeks] = useState('');
   const [goal, setGoal] = useState('');
   const [targetTime, setTargetTime] = useState('');
   const [additionalInfo, setAdditionalInfo] = useState('');
@@ -54,12 +55,10 @@ function FormContent() {
     if (err === 'strava_failed') setError('Strava connection failed. Try again.');
   }, [searchParams]);
 
-  useEffect(() => {
-    const trimmed = raceDate.trim();
-    if (!trimmed) return;
-    const w = weeksFromNowToRaceWeek(trimmed);
-    if (w != null) setPlanWeeks(w);
-  }, [raceDate]);
+  const raceDateTrimmed = raceDate.trim();
+  const suggestedWeeksFromRace = raceDateTrimmed ? weeksFromNowToRaceWeek(raceDateTrimmed) : null;
+  const autoWeeks = suggestedWeeksFromRace ?? defaultWeeksForDistance(distance);
+  const typedWeeks = parseInt(planWeeks, 10);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,7 +77,7 @@ function FormContent() {
           raceName: raceName.trim() || 'Marathon',
           raceDate: raceDate.trim(),
           distance: distance || 'Marathon',
-          weeks: clampPlanWeeks(planWeeks),
+          weeks: clampPlanWeeks(Number.isFinite(typedWeeks) ? typedWeeks : autoWeeks),
           goal: goal.trim() || undefined,
           targetTime: targetTime.trim() || undefined,
           additionalInfo: additionalInfo.trim() || undefined,
@@ -114,9 +113,6 @@ function FormContent() {
       setLoading(false);
     }
   };
-
-  const raceDateTrimmed = raceDate.trim();
-  const suggestedWeeksFromRace = raceDateTrimmed ? weeksFromNowToRaceWeek(raceDateTrimmed) : null;
 
   return (
     <div
@@ -260,19 +256,20 @@ function FormContent() {
             }}
           />
           <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
-            How many weeks should the plan cover? <span style={{ color: '#e85d04' }}>*</span>
+            Plan length in weeks (optional)
           </label>
           <input
             type="number"
+            inputMode="numeric"
             min={MIN_PLAN_WEEKS}
             max={MAX_PLAN_WEEKS}
             value={planWeeks}
-            onChange={(e) => {
-              const v = parseInt(e.target.value, 10);
-              setPlanWeeks(Number.isFinite(v) ? v : planWeeks);
+            onChange={(e) => setPlanWeeks(e.target.value)}
+            onBlur={() => {
+              const v = parseInt(planWeeks, 10);
+              setPlanWeeks(Number.isFinite(v) ? String(clampPlanWeeks(v)) : '');
             }}
-            onBlur={() => setPlanWeeks((w) => clampPlanWeeks(w))}
-            required
+            placeholder={raceDateTrimmed ? `${autoWeeks} (automatic)` : 'Automatic'}
             style={{
               width: '100%',
               padding: '12px 16px',
@@ -286,17 +283,11 @@ function FormContent() {
           />
           <p style={{ color: '#737373', fontSize: '0.8rem', marginBottom: 16, lineHeight: 1.45 }}>
             {suggestedWeeksFromRace != null ? (
-              <>
-                Defaults to {suggestedWeeksFromRace} weeks—from this calendar week through your race week (Monday-aligned). Adjust if you want fewer weeks or more buildup before race week (max {MAX_PLAN_WEEKS}).
-              </>
+              <>Leave blank and your plan runs {suggestedWeeksFromRace} weeks, from this week to race week. Enter a smaller number to start later.</>
             ) : raceDateTrimmed ? (
-              <>
-                This race date isn’t ahead of the current week in our calendar math, or it’s invalid—set weeks manually ({MIN_PLAN_WEEKS}–{MAX_PLAN_WEEKS}). Many athletes use about {defaultWeeksForDistance(distance)} weeks for this distance.
-              </>
+              <>That race date has passed or isn’t valid. Leave blank for {autoWeeks} weeks, typical for this distance.</>
             ) : (
-              <>
-                After you choose a race date, we’ll suggest the week count from now through race week. You can always edit it ({MIN_PLAN_WEEKS}–{MAX_PLAN_WEEKS} weeks).
-              </>
+              <>Leave blank and we’ll count the weeks from now to race day.</>
             )}
           </p>
           <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
