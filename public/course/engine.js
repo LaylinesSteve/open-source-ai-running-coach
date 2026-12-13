@@ -277,7 +277,7 @@ function render(D) {
       poles: ['none', 'poles'],
     };
     const NAMES = { character: 'Character', move: 'Move at a stop', skin: 'Skin', hairStyle: 'Hair', hair: 'Hair colour', hat: 'Headwear', hatColor: 'Headwear colour', shirt: 'Top', sleeves: 'Sleeves', pants: 'Pants', shorts: 'Pants colour', shoes: 'Shoes', poles: 'Poles' };
-    const WORDS = { dance: 'Dance', wave: 'Wave', cheer: 'Cheer', runner: 'Runner', dinosaur: 'Dinosaur', bigfoot: 'Bigfoot', santa: 'Santa', bun: 'Bun', short: 'Short', ponytail: 'Ponytail', bald: 'None', band: 'Headband', cap: 'Cap', beanie: 'Beanie', none: 'None', long: 'Long', shorts: 'Shorts', tights: 'Tights', poles: 'Poles' };
+    const WORDS = { dance: 'Hula', wave: 'Wave', cheer: 'Cheer', runner: 'Runner', dinosaur: 'Dinosaur', bigfoot: 'Bigfoot', santa: 'Santa', bun: 'Bun', short: 'Short', ponytail: 'Ponytail', bald: 'None', band: 'Headband', cap: 'Cap', beanie: 'Beanie', none: 'None', long: 'Long', shorts: 'Shorts', tights: 'Tights', poles: 'Poles' };
     const LOOK_KEY = 'course-runner';
     const look = {}; Object.keys(LOOKS).forEach(k => look[k] = LOOKS[k][0]);
     try { const saved = JSON.parse(localStorage.getItem(LOOK_KEY) || '{}'); Object.keys(LOOKS).forEach(k => { if (LOOKS[k].includes(saved[k])) look[k] = saved[k]; }); } catch (e) { /* no saved design */ }
@@ -379,17 +379,20 @@ function render(D) {
     // move the arms and legs: a run when the runner moves, and the move from the design when the runner stands
     function pose(s, dt, moving) {
       const r = s.r; s.phase += dt * (moving ? 11 : 2.2); const ph = s.phase, arm = r.shortArms ? .5 : .9, mv = look.move;
-      // only the dance and the cheer use these, so they go back to zero each frame
-      r.rig.rotation.y = r.rig.rotation.z = r.legL.rotation.z = r.legR.rotation.z = 0;
+      // only the hula and the cheer use these, so they go back to zero each frame
+      r.rig.position.x = r.rig.rotation.y = r.rig.rotation.z = r.legL.rotation.z = r.legR.rotation.z = 0;
       if (moving) { const sw = Math.sin(ph); r.legL.rotation.x = sw * .85; r.legR.rotation.x = -sw * .85; r.armL.rotation.x = -sw * arm; r.armR.rotation.x = sw * arm; r.armL.rotation.z = -.25; r.armR.rotation.z = .25; r.rig.position.y = Math.abs(Math.cos(ph)) * 2.6; r.rig.rotation.x = .12; r.head.rotation.z = 0; return; }
       [r.legL, r.legR, r.armL, r.armR, r.rig].forEach(o => o.rotation.x *= .85);
       r.armL.rotation.z = -.25; r.armR.rotation.z = .25; r.rig.position.y = Math.sin(ph) * .5; r.head.rotation.z = Math.sin(ph * 1.2) * .12;
       if (mv == 'dance') {
-        // a side to side groove: the hips sway, the body turns, the feet step and the arms pump in turn
-        const b = Math.sin(ph * 3), up = r.shortArms ? 1.1 : 1.9;
-        r.rig.position.y = Math.abs(Math.cos(ph * 3)) * 1.8; r.rig.rotation.z = b * .16; r.rig.rotation.y = Math.sin(ph * 1.5) * .45; r.head.rotation.z = -b * .2;
-        r.legL.rotation.z = Math.min(0, b) * .35; r.legR.rotation.z = Math.max(0, b) * .35;
-        if (!r.poles) { r.armL.rotation.z = -(up + b * .8); r.armR.rotation.z = up - b * .8; r.armL.rotation.x = r.armR.rotation.x = Math.cos(ph * 6) * .3; }
+        // a hula: the hips swing from side to side, the feet stay in place, and the two arms flow to one side, then to the other side
+        const hip = Math.sin(ph * 3), side = Math.sin(ph * .75), reach = r.shortArms ? .6 : .9;
+        r.rig.position.x = hip * 1.6; r.rig.position.y = -Math.abs(hip) * .5; r.rig.rotation.z = hip * .1; r.rig.rotation.y = side * .2;
+        r.legL.rotation.z = r.legR.rotation.z = -hip * .1 - hip * .12; r.head.rotation.z = -hip * .1 + side * .12;
+        if (!r.poles) {
+          r.armL.rotation.z = -.5 + side * reach; r.armR.rotation.z = .5 + side * reach;
+          r.armL.rotation.x = -.55 + Math.sin(ph * 4) * .18; r.armR.rotation.x = -.55 + Math.sin(ph * 4 + 1.6) * .18;
+        }
       } else if (mv == 'cheer') {
         // jumps with the two arms up and the legs apart
         const j = Math.abs(Math.sin(ph * 1.7));
