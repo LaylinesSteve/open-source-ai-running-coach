@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Script from 'next/script';
 import Footer from '@/app/components/Footer';
 
 const baseUrl =
@@ -46,6 +47,7 @@ export default function RootLayout({
       <body style={{ margin: 0, fontFamily: 'system-ui, sans-serif', display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
         <main style={{ flex: 1 }}>{children}</main>
         <Footer />
+        <Script src="/contribute.js" strategy="lazyOnload" />
       </body>
     </html>
   );
