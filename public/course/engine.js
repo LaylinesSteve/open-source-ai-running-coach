@@ -231,12 +231,31 @@ function render(D) {
       $('rd').onclick = () => { roadsOn = !roadsOn; $('rd').setAttribute('aria-checked', roadsOn); if (roadsOn && !texRd) texRd = roadTex(); terr.material.map = roadsOn ? texRd : tex; terr.material.needsUpdate = true; };
     }
 
-    // course line: one tube for each section
-    const lift = 6 * S * EX + 3;
-    const posAt = i => new THREE.Vector3(xOf(P[i].lon), yOf(demAt(P[i].lat, P[i].lon)) + lift, zOf(P[i].lat));
-    SEC.forEach(s => {
-      const pts = []; for (let i = s.a; i <= s.b; i++) pts.push(posAt(i)); if (pts.length < 2) return;
-      scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 2, 3.6, 8, false), new THREE.MeshBasicMaterial({ color: s.col })));
+    // course line: one flat ribbon for each section. The ribbon lies on the terrain.
+    const lift = 1.5, HALF = 4.5;
+    // height of the terrain mesh at a scene position. It uses the same triangles as the mesh, so the ribbon does not go below the surface.
+    const groundY = (x, z) => {
+      const gx = clamp((x + MX * S / 2) / (MX * S) * (W - 1), 0, W - 1), gy = clamp((z + MZ * S / 2) / (MZ * S) * (H - 1), 0, H - 1);
+      const i = Math.min(W - 2, gx | 0), j = Math.min(H - 2, gy | 0), fx = gx - i, fy = gy - j;
+      const ha = dem[j * W + i], hb = dem[(j + 1) * W + i], hc = dem[(j + 1) * W + i + 1], hd = dem[j * W + i + 1];
+      return yOf(fx + fy <= 1 ? ha + (hd - ha) * fx + (hb - ha) * fy : hc + (hb - hc) * (1 - fx) + (hd - hc) * (1 - fy));
+    };
+    const posAt = i => { const x = xOf(P[i].lon), z = zOf(P[i].lat); return new THREE.Vector3(x, groundY(x, z) + lift, z); };
+    SEC.forEach((s, k) => {
+      const n = s.b - s.a + 1; if (n < 2) return;
+      const pos = new Float32Array(n * 6), idx = [];
+      for (let i = s.a, q = 0; i <= s.b; i++, q++) {
+        const c = posAt(i), A = posAt(Math.max(s.a, i - 1)), B = posAt(Math.min(s.b, i + 1));
+        // the side direction is level and square to the course
+        let dx = B.x - A.x, dz = B.z - A.z; const len = Math.hypot(dx, dz) || 1; dx /= len; dz /= len;
+        const lx = c.x - dz * HALF, lz = c.z + dx * HALF, rx = c.x + dz * HALF, rz = c.z - dx * HALF;
+        pos.set([lx, groundY(lx, lz) + lift, lz, rx, groundY(rx, rz) + lift, rz], q * 6);
+        if (q) { const v = q * 2; idx.push(v - 2, v, v - 1, v - 1, v, v + 1); }
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
+      // the offset keeps the ribbon in front of the terrain. A later section goes on top where two sections share ground.
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: s.col, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 - k, polygonOffsetUnits: -4 - k }));
+      m.renderOrder = 1 + k; scene.add(m);
     });
 
     // ---------- runner ----------
