@@ -263,7 +263,7 @@ function render(D) {
     const SWATCH = ['#f3c623', '#ffffff', '#e5484d', '#ff7a59', '#4ea3ff', '#2fa36b', '#7a4fd0', '#ff7ac6', '#22405f', '#1b1b1b'];
     const LOOKS = {
       character: ['runner', 'dinosaur', 'bigfoot', 'santa'],
-      move: ['dance', 'wave', 'cheer'],
+      move: ['floss', 'dance', 'wave', 'cheer'],
       skin: ['#f6c9a0', '#ffdfc4', '#e0ac69', '#c68642', '#8d5524', '#5c3a21'],
       hairStyle: ['bun', 'short', 'ponytail', 'bald'],
       hair: ['#4a3020', '#1b1b1b', '#8b5a2b', '#d9b36c', '#b5482f', '#c9c9c9', '#7a4fd0'],
@@ -277,7 +277,7 @@ function render(D) {
       poles: ['none', 'poles'],
     };
     const NAMES = { character: 'Character', move: 'Move at a stop', skin: 'Skin', hairStyle: 'Hair', hair: 'Hair colour', hat: 'Headwear', hatColor: 'Headwear colour', shirt: 'Top', sleeves: 'Sleeves', pants: 'Pants', shorts: 'Pants colour', shoes: 'Shoes', poles: 'Poles' };
-    const WORDS = { dance: 'Hula', wave: 'Wave', cheer: 'Cheer', runner: 'Runner', dinosaur: 'Dinosaur', bigfoot: 'Bigfoot', santa: 'Santa', bun: 'Bun', short: 'Short', ponytail: 'Ponytail', bald: 'None', band: 'Headband', cap: 'Cap', beanie: 'Beanie', none: 'None', long: 'Long', shorts: 'Shorts', tights: 'Tights', poles: 'Poles' };
+    const WORDS = { floss: 'Floss', dance: 'Hula', wave: 'Wave', cheer: 'Cheer', runner: 'Runner', dinosaur: 'Dinosaur', bigfoot: 'Bigfoot', santa: 'Santa', bun: 'Bun', short: 'Short', ponytail: 'Ponytail', bald: 'None', band: 'Headband', cap: 'Cap', beanie: 'Beanie', none: 'None', long: 'Long', shorts: 'Shorts', tights: 'Tights', poles: 'Poles' };
     const LOOK_KEY = 'course-runner';
     const look = {}; Object.keys(LOOKS).forEach(k => look[k] = LOOKS[k][0]);
     try { const saved = JSON.parse(localStorage.getItem(LOOK_KEY) || '{}'); Object.keys(LOOKS).forEach(k => { if (LOOKS[k].includes(saved[k])) look[k] = saved[k]; }); } catch (e) { /* no saved design */ }
@@ -379,7 +379,7 @@ function render(D) {
     // move the arms and legs: a run when the runner moves, and the move from the design when the runner stands
     function pose(s, dt, moving) {
       const r = s.r; s.phase += dt * (moving ? 11 : 2.2); const ph = s.phase, arm = r.shortArms ? .5 : .9, mv = look.move;
-      // only the hula and the cheer use these, so they go back to zero each frame
+      // only the floss, the hula and the cheer use these, so they go back to zero each frame
       r.rig.position.x = r.rig.rotation.y = r.rig.rotation.z = r.legL.rotation.z = r.legR.rotation.z = 0;
       if (moving) { const sw = Math.sin(ph); r.legL.rotation.x = sw * .85; r.legR.rotation.x = -sw * .85; r.armL.rotation.x = -sw * arm; r.armR.rotation.x = sw * arm; r.armL.rotation.z = -.25; r.armR.rotation.z = .25; r.rig.position.y = Math.abs(Math.cos(ph)) * 2.6; r.rig.rotation.x = .12; r.head.rotation.z = 0; return; }
       [r.legL, r.legR, r.armL, r.armR, r.rig].forEach(o => o.rotation.x *= .85);
@@ -394,6 +394,12 @@ function render(D) {
           r.armL.rotation.z = -.5 + side * reach; r.armR.rotation.z = .5 + side * reach;
           r.armL.rotation.x = -.55 + Math.sin(ph * 4) * .18; r.armR.rotation.x = -.55 + Math.sin(ph * 4 + 1.6) * .18;
         }
+      } else if (mv == 'floss') {
+        // the floss: the hips go to one side and the two straight arms go to the other side. The arms go in front of the body, then behind it, in turn.
+        const sw = Math.sin(ph * 4.2), front = Math.cos(ph * 2.1), reach = r.shortArms ? .5 : .8;
+        r.rig.position.x = sw * 3.6; r.rig.position.y = -Math.abs(sw) * .4; r.rig.rotation.z = sw * .14;
+        r.legL.rotation.z = r.legR.rotation.z = -sw * .4; r.head.rotation.z = -sw * .14;
+        if (!r.poles) { r.armL.rotation.z = -.15 - sw * reach; r.armR.rotation.z = .15 - sw * reach; r.armL.rotation.x = r.armR.rotation.x = -front * .6; }
       } else if (mv == 'cheer') {
         // jumps with the two arms up and the legs apart
         const j = Math.abs(Math.sin(ph * 1.7));
