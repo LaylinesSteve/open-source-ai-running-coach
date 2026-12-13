@@ -43,25 +43,32 @@ const RESPONSE_SCHEMA = {
   required: ['reply', 'ops'],
 };
 
+const SETUP_FIELDS: Record<string, 'STRING' | 'NUMBER'> = {
+  raceSlug: 'STRING',
+  raceName: 'STRING',
+  location: 'STRING',
+  date: 'STRING',
+  goalHours: 'NUMBER',
+  startTime: 'STRING',
+  distanceMi: 'NUMBER',
+  climbFt: 'NUMBER',
+  longestGapMi: 'NUMBER',
+  dropBagCount: 'NUMBER',
+  highF: 'NUMBER',
+  lowF: 'NUMBER',
+  rainChance: 'NUMBER',
+  requiredGear: 'STRING',
+  preferences: 'STRING',
+};
+
+/** Every field is required and can be null, so the model has to decide on each one. */
 const SETUP_SCHEMA = {
   type: 'OBJECT',
-  properties: {
-    raceSlug: { type: 'STRING' },
-    raceName: { type: 'STRING' },
-    location: { type: 'STRING' },
-    distanceMi: { type: 'NUMBER' },
-    climbFt: { type: 'NUMBER' },
-    date: { type: 'STRING' },
-    startTime: { type: 'STRING' },
-    goalHours: { type: 'NUMBER' },
-    longestGapMi: { type: 'NUMBER' },
-    dropBagCount: { type: 'NUMBER' },
-    highF: { type: 'NUMBER' },
-    lowF: { type: 'NUMBER' },
-    rainChance: { type: 'NUMBER' },
-    requiredGear: { type: 'STRING' },
-    preferences: { type: 'STRING' },
-  },
+  properties: Object.fromEntries(
+    Object.entries(SETUP_FIELDS).map(([key, type]) => [key, { type, nullable: true }])
+  ),
+  required: Object.keys(SETUP_FIELDS),
+  propertyOrdering: Object.keys(SETUP_FIELDS),
 };
 
 /** A race that has a course map in the app. */
@@ -137,14 +144,15 @@ How to change the list:
 - Send an empty ops array when nothing changes.
 
 How to fill in the race fields:
-- When the runner tells you something about the race, put it in "setup" in the same turn. Send only the fields that you learned or that change. Leave out the fields that you do not know.
+- When the runner tells you something about the race, put it in "setup" in the same turn. "setup" has every field. Go through the fields one by one: give a value for each field that the runner's messages tell you, and null for a field that you do not know or that does not change.
 - Fields: raceSlug, raceName, location (nearest town, for example "Leadville, CO"), distanceMi, climbFt, date (YYYY-MM-DD), startTime (HH:MM, 24-hour clock), goalHours, longestGapMi (longest gap between aid stations, in miles), dropBagCount (number of drop bag places), highF, lowF, rainChance (0 to 100), requiredGear (one item per line), preferences (food and personal preferences, in short sentences).
-- These races have a course map in the app. If the runner's race is one of them, send its raceSlug. The app then fills in the name, town, distance, climb, start time, longest gap and drop bags from the map, so leave those seven fields out. Still send every other field that the runner gave you, such as date, goalHours, requiredGear and preferences:
+- These races have a course map in the app. If the runner's race is one of them, set raceSlug to its slug, and the app takes the distance, climb, start time, longest gap and drop bags from the map. For another race, raceSlug is null:
 ${mappedRaces.map((race) => `  ${race.slug}: ${race.name} (${race.detail})`).join('\n')}
-- For another race, leave raceSlug out and fill in what you know well about that race: name, town, distance, climb, usual start time, longest gap, drop bags and required gear. Then tell the runner in one sentence to check these against the race website, because you can be wrong. Do not guess a fact that you do not know.
+- For a race that is not in that list, fill in what you know well about that race: name, town, distance, climb, usual start time, longest gap, drop bags and required gear. Then tell the runner in one sentence to check these against the race website, because you can be wrong. Do not guess a fact that you do not know.
 - Convert kilometers to miles, meters to feet and °C to °F.
 - A date without a year means the next such date after today.
-- Leave the weather fields out unless the runner gives the numbers. The app looks the weather up when it has the date.
+- The weather fields are null unless the runner gives the numbers. The app looks the weather up when it has the date.
+- Example: "Leadville 100 on August 21, goal 28 hours, no gels" gives raceSlug "leadville100", date with the right year, goalHours 28 and preferences "No gels.".
 - When the runner tells you a food or personal preference, always send "preferences" with the old text plus the new preference, and change the list to match.
 - When the race fields change the pack (a longer gap, a night, a required item), change the list in the same turn.
 
@@ -163,7 +171,13 @@ ${listText(items)}`;
       })),
       { role: 'user', parts: [{ text: message }] },
     ],
-    generationConfig: { temperature: 0.5, responseMimeType: 'application/json', responseSchema: { ...RESPONSE_SCHEMA, properties: { ...RESPONSE_SCHEMA.properties, setup: SETUP_SCHEMA } } },
+    generationConfig: { temperature: 0.5, responseMimeType: 'application/json', responseSchema: {
+        ...RESPONSE_SCHEMA,
+        properties: { setup: SETUP_SCHEMA, ...RESPONSE_SCHEMA.properties },
+        required: ['setup', 'ops', 'reply'],
+        propertyOrdering: ['setup', 'ops', 'reply'],
+      },
+    },
   });
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!text) throw new Error('Empty response from Gemini');

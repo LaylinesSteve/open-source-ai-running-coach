@@ -703,7 +703,8 @@ export function sanitizeSetupPatch(raw: unknown): Partial<RaceSetup> {
   const r = raw as Record<string, unknown>;
   const patch: Record<string, unknown> = {};
   for (const [key, max] of Object.entries(SETUP_TEXT)) {
-    if (typeof r[key] === 'string') patch[key] = (r[key] as string).trim().slice(0, max);
+    // An empty text means that the AI has nothing for the field, not that the field must be cleared.
+    if (typeof r[key] === 'string' && r[key].trim()) patch[key] = r[key].trim().slice(0, max);
   }
   for (const [key, [min, max]] of Object.entries(SETUP_NUMBER)) {
     const n = Number(r[key]);
