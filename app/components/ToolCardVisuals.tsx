@@ -606,3 +606,65 @@ export function StrengthVisual() {
     />
   );
 }
+
+/** Made up for the preview: a few rows of a 100 mile list. */
+const SAMPLE_PACK = [
+  { item: 'Soft flasks', vest: '2', wear: '', drop: '' },
+  { item: 'Headlamp', vest: '', wear: '1', drop: '1' },
+  { item: 'Socks', vest: '', wear: '1', drop: '3' },
+  { item: 'Waffles', vest: '1', wear: '', drop: '7' },
+];
+
+function PackGrid() {
+  const columns = '1fr 44px 44px 44px';
+  const head = { ...smallText, textTransform: 'uppercase', letterSpacing: '0.06em', textAlign: 'center' } as const;
+  const cell = {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 30,
+    borderRadius: 6,
+    border: '1px solid rgba(255,255,255,0.14)',
+    fontFamily: DISPLAY_FONT,
+    fontSize: '1.15rem',
+    lineHeight: 1,
+    color: INK,
+  } as const;
+  return (
+    <div style={{ height: PLOT_HEIGHT + LABEL_SPACE, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: columns, gap: 6 }}>
+        <span style={{ ...head, textAlign: 'left' }}>Item</span>
+        <span style={head}>Vest</span>
+        <span style={head}>Wear</span>
+        <span style={head}>Drop</span>
+      </div>
+      {SAMPLE_PACK.map((row) => (
+        <div key={row.item} style={{ display: 'grid', gridTemplateColumns: columns, gap: 6, alignItems: 'center' }}>
+          <span style={{ color: INK, fontSize: '0.9rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.item}</span>
+          <span style={{ ...cell, ...(row.vest ? { background: ORANGE, borderColor: ORANGE } : {}) }}>{row.vest}</span>
+          <span style={cell}>{row.wear}</span>
+          <span style={cell}>{row.drop}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function PackingVisual() {
+  return (
+    <Panel
+      color={ORANGE}
+      glow="rgba(232, 93, 4, 0.16)"
+      summary="Sample packing list for a 100 mile race: rows for soft flasks, a headlamp, socks and waffles, with the amount in the vest, worn, and in the drop bags."
+      value="1.5"
+      unit="L to carry"
+      note="Sample: 8.9 mile gap between aid stations"
+      chart={<PackGrid />}
+      stats={[
+        { label: 'Items', value: '57' },
+        { label: 'Drop bags', value: '3' },
+        { label: 'Dark', value: '9.5', unit: 'hr' },
+      ]}
+    />
+  );
+}

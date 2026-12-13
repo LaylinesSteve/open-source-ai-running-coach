@@ -10,6 +10,7 @@ A Strava + AI running coach that builds **personalized training plans for any go
 - **`/app/admin/plans`** — All plans, behind `PASSKEY`.
 - **`/app/running-form`** — Running form trends from your Garmin activity files, behind `PASSKEY`.
 - **`/app/strength`** — Try the strength tracker with the built-in workout, no plan needed. The session stays on the device.
+- **`/app/packing`** — Ultra packing list. Pick a race with a course map or type the race in; the page reads the longest gap between aid stations, the drop bags, the hours in the dark and the expected weather (Open-Meteo, no key). Start from a stock list in `lib/packing.ts`, change it in the sheet or in the chat (needs `GEMINI_API_KEY`), and download it as a spreadsheet. The list stays on the device.
 - **`/app/plan/[id]/strength`** — Strength session tracker to use mid-workout: tap sets off, log reps and weight per set, rest and work timers, notes, and a summary image for Strava. Starts with a built-in workout from `lib/strength.ts`.
 - **`/app/plan/[id]/strength/edit`** — Workout builder: describe a workout to the coach for a draft (needs `GEMINI_API_KEY`), or build and edit one by hand. Workouts are saved on the plan.
 - **`/app/plan/[id]`** — Your generated plan (shareable link). If you connected Strava, the AI uses your running history to personalize the plan for your current fitness; otherwise it’s built from your goal and date. Works for any distance and experience level.

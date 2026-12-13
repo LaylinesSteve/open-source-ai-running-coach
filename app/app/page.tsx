@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef, useCallback, type ReactNode } from 'react';
 import Link from 'next/link';
-import { CourseVisual, FormVisual, PlanVisual, StrengthVisual, WeekVisual } from '@/app/components/ToolCardVisuals';
+import { CourseVisual, FormVisual, PackingVisual, PlanVisual, StrengthVisual, WeekVisual } from '@/app/components/ToolCardVisuals';
 import Logo from '@/app/components/Logo';
 import { SKINS } from '@/lib/weekly-skins';
 import RACES from '@/public/course/races/index.json';
@@ -96,6 +96,13 @@ const TOOLS: {
       },
     },
     link: { label: 'Make one for your race', href: '/app/course' },
+  },
+  {
+    title: 'Ultra packing list',
+    visual: <PackingVisual />,
+    body: 'A packing list that fits your race: water for the longest gap between aid stations, lights for the night, layers for the weather. Start from a stock list, then chat to make it yours.',
+    note: 'Free · No sign-up · Download as a spreadsheet',
+    link: { label: 'Build my packing list', href: '/app/packing' },
   },
   {
     title: 'Weekly recap',
