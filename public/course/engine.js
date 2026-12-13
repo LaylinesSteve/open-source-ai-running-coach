@@ -550,6 +550,12 @@ function render(D) {
     function goPin(n) { const L = LOCS[n]; if (!L.visits.length) return; const v = L.visits.find(k => k > cur); goStop(v === undefined ? L.visits[0] : v); }
     jump.stop = goStop;
     jump.near = m => { let b = 0; STOPS.forEach((s, k) => { if (Math.abs(s.dist - m) < Math.abs(STOPS[b].dist - m)) b = k; }); goStop(b); };
+    // run speed: how fast the runner goes from one stop to the next. Speed 3 is the normal speed. The browser keeps the choice.
+    const SPEEDS = { 1: .4, 2: .65, 3: 1, 4: 1.6, 5: 2.5 }, SPEED_KEY = 'course-speed'; let speed = 3;
+    try { const v = +localStorage.getItem(SPEED_KEY); if (SPEEDS[v]) speed = v; } catch (err) { /* private mode */ }
+    const showSpeed = () => $('speed').querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', +b.dataset.v == speed));
+    $('speed').onclick = e => { const b = e.target.closest('button[data-v]'); if (!b) return; speed = +b.dataset.v; try { localStorage.setItem(SPEED_KEY, speed); } catch (err) { /* private mode */ } showSpeed(); };
+    showSpeed();
     $('next').onclick = () => goStop(cur + 1); $('prev').onclick = () => goStop(cur - 1); $('ov').onclick = frameOverview; $('pov').onclick = () => { povFree = false; setView(true); };
     addEventListener('keydown', e => { if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; if (e.key == 'ArrowRight') { e.preventDefault(); goStop(cur + 1); } if (e.key == 'ArrowLeft') { e.preventDefault(); goStop(cur - 1); } });
     place(0); showStop(0);
@@ -569,7 +575,7 @@ function render(D) {
     const hit = (r, placed) => placed.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
     function loop(now) {
       const dt = Math.min(.1, (now - last) / 1000); last = now;
-      if (anim) { anim.t += dt; const f = Math.min(1, anim.t / anim.dur), e = f < .5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2; dist = anim.a + (anim.b - anim.a) * e; place(idxAt(dist)); drawCursor(); if (f >= 1) { const k = anim.k; anim = null; showStop(k); } }
+      if (anim) { anim.t += dt * SPEEDS[speed]; const f = Math.min(1, anim.t / anim.dur), e = f < .5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2; dist = anim.a + (anim.b - anim.a) * e; place(idxAt(dist)); drawCursor(); if (f >= 1) { const k = anim.k; anim = null; showStop(k); } }
       animRunner(dt, !!anim);
       if (follow && povFree) {
         // move the camera and its target by the same step, so the visitor's zoom and angle stay
