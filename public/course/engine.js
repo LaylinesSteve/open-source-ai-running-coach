@@ -571,6 +571,16 @@ function render(D) {
     });
     cv.addEventListener('pointerleave', () => tip.style.display = 'none');
 
+    // Keep a camera position above the terrain. The position goes up when it is too near the ground,
+    // and when a hill between the camera and its target hides the target.
+    function aboveGround(pos, target) {
+      pos.y = Math.max(pos.y, groundY(pos.x, pos.z) + 22);
+      for (const t of [.25, .5, .75]) {
+        const x = target.x + (pos.x - target.x) * t, z = target.z + (pos.z - target.z) * t, need = groundY(x, z) + 8 - (target.y + (pos.y - target.y) * t);
+        if (need > 0) pos.y += need / t;
+      }
+      return pos;
+    }
     const v = new THREE.Vector3(), camOff = new THREE.Vector3(); let last = performance.now();
     const hit = (r, placed) => placed.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
     function loop(now) {
@@ -580,10 +590,13 @@ function render(D) {
       if (follow && povFree) {
         // move the camera and its target by the same step, so the visitor's zoom and angle stay
         camOff.copy(runner.position).sub(ctl.target).multiplyScalar(.12); ctl.target.add(camOff); cam.position.add(camOff); ctl.update();
+        aboveGround(cam.position, ctl.target); cam.lookAt(ctl.target);
       } else if (follow) {
         const i = idxAt(dist), a = posAt(Math.max(0, i - 8)), b = posAt(Math.min(P.length - 1, i + 8)); const dir = b.sub(a).setY(0); if (dir.lengthSq() > 1e-6) dir.normalize(); else dir.set(0, 0, -1);
-        camOff.copy(dir).multiplyScalar(-190).add(new THREE.Vector3(0, 125, 0)); cam.position.lerp(runner.position.clone().add(camOff), .05); ctl.target.lerp(runner.position, .12); cam.lookAt(ctl.target);
-      } else ctl.update();
+        camOff.copy(dir).multiplyScalar(-190).add(new THREE.Vector3(0, 125, 0));
+        cam.position.lerp(aboveGround(runner.position.clone().add(camOff), runner.position), .05); ctl.target.lerp(runner.position, .12);
+        aboveGround(cam.position, ctl.target); cam.lookAt(ctl.target);
+      } else { ctl.update(); aboveGround(cam.position, ctl.target); cam.lookAt(ctl.target); }
       R.render(scene, cam);
       const w = stage.clientWidth, h = stage.clientHeight;
       const camDist = cam.position.distanceTo(ctl.target), far = camDist > 1300, placed = [];
