@@ -210,25 +210,45 @@ function render(D) {
     const yOf = h => (h - BASE) * S * EX;
     { const p = geo.attributes.position; for (let i = 0; i < W * H; i++) p.setY(i, yOf(dem[i])); p.needsUpdate = true; geo.computeVertexNormals(); base.position.y = -2; }
 
-    // roads overlay (optional): OpenStreetMap roads, drawn on a copy of the terrain texture.
-    // packed as uint16: class (0 local, 1 county, 2 highway), point count, then lat/lon offsets from the map corner.
-    const RL = []; let roadsOn = false, texRd = null;
-    if (D.roads && D.roads.packed) {
+    // Two optional map layers, each with a switch in the Options menu:
+    // - roads: OpenStreetMap roads, drawn on a copy of the ground image.
+    //   packed as uint16: class (0 local, 1 county, 2 highway), point count, then lat/lon offsets from the map corner.
+    // - satellite: one aerial image of the map area. The page gets the image when the visitor turns the switch on.
+    const RL = []; let roadsOn = false, satOn = false, satImg = null; const texOf = {};
+    const hasRoads = D.roads && D.roads.packed, hasSat = !!D.satellite;
+    const layerTex = () => {
+      const base = satOn && satImg ? satImg : tc; if (!roadsOn) { if (base == tc) return tex; }
+      const c = document.createElement('canvas'); c.width = base.width; c.height = base.height; const g = c.getContext('2d'); g.drawImage(base, 0, 0);
+      if (roadsOn) {
+        const raw = atob(D.roads.packed), sc = D.roads.scale || 1e5, rb = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) rb[i] = raw.charCodeAt(i);
+        const ru = new Uint16Array(rb.buffer), ways = [[], [], []], k = c.width / tc.width; // k keeps the road width the same on a larger image
+        for (let i = 0; i < ru.length;) { const cls = ru[i++], n = ru[i++], w = []; for (let q = 0; q < n; q++, i += 2) w.push([ru[i + 1] / sc / (LON1 - LON0) * c.width, (1 - ru[i] / sc / (LAT1 - LAT0)) * c.height]); (ways[cls] || ways[0]).push(w); }
+        const draw = (cls, width, col) => { g.lineWidth = width * k; g.strokeStyle = col; g.beginPath(); ways[cls].forEach(w => w.forEach((q, j) => j ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.stroke(); };
+        g.lineJoin = g.lineCap = 'round';
+        draw(0, 1.6, '#ffffff8c'); draw(1, 5, '#0b150f99'); draw(2, 7, '#0b150fb3'); draw(1, 2.6, '#ffffffd9'); draw(2, 4, '#ffffff');
+      }
+      const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+    };
+    // each mix of the two layers is made one time, then kept
+    const showLayers = () => { const key = (satOn && satImg ? 's' : '') + (roadsOn ? 'r' : ''); terr.material.map = texOf[key] || (texOf[key] = layerTex()); terr.material.needsUpdate = true; };
+    if (hasRoads) {
       (D.roads.labels || []).forEach(L => RL.push({ name: L[0], lat: L[1], lon: L[2] }));
       // local road labels, longest road first: the longest always show, the others show as the camera gets near
       (D.roads.localLabels || []).forEach((L, k) => RL.push({ name: L[0], lat: L[1], lon: L[2], within: k < 14 ? 1e9 : k < 45 ? 1300 : 750, local: 1 }));
-      const roadTex = () => {
-        const c = document.createElement('canvas'); c.width = tc.width; c.height = tc.height; const g = c.getContext('2d'); g.drawImage(tc, 0, 0);
-        const raw = atob(D.roads.packed), sc = D.roads.scale || 1e5, rb = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) rb[i] = raw.charCodeAt(i);
-        const ru = new Uint16Array(rb.buffer), ways = [[], [], []];
-        for (let i = 0; i < ru.length;) { const cls = ru[i++], n = ru[i++], w = []; for (let k = 0; k < n; k++, i += 2) w.push([ru[i + 1] / sc / (LON1 - LON0) * c.width, (1 - ru[i] / sc / (LAT1 - LAT0)) * c.height]); (ways[cls] || ways[0]).push(w); }
-        const draw = (cls, width, col) => { g.lineWidth = width; g.strokeStyle = col; g.beginPath(); ways[cls].forEach(w => w.forEach((q, k) => k ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.stroke(); };
-        g.lineJoin = g.lineCap = 'round';
-        draw(0, 1.6, '#ffffff8c'); draw(1, 5, '#0b150f99'); draw(2, 7, '#0b150fb3'); draw(1, 2.6, '#ffffffd9'); draw(2, 4, '#ffffff');
-        const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
-      };
       $('rd').hidden = false; $('optBtn').hidden = false;
-      $('rd').onclick = () => { roadsOn = !roadsOn; $('rd').setAttribute('aria-checked', roadsOn); if (roadsOn && !texRd) texRd = roadTex(); terr.material.map = roadsOn ? texRd : tex; terr.material.needsUpdate = true; };
+      $('rd').onclick = () => { roadsOn = !roadsOn; $('rd').setAttribute('aria-checked', roadsOn); showLayers(); };
+    }
+    if (hasSat) {
+      $('sat').hidden = false; $('optBtn').hidden = false;
+      $('sat').onclick = () => {
+        satOn = !satOn; $('sat').setAttribute('aria-checked', satOn);
+        if (satOn && !satImg) {
+          const im = new Image(); $('sat').disabled = true;
+          im.onload = () => { satImg = im; $('sat').disabled = false; showLayers(); };
+          im.onerror = () => { satOn = false; $('sat').disabled = false; $('sat').setAttribute('aria-checked', false); };
+          im.src = '/course/races/' + D.satellite;
+        } else showLayers();
+      };
     }
 
     // course line: one flat ribbon for each section. The ribbon lies on the terrain.
@@ -581,6 +601,7 @@ function render(D) {
   }
   if (D.credits) { $('credits').hidden = false; $('credits').textContent = D.credits; }
   const src = (D.sources || []).map(s => `<a href="${esc(safeUrl(s.url))}">${esc(s.label)}</a>`);
+  if (D.satellite) src.push('Aerial imagery: USDA NAIP, from the <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS National Map</a>');
   if (D.roads) src.push('Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors');
   $('sources').innerHTML = (src.length ? 'Sources: ' + src.join(' · ') + '. ' : '') + 'Check the race site for current-year details.';
 }
