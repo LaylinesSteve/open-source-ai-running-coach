@@ -1,5 +1,6 @@
 import type { PlanTip } from '@/lib/ai-plan';
 import { getDefaultTips } from '@/lib/default-tips';
+import { tipLink } from '@/lib/tip-links';
 
 export default function PlanTips({
   tips,
@@ -48,7 +49,9 @@ export default function PlanTips({
           gap: '1rem',
         }}
       >
-        {list.map((tip, i) => (
+        {list.map((tip, i) => {
+          const url = tipLink(tip);
+          return (
           <div
             key={i}
             style={{
@@ -64,9 +67,9 @@ export default function PlanTips({
               {tip.title}
             </strong>
             <span>{tip.description}</span>
-            {tip.url && (
+            {url && (
               <a
-                href={tip.url}
+                href={url}
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{ display: 'block', marginTop: '0.5rem', color: '#e85d04', fontSize: '0.8rem', textDecoration: 'none' }}
@@ -75,7 +78,8 @@ export default function PlanTips({
               </a>
             )}
           </div>
-        ))}
+          );
+        })}
       </div>
     </section>
   );
