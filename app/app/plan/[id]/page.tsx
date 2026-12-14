@@ -14,6 +14,7 @@ import PlanHero from './PlanHero';
 import PlanTips from './PlanTips';
 import SyncSection from './SyncSection';
 import RevisionForm from './RevisionForm';
+import PlanCta from './PlanCta';
 import PlanWeeksPortal from './PlanWeeksPortal';
 import LongRunProgress from './LongRunProgress';
 import WeekGoalCelebration from './WeekGoalCelebration';
@@ -178,6 +179,7 @@ export default async function PlanPage({
         syncResult={plan.syncResult}
       />
       <RevisionForm planId={id} hasWeeksData={!!weeksData} />
+      <PlanCta />
     </>
   );
 }

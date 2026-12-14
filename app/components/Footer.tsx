@@ -3,7 +3,7 @@ import Logo from './Logo';
 
 export default function Footer() {
   const contactEmail = process.env.NEXT_PUBLIC_CONTACT_EMAIL;
-  const copyright = process.env.NEXT_PUBLIC_COPYRIGHT;
+  const year = new Date().getFullYear();
 
   return (
     <footer
@@ -28,11 +28,7 @@ export default function Footer() {
       <p style={{ marginBottom: '0.5rem', fontStyle: 'italic' }}>
         Consult your physician before starting any training plan or exercise program.
       </p>
-      {copyright && (
-        <p style={{ marginBottom: '0.25rem' }}>
-          {copyright}
-        </p>
-      )}
+      <p style={{ marginBottom: '0.25rem' }}>© {year} Open Running Coach</p>
       <p>
         {contactEmail ? (
           <>
