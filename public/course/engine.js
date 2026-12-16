@@ -527,7 +527,7 @@ function render(D) {
     new ResizeObserver(resize).observe(stage); resize(); frameOverview();
     function place(i) {
       const a = posAt(i), b = posAt(Math.min(i + 1, P.length - 1)), f = i < cum.length - 1 ? (dist - cum[i]) / Math.max(1, cum[i + 1] - cum[i]) : 0;
-      runner.position.lerpVectors(a, b, f); runner.position.y -= 3; halo.position.copy(runner.position); halo.position.y += .6;
+      runner.position.lerpVectors(a, b, f); /* feet on the trail line, not below the ground */ halo.position.copy(runner.position); halo.position.y += .6;
       const A = posAt(Math.max(0, i - 3)), B = posAt(Math.min(P.length - 1, i + 3)); if (B.distanceToSquared(A) > 1) heading = Math.atan2(B.x - A.x, B.z - A.z);
     }
 
