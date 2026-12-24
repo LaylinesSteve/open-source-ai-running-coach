@@ -2,7 +2,9 @@ import 'server-only';
 
 import { isPrivatePlan } from '@/lib/auth';
 import { parseGymLevel } from '@/lib/gym';
+import type { LoadSnapshot } from '@/lib/load-types';
 import { notesSignature, rulesNotes } from '@/lib/os-coach';
+import { loadTrainingSnapshot } from '@/lib/os-load';
 import { loadRecoverySnapshot } from '@/lib/os-recovery';
 import {
   getGymClassesBetween,
@@ -252,10 +254,14 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
   const sunday = addDaysYmd(monday, 6);
   const loadFrom = addDaysYmd(monday, -7 * (OS_VIEW.loadWeeks - 1));
 
-  const [sources, recoveryRaw] = await Promise.all([
+  const gymLevel = parseGymLevel(process.env.STREAMFIT_LEVEL);
+  const [sources, recoveryRaw, trainingRaw] = await Promise.all([
     readSources(loadFrom, sunday, true),
     soft<RecoverySnapshot>(() => loadRecoverySnapshot(today), NO_RECOVERY),
+    // The load model reads a longer range of the log than the page, in parallel with the page reads.
+    soft<LoadSnapshot | null>(() => loadTrainingSnapshot(today, gymLevel, loadLogEntries), null),
   ]);
+  const training = trainingRaw && typeof trainingRaw === 'object' ? trainingRaw : null;
   const recovery: RecoverySnapshot =
     recoveryRaw && typeof recoveryRaw === 'object'
       ? { ...recoveryRaw, recent: Array.isArray(recoveryRaw.recent) ? recoveryRaw.recent : [] }
@@ -298,7 +304,7 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
   const base: Omit<OsSnapshot, 'notes'> = {
     today,
     timeZone,
-    gymLevel: parseGymLevel(process.env.STREAMFIT_LEVEL),
+    gymLevel,
     plan: info,
     plannedToday: planned.get(today) ?? null,
     plannedYesterday: planned.get(addDaysYmd(today, -1)) ?? null,
@@ -309,6 +315,8 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
     entries,
     links: sources.links,
     recovery,
+    // On the snapshot before the rule notes are made: the notes read it.
+    training,
     ...(lifts.length ? { lifts } : {}),
     chat: Array.isArray(chat) ? chat : [],
     status: {

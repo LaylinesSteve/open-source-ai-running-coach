@@ -1,8 +1,10 @@
 'use client';
 
+import type { LoadSnapshot } from '@/lib/load-types';
 import type { TodayNotes } from '@/lib/os-types';
 import { formatSleep } from '@/lib/recovery';
 import type { RecoveryDay, RecoveryLevel, RecoverySignal, RecoverySnapshot } from '@/lib/recovery-types';
+import { formLevel, formState, loadReady } from './load-view';
 
 const DISPLAY_FONT = '"Bebas Neue", sans-serif';
 const numeric = { fontVariantNumeric: 'lining-nums tabular-nums' } as const;
@@ -81,13 +83,66 @@ function trendOf(recent: RecoveryDay[], today: string): Trend | null {
   );
 }
 
-function RecoveryStrip({ recovery, today }: { recovery: RecoverySnapshot; today: string }) {
+interface Chip {
+  key: string;
+  label: string;
+  value: string;
+  compare?: string;
+  level: RecoveryLevel;
+}
+
+/** The Form chip: the training-load model's form for today. null when there is no load data. */
+function formChip(training: LoadSnapshot | null): Chip | null {
+  if (!training) return null;
+  if (!loadReady(training)) return { key: 'form', label: 'Form', value: '–', compare: 'needs more history', level: 'unknown' };
+  return {
+    key: 'form',
+    label: 'Form',
+    // "0", not "-0".
+    value: String(Math.round(training.form) || 0),
+    compare: formState(training.form),
+    level: formLevel(training.form),
+  };
+}
+
+function ChipList({ chips }: { chips: Chip[] }) {
+  return (
+    <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+      {chips.map(({ key, label, value, compare, level }) => (
+        <li
+          key={key}
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 2,
+            padding: '6px 10px',
+            borderRadius: 8,
+            border: '1px solid #262626',
+            borderLeft: `3px solid ${LEVEL_COLOR[level] ?? LEVEL_COLOR.unknown}`,
+            background: '#0f0f0f',
+            minWidth: 0,
+          }}
+        >
+          <span style={{ color: '#737373', fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}>{label}</span>
+          <span style={{ fontWeight: 600, fontSize: '0.95rem', ...numeric }}>{value}</span>
+          {compare && <span style={{ color: '#a3a3a3', fontSize: '0.75rem', overflowWrap: 'anywhere', ...numeric }}>{compare}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function RecoveryStrip({ recovery, training, today }: { recovery: RecoverySnapshot; training: LoadSnapshot | null; today: string }) {
   const assessment = recovery.assessment;
   const hasReading = !!assessment && assessment.signals.length > 0;
   const level: RecoveryLevel = hasReading ? assessment.level : 'unknown';
-  const chips = CHIPS.map((chip) => ({ ...chip, signal: assessment?.signals.find((s) => s.key === chip.key) })).filter(
-    (chip): chip is { key: RecoverySignal['key']; label: string; signal: RecoverySignal } => !!chip.signal
-  );
+  const chips: Chip[] = CHIPS.flatMap((chip) => {
+    const signal = assessment?.signals.find((sig) => sig.key === chip.key);
+    return signal ? [{ key: chip.key, label: chip.label, value: signal.value, compare: signal.compare, level: signal.level }] : [];
+  });
+  // Form comes from the training-load model, not from the watch. It sits here because it answers the same question.
+  const form = formChip(training);
+  if (form) chips.push(form);
   const trend = trendOf(Array.isArray(recovery.recent) ? recovery.recent : [], today);
 
   return (
@@ -104,30 +159,7 @@ function RecoveryStrip({ recovery, today }: { recovery: RecoverySnapshot; today:
         )}
       </div>
 
-      {chips.length > 0 && (
-        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          {chips.map(({ key, label, signal }) => (
-            <li
-              key={key}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 2,
-                padding: '6px 10px',
-                borderRadius: 8,
-                border: '1px solid #262626',
-                borderLeft: `3px solid ${LEVEL_COLOR[signal.level] ?? LEVEL_COLOR.unknown}`,
-                background: '#0f0f0f',
-                minWidth: 0,
-              }}
-            >
-              <span style={{ color: '#737373', fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}>{label}</span>
-              <span style={{ fontWeight: 600, fontSize: '0.95rem', ...numeric }}>{signal.value}</span>
-              {signal.compare && <span style={{ color: '#a3a3a3', fontSize: '0.75rem', overflowWrap: 'anywhere', ...numeric }}>{signal.compare}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
+      {chips.length > 0 && <ChipList chips={chips} />}
 
       {trend && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -168,6 +200,7 @@ function RecoveryStrip({ recovery, today }: { recovery: RecoverySnapshot; today:
 export default function NotesCard({
   notes,
   recovery,
+  training,
   today,
   busy,
   disabled,
@@ -176,6 +209,7 @@ export default function NotesCard({
 }: {
   notes: TodayNotes;
   recovery: RecoverySnapshot;
+  training: LoadSnapshot | null;
   today: string;
   busy: boolean;
   disabled: boolean;
@@ -184,6 +218,8 @@ export default function NotesCard({
 }) {
   const off = busy || disabled;
   const lines = FIELDS.map((f) => ({ ...f, text: notes[f.key] })).filter((f) => !!f.text);
+  // With no Garmin link there is no recovery strip, so the Form chip shows alone.
+  const formOnly = recovery.configured ? null : formChip(training);
 
   return (
     <section style={{ background: '#141414', border: '1px solid #262626', borderRadius: 8, padding: '1rem', display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -219,7 +255,12 @@ export default function NotesCard({
         </button>
       </div>
 
-      {recovery.configured && <RecoveryStrip recovery={recovery} today={today} />}
+      {recovery.configured && <RecoveryStrip recovery={recovery} training={training} today={today} />}
+      {formOnly && (
+        <div style={{ paddingBottom: 12, borderBottom: '1px solid #262626' }}>
+          <ChipList chips={[formOnly]} />
+        </div>
+      )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, opacity: busy ? 0.6 : 1 }}>
         {notes.date !== today && <p style={{ margin: 0, color: '#737373', fontSize: '0.8rem' }}>Written for {dayLabel(notes.date, true)}</p>}

@@ -6,6 +6,7 @@
  * Types and constants only. No logic and only type imports, so client components can import it too.
  */
 
+import type { LoadSnapshot } from './load-types';
 import type { RecoverySnapshot } from './recovery-types';
 
 // ---------------------------------------------------------------------------
@@ -569,6 +570,8 @@ export interface OsSnapshot {
   links: OsLinks;
   /** Garmin recovery. { configured: false, recent: [] } when Garmin is not set up or the read failed. */
   recovery: RecoverySnapshot;
+  /** The training-load model (fitness, fatigue, form). null when the log is empty or the read failed. Not the weekly hours of 'load'. */
+  training: LoadSnapshot | null;
   /** Max OS_LIFTS_MAX items. */
   lifts?: OsLift[];
   /** The stored coach notes when their signature matches the day's inputs, else the rule notes. Never empty. */

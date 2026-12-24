@@ -330,3 +330,40 @@ export async function fetchRecoveryDays(from: string, to: string): Promise<Recov
     .map((day) => ({ ...day, fetchedAt }))
     .sort((a, b) => b.date.localeCompare(a.date));
 }
+
+/* ---------- Heart-rate zones (for the training-load model) ---------- */
+
+/** The zones of these sports are used, in this order. Other sports are the last choice. */
+const ZONE_SPORTS = ['RUNNING', 'DEFAULT'];
+
+/**
+ * The lactate threshold heart rate and the maximum heart rate that Garmin uses for the athlete's zones.
+ * The answer has one item per sport: running first, then the default zones.
+ * null = Garmin has no zones for this key (204, 403, 404). A 401, 429 or 5xx throws.
+ * generateDefaults=false: without it Garmin makes default zones for an athlete who set none,
+ * and a made-up maximum would then read as the athlete's own.
+ */
+export async function fetchHeartRateZones(): Promise<{ thresholdHr?: number; maxHr?: number } | null> {
+  const body = await recoveryJson('/biometric-service/heartRateZones/v2?generateDefaults=false');
+  if (body === null || body === undefined) return null;
+  // The spec gives an array. One object alone is read as a list of one item.
+  const rows = (Array.isArray(body) ? body : [body]).map(obj);
+  const rank = (row: Record<string, unknown>) => {
+    const i = ZONE_SPORTS.indexOf(typeof row.sport === 'string' ? row.sport.toUpperCase() : '');
+    return i < 0 ? ZONE_SPORTS.length : i;
+  };
+  const ordered = [...rows].sort((a, b) => rank(a) - rank(b));
+  const firstOf = (key: string) => {
+    for (const row of ordered) {
+      const value = reading(row[key], 100, 220);
+      if (value !== undefined) return value;
+    }
+    return undefined;
+  };
+  return (
+    compact({
+      thresholdHr: firstOf('lactateThresholdHeartRateUsed'),
+      maxHr: firstOf('maxHeartRateUsed'),
+    }) ?? null
+  );
+}
