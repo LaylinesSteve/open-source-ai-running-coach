@@ -588,11 +588,14 @@ async function runSync(opts: { today: string; light?: boolean }): Promise<GymSyn
     const before = await getGymUpcoming();
     upcomingCount = before?.classes?.length ?? 0;
     upcomingKnown = true;
+    // The list row says if the owner has a place, and that can change at any time: the list is read in each sync
+    // (1 request). Only the detail fetches wait for the fresh time in a light sync.
     const fresh =
       !!before &&
-      Date.now() - Date.parse(before.fetchedAt) < GYM_SYNC.upcomingFreshMs &&
+      Date.now() - Date.parse(before.detailAt ?? before.fetchedAt) < GYM_SYNC.upcomingFreshMs &&
       before.classes?.find((c) => c.date === today)?.detail === 'full';
-    if (channelId && !(light && fresh)) {
+    const skipDetail = light && fresh;
+    if (channelId) {
       const from = today;
       const to = addDays(today, GYM_SYNC.upcomingDays);
       const result = await api(ctx, `/channels/${channelId}/calendar_workouts?start_at=${from}&end_at=${to}`);
@@ -611,7 +614,9 @@ async function runSync(opts: { today: string; light?: boolean }): Promise<GymSyn
         const picks: GymClass[] = [];
         for (const date of [...days.keys()].sort()) {
           const day = days.get(date) ?? [];
+          // A class that the owner has a place in comes first. Else the usual class, as a guess of the one to show.
           const pick =
+            day.find((c) => c.registered === true) ??
             day.find((c) => c.name === state.usualName && c.startLocal === state.usualStart) ??
             day.find((c) => c.name === state.usualName) ??
             day[0];
@@ -623,11 +628,15 @@ async function runSync(opts: { today: string; light?: boolean }): Promise<GymSyn
         for (let i = 0; i < picks.length; i++) {
           const pick = picks[i];
           if ((pick.date !== today && pick.date !== tomorrow) || pick.detail === 'full') continue;
+          // A pick that is new for its day (for example a class the owner got a place in) gets its detail now.
+          if (skipDetail && before?.classes?.some((c) => c.id === pick.id)) continue;
           const data = await getDetail(ctx, pick.id);
           if (data === 'budget') break;
           if (data !== 'missing') picks[i] = parseDetailWorkout(data, pick, new Date().toISOString());
         }
-        await setGymUpcoming({ fetchedAt: new Date().toISOString(), from, to, classes: picks });
+        const nowIso = new Date().toISOString();
+        const detailAt = skipDetail ? (before?.detailAt ?? before?.fetchedAt ?? nowIso) : nowIso;
+        await setGymUpcoming({ fetchedAt: nowIso, detailAt, from, to, classes: picks });
         upcomingCount = picks.length;
       }
     }

@@ -8,8 +8,11 @@ import {
   GYM_TOKEN_CHANNEL,
   OS_LEVEL_STORAGE_KEY,
   OS_VIEW,
+  type GymIntent,
+  type GymIntents,
   type GymLevel,
   type OsBriefResponse,
+  type OsGymIntentResponse,
   type OsSnapshot,
   type OsSyncResponse,
   type TodayNotes,
@@ -57,10 +60,18 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
   // false until the first sync of the visit is done, so the coach notes are written from the new data.
   const [ready, setReady] = useState(false);
   const [level, setLevel] = useState<GymLevel>(initial.gymLevel);
+  // The owner's choices for the class days. A click shows at once, before the save.
+  const [intents, setIntents] = useState<GymIntents>(initial.gymIntent ?? {});
+  const [intentBusy, setIntentBusy] = useState(false);
+  const [intentError, setIntentError] = useState('');
+  const intentSaving = useRef(false);
   const started = useRef(false);
   const alive = useRef(true);
   // The signature that the coach notes were last requested for: one request for each signature.
   const asked = useRef('');
+  // The notes signature of the newest snapshot. An answer for an older signature is not shown.
+  const liveSignature = useRef(initial.notes.signature);
+  liveSignature.current = initial.notes.signature;
 
   const lastSyncAt = newest(status.strava.lastSyncAt, status.gym.lastSyncAt);
 
@@ -150,8 +161,15 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
       const { ok, data } = await postJson<OsBriefResponse>('/api/os/brief', force ? { today, force: true } : { today });
       if (!alive.current) return;
       if (ok && data?.notes) {
-        asked.current = data.notes.signature;
-        setNotes(data.notes);
+        // The day changed while the request ran (a sync, or a click on a class button): the answer is not for the
+        // day that the page shows. asked stays as it is, and the page reads the day again: the effect below then
+        // asks for the new signature, or the new snapshot already has the stored coach notes.
+        if (data.notes.signature === liveSignature.current) {
+          asked.current = data.notes.signature;
+          setNotes(data.notes);
+        } else {
+          router.refresh();
+        }
       } else {
         setNotesError(data?.error || 'The notes did not refresh. Try again.');
       }
@@ -159,7 +177,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
       if (alive.current) setNotesError('The notes did not refresh. Check your connection and try again.');
     }
     if (alive.current) setNotesBusy(false);
-  }, [today]);
+  }, [router, today]);
 
   // One time on mount: sync old data first.
   useEffect(() => {
@@ -179,6 +197,47 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
   useEffect(() => {
     setNotes(initial.notes);
   }, [initial.notes]);
+
+  // A new snapshot brings the saved choices. While a save runs, the click on the page stays.
+  useEffect(() => {
+    if (!intentSaving.current) setIntents(initial.gymIntent ?? {});
+  }, [initial.gymIntent]);
+
+  // "I'm going", "Not going" or Undo for today's class: show it at once, save it, then read the day again.
+  // The new snapshot has a new notes signature, so the notes refresh (the rule notes at once, then the coach notes).
+  async function chooseIntent(next: GymIntent | null) {
+    if (intentSaving.current) return;
+    intentSaving.current = true;
+    const before = intents;
+    const optimistic = { ...intents };
+    if (next) optimistic[today] = next;
+    else delete optimistic[today];
+    setIntents(optimistic);
+    setIntentBusy(true);
+    setIntentError('');
+    let saved = false;
+    try {
+      const { ok, data } = await postJson<OsGymIntentResponse>('/api/os/gym/intent', { date: today, intent: next, today });
+      if (!alive.current) return;
+      if (ok && data?.intents && typeof data.intents === 'object') {
+        setIntents(data.intents);
+        saved = true;
+      } else {
+        setIntents(before);
+        setIntentError(data?.error || 'Your choice was not saved. Try again.');
+      }
+    } catch {
+      if (alive.current) {
+        setIntents(before);
+        setIntentError('Your choice was not saved. Check your connection and try again.');
+      }
+    } finally {
+      intentSaving.current = false;
+    }
+    if (!alive.current) return;
+    setIntentBusy(false);
+    if (saved) router.refresh();
+  }
 
   // The snapshot shows the rule notes at once. The coach notes are requested one time for each signature.
   // No request starts while one is in flight: the snapshot after a sync arrives with a new signature while the
@@ -269,8 +328,16 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
           onRefresh={() => void loadNotes(true)}
         />
 
-        <TodayCard snapshot={initial} level={level} onLevel={chooseLevel} />
-        <WeekStrip week={initial.week} load={initial.load[initial.load.length - 1]} today={initial.today} plan={initial.plan} />
+        <TodayCard
+          snapshot={initial}
+          level={level}
+          onLevel={chooseLevel}
+          intent={intents[today]}
+          onIntent={(next) => void chooseIntent(next)}
+          intentBusy={intentBusy}
+          intentError={intentError}
+        />
+        <WeekStrip week={initial.week} load={initial.load[initial.load.length - 1]} today={initial.today} plan={initial.plan} intents={intents} />
         <LoadChart load={initial.load} />
         <FitnessCard training={initial.training ?? null} />
         <LogList initial={initial.entries} today={initial.today} level={level} />

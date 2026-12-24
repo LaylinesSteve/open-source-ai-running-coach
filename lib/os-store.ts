@@ -1,4 +1,5 @@
 import 'server-only';
+import { cleanGymIntents, intentDateOk } from '@/lib/gym';
 import { countAttempt, deleteKeys, getJson, setJson } from '@/lib/store';
 import {
   EMPTY_GYM_STATE,
@@ -10,6 +11,8 @@ import {
   OS_TTL_SEC,
   type GymAuthCache,
   type GymClass,
+  type GymIntent,
+  type GymIntents,
   type GymSyncState,
   type GymUpcoming,
   type OsBrief,
@@ -97,6 +100,26 @@ export function getGymUpcoming(): Promise<GymUpcoming | null> {
 
 export function setGymUpcoming(value: GymUpcoming): Promise<void> {
   return setJson(OS_KEYS.gymUpcoming, value, OS_TTL_SEC.gymUpcoming);
+}
+
+/** The owner's choices for the class days. {} when there are none. */
+export async function getGymIntents(): Promise<GymIntents> {
+  return cleanGymIntents(await getJson<unknown>(OS_KEYS.gymIntent));
+}
+
+/**
+ * Set the choice of one date, or remove it with null. Dates far from `today` do not stay in the map.
+ * Returns the new map. A date outside the window makes no change.
+ */
+export async function setGymIntent(date: string, intent: GymIntent | null, today: string): Promise<GymIntents> {
+  const next = cleanGymIntents(await getJson<unknown>(OS_KEYS.gymIntent), today);
+  if (intentDateOk(date, today)) {
+    if (intent === 'yes' || intent === 'no') next[date] = intent;
+    else delete next[date];
+  }
+  if (Object.keys(next).length) await setJson(OS_KEYS.gymIntent, next, OS_TTL_SEC.gymIntent);
+  else await deleteKeys(OS_KEYS.gymIntent);
+  return next;
 }
 
 // ---- Strava copy ----
