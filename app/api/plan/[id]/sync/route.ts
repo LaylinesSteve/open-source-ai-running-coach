@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPlan, updatePlan } from '@/lib/store';
 import { requirePlanAccess } from '@/lib/auth';
+import { coachContextForPlan } from '@/lib/os-coach';
 import type { LoggedRun } from '@/lib/store';
 import { adaptPlanWithAI, getAccessTokenForPlan, rebalanceWeekWithAI } from '@/lib/ai-plan';
 import { countsTowardRunningVolume, fetchStravaActivities } from '@/lib/strava';
@@ -186,7 +187,10 @@ export async function POST(
   });
 
   const body = (await request.json().catch(() => ({}))) as { today?: string };
-  const rebalance = await rebalanceCurrentWeek(planId, athleteToday(body.today));
+  const todayYmd = athleteToday(body.today);
+  // Empty for every plan except the owner's linked private plan.
+  const gym = await coachContextForPlan(planId, todayYmd);
+  const rebalance = await rebalanceCurrentWeek(planId, todayYmd, gym);
 
   /** Refresh coach advice from latest activity log (same flow as /adapt). */
   let adaptation: { ok: true } | { ok: false; error?: string; skipped?: string } = { ok: false };
@@ -196,7 +200,8 @@ export async function POST(
       const { coachNote, suggestedWeeks } = await adaptPlanWithAI(
         refreshed,
         refreshed.weeksData,
-        refreshed.runLog ?? []
+        refreshed.runLog ?? [],
+        gym.text
       );
       await updatePlan(planId, {
         adaptationNote: coachNote,
@@ -235,7 +240,11 @@ type RebalanceOutcome =
  * Re-plan the rest of the current week around what's been logged, keeping the week's mileage goal.
  * Skips weeks that already add up, race week, and weeks whose logged activity hasn't changed since last time.
  */
-async function rebalanceCurrentWeek(planId: string, todayYmd: string): Promise<RebalanceOutcome> {
+async function rebalanceCurrentWeek(
+  planId: string,
+  todayYmd: string,
+  gym: { text: string; gymAware: boolean }
+): Promise<RebalanceOutcome> {
   const plan = await getPlan(planId);
   const weeks = plan?.weeksData;
   if (!plan || !weeks?.length) return { status: 'skipped', reason: 'no plan weeks' };
@@ -247,7 +256,9 @@ async function rebalanceCurrentWeek(planId: string, todayYmd: string): Promise<R
   const week = weeks[index];
   if (!week) return { status: 'skipped', reason: 'today is outside the plan' };
 
-  const state = weekRebalanceState(week, addDaysCalendar(planStart, index * 7), todayYmd, plan.runLog ?? []);
+  const state = weekRebalanceState(week, addDaysCalendar(planStart, index * 7), todayYmd, plan.runLog ?? [], {
+    runDayNeedsRun: gym.gymAware,
+  });
   if (!state) return { status: 'skipped', reason: 'race week or no weekly goal' };
   if (state.open.length === 0) return { status: 'skipped', reason: 'no days left this week' };
   if (plan.weekRebalance?.signature === state.signature) return { status: 'skipped', reason: 'nothing new logged' };
@@ -261,7 +272,7 @@ async function rebalanceCurrentWeek(planId: string, todayYmd: string): Promise<R
   }
 
   try {
-    const { runs, note } = await rebalanceWeekWithAI(plan, week, weeks[index + 1], state);
+    const { runs, note } = await rebalanceWeekWithAI(plan, week, weeks[index + 1], state, gym.text);
     const updatedWeek = applyRebalancedDays(week, state, runs);
     const weeksData = weeks.map((w, i) => (i === index ? updatedWeek : w));
     const distance = plan.distance || 'Marathon';

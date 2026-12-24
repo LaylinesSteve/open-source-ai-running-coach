@@ -3,6 +3,8 @@
  * Docs: https://developer.garmin.com/gc-developer-program/personal/personal-api
  * Paths follow Garmin's reference client: https://github.com/garmin/connect-personal-api-python
  */
+import type { HrvStatus, RecoveryDay } from '@/lib/recovery-types';
+
 const DEFAULT_BASE_URL = 'https://personal.connectapi.garmin.com';
 const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
 const TOKEN_REFRESH_WINDOW_MS = 60 * 60 * 1000;
@@ -122,4 +124,209 @@ export async function downloadActivity(activityId: number): Promise<Uint8Array> 
     'application/zip, application/x-zip-compressed, application/octet-stream'
   );
   return new Uint8Array(await res.arrayBuffer());
+}
+
+/* ---------- Recovery data (HRV, sleep, Body Battery, resting heart rate, stress) ---------- */
+
+/** The sleep path takes 31 days at most. The HRV path gives no limit, so it uses the same blocks. */
+const RECOVERY_BLOCK_DAYS = 28;
+/** The v2 daily summaries take 1 year at most. */
+const SUMMARY_BLOCK_DAYS = 364;
+const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function ymdShift(ymd: string, days: number): string {
+  return new Date(Date.parse(ymd + 'T00:00:00Z') + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+function dateBlocks(from: string, to: string, blockDays: number): Array<[string, string]> {
+  const blocks: Array<[string, string]> = [];
+  for (let start = from; start <= to; start = ymdShift(start, blockDays)) {
+    const end = ymdShift(start, blockDays - 1);
+    blocks.push([start, end < to ? end : to]);
+  }
+  return blocks;
+}
+
+/**
+ * JSON of one recovery path. null = this source has no data (204, 403, 404 or another client error),
+ * so the other sources continue. A 401, 429 or 5xx stops the sync.
+ */
+async function recoveryJson(path: string): Promise<unknown> {
+  const res = await fetch(`${baseUrl()}${path}`, {
+    headers: { Accept: 'application/json', Authorization: `Bearer ${await getToken()}` },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    cache: 'no-store',
+  });
+  if (res.status === 401) {
+    cachedToken = null;
+    throw new Error('Garmin did not accept the key (401).');
+  }
+  if (res.status === 429) throw new Error('Garmin rate limit (429). Try again later.');
+  if (res.status >= 500) throw new Error(`Garmin is not available (${res.status}).`);
+  if (res.status === 204 || !res.ok) return null;
+  return res.json().catch(() => null);
+}
+
+function obj(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+/** A real reading: finite and inside the range. Garmin uses negative values (-1, -2) for "no data". */
+function reading(value: unknown, min: number, max: number): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? value : undefined;
+}
+
+function ymdOf(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const ymd = value.slice(0, 10);
+  return YMD_RE.test(ymd) ? ymd : undefined;
+}
+
+/** Drop the keys with no value. undefined when nothing is left. */
+function compact<T extends object>(value: T): T | undefined {
+  const entries = Object.entries(value).filter(([, v]) => v !== undefined);
+  return entries.length ? (Object.fromEntries(entries) as T) : undefined;
+}
+
+const HRV_STATUS: Record<string, HrvStatus> = {
+  BALANCED: 'balanced',
+  UNBALANCED: 'unbalanced',
+  LOW: 'low',
+  POOR: 'poor',
+  NONE: 'none',
+};
+
+function hrvOf(row: Record<string, unknown>): RecoveryDay['hrv'] {
+  const baseline = obj(row.baseline);
+  return compact({
+    lastNightAvg: reading(row.lastNightAvg, 1, 400),
+    weeklyAvg: reading(row.weeklyAvg, 1, 400),
+    // INVALID and unknown words give no status.
+    status: typeof row.status === 'string' ? HRV_STATUS[row.status.toUpperCase()] : undefined,
+    balancedLow: reading(baseline.balancedLow, 1, 400),
+    balancedHigh: reading(baseline.balancedUpper, 1, 400),
+  });
+}
+
+/** The overall sleep score. The key name is not confirmed, so the search is wide. */
+function sleepScoreOf(scores: unknown): number | undefined {
+  const map = obj(scores);
+  const keys = Object.keys(map);
+  const lower = (k: string) => k.toLowerCase();
+  const key =
+    keys.find((k) => lower(k) === 'overall') ??
+    keys.find((k) => lower(k) === 'overallscore') ??
+    keys.find((k) => lower(k).includes('overall'));
+  if (!key) return undefined;
+  const item = map[key];
+  return reading(typeof item === 'number' ? item : obj(item).value, 1, 100);
+}
+
+/** Garmin's sleep need. The spec gives no unit: Garmin Connect shows minutes, so a value over one day is read as seconds. */
+function sleepNeedSec(need: unknown): number | undefined {
+  const { actual, baseline } = obj(need);
+  const value = reading(actual, 1, 86_400) ?? reading(baseline, 1, 86_400);
+  if (value === undefined) return undefined;
+  return value <= 1440 ? value * 60 : value;
+}
+
+function sleepOf(row: Record<string, unknown>): RecoveryDay['sleep'] {
+  const seconds = reading(row.sleepTimeSeconds, 1, 86_400);
+  return compact({
+    seconds,
+    score: sleepScoreOf(row.sleepScores),
+    // The parts have no meaning without a total.
+    deepSec: seconds === undefined ? undefined : reading(row.deepSleepSeconds, 0, 86_400),
+    remSec: seconds === undefined ? undefined : reading(row.remSleepSeconds, 0, 86_400),
+    awakeSec: seconds === undefined ? undefined : reading(row.awakeSleepSeconds, 0, 86_400),
+    needSec: sleepNeedSec(row.sleepNeed),
+  });
+}
+
+/**
+ * Recovery data for each day from 'from' to 'to' (YYYY-MM-DD, the athlete's calendar days), newest first.
+ * A source with no data is left out. A day with no data in any source gets no row.
+ */
+export async function fetchRecoveryDays(from: string, to: string): Promise<RecoveryDay[]> {
+  if (!YMD_RE.test(from) || !YMD_RE.test(to) || from > to) return [];
+  const fetchedAt = new Date().toISOString();
+  const days = new Map<string, RecoveryDay>();
+  const dayOf = (value: unknown): RecoveryDay | null => {
+    const date = ymdOf(value);
+    if (!date || date < from || date > to) return null;
+    let day = days.get(date);
+    if (!day) days.set(date, (day = { date }));
+    return day;
+  };
+  const rowsOf = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.map(obj) : []);
+
+  for (const [start, end] of dateBlocks(from, to, RECOVERY_BLOCK_DAYS)) {
+    const body = obj(await recoveryJson(`/hrv-service/hrv/daily/${start}/${end}`));
+    for (const row of rowsOf(body.hrvSummaries)) {
+      const hrv = hrvOf(row);
+      const day = hrv && dayOf(row.calendarDate);
+      if (day) day.hrv = hrv;
+    }
+  }
+
+  for (const [start, end] of dateBlocks(from, to, RECOVERY_BLOCK_DAYS)) {
+    const params = new URLSearchParams({ startDate: start, endDate: end });
+    const body = await recoveryJson(`/sleep-service/sleep/dailySleepSummariesByDate?${params}`);
+    for (const row of rowsOf(body)) {
+      const sleep = sleepOf(row);
+      const day = sleep && dayOf(row.calendarDate);
+      if (day) day.sleep = sleep;
+    }
+  }
+
+  for (const [start, end] of dateBlocks(from, to, SUMMARY_BLOCK_DAYS)) {
+    const params = new URLSearchParams({ startDate: start, endDate: end });
+    const body = obj(await recoveryJson(`/usersummary-service/v2/dailysummaries?${params}`));
+    for (const row of rowsOf(body.data)) {
+      const battery = obj(row.bodyBattery);
+      const bodyBattery = compact({
+        high: reading(battery.maxValue, 1, 100),
+        low: reading(battery.minValue, 1, 100),
+        charged: reading(battery.chargedValue, 0, 100),
+        drained: reading(battery.drainedValue, 0, 100),
+      });
+      const restingHr = reading(obj(row.heartRate).restingValue, 20, 150);
+      const stressAvg = reading(obj(row.stress).avgLevel, 1, 100);
+      if (!bodyBattery && restingHr === undefined && stressAvg === undefined) continue;
+      const day = dayOf(row.calendarDate);
+      if (!day) continue;
+      if (bodyBattery) day.bodyBattery = bodyBattery;
+      if (restingHr !== undefined) day.restingHr = restingHr;
+      if (stressAvg !== undefined) day.stressAvg = stressAvg;
+    }
+  }
+
+  // Only the one-day summary has the Body Battery at wake time and the 7-day resting heart rate.
+  for (const date of [to, ymdShift(to, -1)]) {
+    if (date < from) continue;
+    const params = new URLSearchParams({ calendarDate: date });
+    const row = obj(await recoveryJson(`/usersummary-service/usersummary/daily?${params}`));
+    const one = compact({
+      atWake: reading(row.bodyBatteryAtWakeTime, 1, 100),
+      high: reading(row.bodyBatteryHighestValue, 1, 100),
+      low: reading(row.bodyBatteryLowestValue, 1, 100),
+      charged: reading(row.bodyBatteryChargedValue, 0, 100),
+      drained: reading(row.bodyBatteryDrainedValue, 0, 100),
+    });
+    const restingHr = reading(row.restingHeartRate, 20, 150);
+    const restingHr7d = reading(row.lastSevenDaysAvgRestingHeartRate, 20, 150);
+    const stressAvg = reading(row.averageStressLevel, 1, 100);
+    if (!one && restingHr === undefined && restingHr7d === undefined && stressAvg === undefined) continue;
+    // The request names the day, so a missing calendarDate in the answer is not a reason to drop it.
+    const day = dayOf(ymdOf(row.calendarDate) ?? date);
+    if (!day) continue;
+    if (one) day.bodyBattery = { ...day.bodyBattery, ...one };
+    if (restingHr !== undefined) day.restingHr = restingHr;
+    if (restingHr7d !== undefined) day.restingHr7d = restingHr7d;
+    if (stressAvg !== undefined) day.stressAvg = stressAvg;
+  }
+
+  return [...days.values()]
+    .map((day) => ({ ...day, fetchedAt }))
+    .sort((a, b) => b.date.localeCompare(a.date));
 }

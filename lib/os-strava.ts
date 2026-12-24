@@ -1,0 +1,225 @@
+import 'server-only';
+
+import { getAccessTokenForPlan } from '@/lib/ai-plan';
+import { openToken, sealToken } from '@/lib/garmin-oauth';
+import {
+  getOsStravaAuth,
+  getOsStravaState,
+  getStravaMonth,
+  monthsBetween,
+  setOsStravaAuth,
+  setOsStravaState,
+  setStravaMonth,
+  withOsLock,
+} from '@/lib/os-store';
+import { STRAVA_SYNC, type StravaEntry, type StravaSyncResult } from '@/lib/os-types';
+import { getPlan } from '@/lib/store';
+import { fetchStravaActivities, fetchStravaActivity, refreshStravaToken } from '@/lib/strava';
+import { isGymLikeSport, toStravaEntry } from '@/lib/training-log';
+
+const DAY_SEC = 24 * 60 * 60;
+
+/** Thrown by syncOwnerStrava when no plan token and no env token exist. The sync route maps it to 'no_strava'. */
+export class NoStravaError extends Error {
+  constructor() {
+    super('No Strava connection found. Connect Strava on your plan.');
+    this.name = 'NoStravaError';
+  }
+}
+
+/** The plan that the OS page shows and whose Strava connection it uses. No I/O. */
+export function ownerPlanId(): string | null {
+  const direct = process.env.OS_PLAN_ID?.trim();
+  if (direct) return direct;
+  const first = (process.env.GARMIN_PLAN_IDS ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .find(Boolean);
+  return first ?? null;
+}
+
+function readSealed(sealed: string): { accessToken?: string; refreshToken?: string } {
+  try {
+    const value = JSON.parse(openToken(sealed)) as Record<string, unknown>;
+    return {
+      accessToken: typeof value.accessToken === 'string' ? value.accessToken : undefined,
+      refreshToken: typeof value.refreshToken === 'string' ? value.refreshToken : undefined,
+    };
+  } catch {
+    // A changed seal key makes the cache unreadable. The env token then starts a new one.
+    return {};
+  }
+}
+
+async function envStravaToken(envRefresh: string): Promise<string> {
+  const cached = await getOsStravaAuth();
+  const held = cached ? readSealed(cached.sealed) : {};
+  const now = Math.floor(Date.now() / 1000);
+  if (cached && held.accessToken && cached.expiresAt - now > 300) return held.accessToken;
+
+  // Strava can rotate the refresh token, so the cached one is newer than the env value.
+  let tokens;
+  try {
+    tokens = await refreshStravaToken(held.refreshToken ?? envRefresh);
+  } catch (e) {
+    if (!held.refreshToken || held.refreshToken === envRefresh) throw e;
+    tokens = await refreshStravaToken(envRefresh);
+  }
+  await setOsStravaAuth({
+    sealed: sealToken(JSON.stringify({ accessToken: tokens.access_token, refreshToken: tokens.refresh_token })),
+    expiresAt: tokens.expires_at,
+  });
+  return tokens.access_token;
+}
+
+export async function ownerStravaToken(): Promise<{ token: string; source: 'plan' | 'env' } | null> {
+  const envRefresh = process.env.STRAVA_REFRESH_TOKEN?.trim();
+  const planId = ownerPlanId();
+  if (planId) {
+    try {
+      const plan = await getPlan(planId);
+      if (plan?.stravaRefreshToken) {
+        const token = await getAccessTokenForPlan(plan);
+        if (token) return { token, source: 'plan' };
+      }
+    } catch (e) {
+      // A dead plan connection must not block the env token.
+      if (!envRefresh) throw e;
+    }
+  }
+  if (envRefresh) return { token: await envStravaToken(envRefresh), source: 'env' };
+  return null;
+}
+
+function newestFirst(a: StravaEntry, b: StravaEntry): number {
+  return (Date.parse(b.startAt) || 0) - (Date.parse(a.startAt) || 0) || b.id - a.id;
+}
+
+function ymdOf(epochSec: number): string {
+  return new Date(epochSec * 1000).toISOString().slice(0, 10);
+}
+
+/** Short and free of tokens: Strava's error body can be long. */
+function errorText(e: unknown): string {
+  return (e instanceof Error ? e.message : 'Strava sync failed.').slice(0, 200);
+}
+
+async function runSync(): Promise<StravaSyncResult> {
+  const auth = await ownerStravaToken();
+  if (!auth) throw new NoStravaError();
+
+  const state = await getOsStravaState();
+  const now = Math.floor(Date.now() / 1000);
+  // One time each week the full first window is read again. This repairs late uploads and edited start dates.
+  const full =
+    state.newestStartEpoch === undefined ||
+    !state.lastFullAt ||
+    Date.now() - Date.parse(state.lastFullAt) > 7 * DAY_SEC * 1000;
+  const afterSec =
+    (full ? now - STRAVA_SYNC.firstWindowDays * DAY_SEC : state.newestStartEpoch!) - STRAVA_SYNC.overlapDays * DAY_SEC;
+  const afterMs = afterSec * 1000;
+
+  // Strict: a failed page throws here, before any shard write.
+  const activities = await fetchStravaActivities(auth.token, STRAVA_SYNC.perPage, { after: afterSec, strict: true });
+  const fetched = new Map<number, StravaEntry>();
+  for (const a of activities) {
+    if (!a || typeof a.id !== 'number' || typeof a.start_date !== 'string') continue;
+    const entry = toStravaEntry(a);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) fetched.set(entry.id, entry);
+  }
+
+  // One day of margin on each side: the local date of a row can differ from its UTC date.
+  const months = new Set(monthsBetween(ymdOf(afterSec - DAY_SEC), ymdOf(now + DAY_SEC)));
+  for (const entry of fetched.values()) months.add(entry.date.slice(0, 7));
+
+  const stored = new Map<string, StravaEntry[]>();
+  await Promise.all([...months].map(async (ym) => stored.set(ym, await getStravaMonth(ym))));
+
+  // Rows in the window, by id, from all months: an edited start time can move a row to another month.
+  const inWindow = new Map<number, StravaEntry>();
+  for (const rows of stored.values()) {
+    for (const row of rows) if (!(Date.parse(row.startAt) <= afterMs)) inWindow.set(row.id, row);
+  }
+
+  let added = 0;
+  let updated = 0;
+  for (const entry of fetched.values()) {
+    const old = inWindow.get(entry.id);
+    if (!old) {
+      added++;
+      continue;
+    }
+    updated++;
+    // The list endpoint has no calories, so the detail values stay with the row.
+    if (entry.calories === undefined && old.calories !== undefined) entry.calories = old.calories;
+    if (old.detailAt) entry.detailAt = old.detailAt;
+  }
+  let removed = 0;
+  for (const id of inWindow.keys()) if (!fetched.has(id)) removed++;
+
+  const next = new Map<string, StravaEntry[]>();
+  for (const ym of months) {
+    const kept = (stored.get(ym) ?? []).filter((row) => Date.parse(row.startAt) <= afterMs && !fetched.has(row.id));
+    const fresh = [...fetched.values()].filter((entry) => entry.date.slice(0, 7) === ym);
+    const rows = [...kept, ...fresh].sort(newestFirst);
+    next.set(ym, rows);
+    if (JSON.stringify(rows) !== JSON.stringify(stored.get(ym) ?? [])) await setStravaMonth(ym, rows);
+  }
+
+  // Calories come from the detail endpoint. Only gym-like rows need them, and only a few per sync.
+  const cutoff = ymdOf(now - STRAVA_SYNC.detailWindowDays * DAY_SEC);
+  const need = [...next.values()]
+    .flat()
+    .filter((row) => !row.detailAt && row.date >= cutoff && isGymLikeSport(row.sportType))
+    .sort(newestFirst)
+    .slice(0, STRAVA_SYNC.detailPerSync);
+  let detailed = 0;
+  const touched = new Set<string>();
+  for (const row of need) {
+    let detail = null;
+    try {
+      detail = await fetchStravaActivity(auth.token, row.id);
+    } catch {
+      detail = null;
+    }
+    // Null is a rate limit or an error. The next sync continues from here.
+    if (!detail) break;
+    if (typeof detail.calories === 'number' && Number.isFinite(detail.calories)) row.calories = detail.calories;
+    row.detailAt = new Date().toISOString();
+    touched.add(row.date.slice(0, 7));
+    detailed++;
+  }
+  for (const ym of touched) await setStravaMonth(ym, next.get(ym) ?? []);
+
+  // A manual entry with a future date must not move the window past real activities.
+  let newest = state.newestStartEpoch;
+  for (const entry of fetched.values()) {
+    const start = Math.floor(Date.parse(entry.startAt) / 1000);
+    if (Number.isFinite(start) && start <= now && (newest === undefined || start > newest)) newest = start;
+  }
+  await setOsStravaState({
+    lastSyncAt: new Date().toISOString(),
+    lastFullAt: full ? new Date().toISOString() : state.lastFullAt,
+    newestStartEpoch: newest,
+    source: auth.source,
+  });
+
+  return { source: auth.source, fetched: fetched.size, added, updated, removed, detailed };
+}
+
+/** Copies the owner's Strava activities (all sport types) to the month shards. */
+export function syncOwnerStrava(): Promise<StravaSyncResult | 'locked'> {
+  return withOsLock('strava', async () => {
+    try {
+      return await runSync();
+    } catch (e) {
+      try {
+        const state = await getOsStravaState();
+        await setOsStravaState({ ...state, lastError: errorText(e) });
+      } catch {
+        // The first error is the one the caller needs.
+      }
+      throw e;
+    }
+  });
+}

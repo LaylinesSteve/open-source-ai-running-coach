@@ -670,3 +670,36 @@ export function PackingVisual() {
     />
   );
 }
+
+/** Made up for the preview: training hours of 8 weeks (runs, gym classes and strength together). */
+const SAMPLE_OS_HOURS = [6.5, 7, 8, 6, 8.5, 9, 7.5, 9.5];
+
+export function OsVisual() {
+  const latest = SAMPLE_OS_HOURS[SAMPLE_OS_HOURS.length - 1];
+  const bars: Bar[] = SAMPLE_OS_HOURS.map((hours, i) => {
+    const last = i === SAMPLE_OS_HOURS.length - 1;
+    return {
+      id: `os-week-${i + 1}`,
+      value: hours,
+      label: last ? String(hours) : undefined,
+      tick: i === 0 ? 'Wk 1' : last ? 'Now' : undefined,
+      strong: last,
+    };
+  });
+  return (
+    <Panel
+      color={BLUE}
+      glow="rgba(57, 135, 229, 0.18)"
+      summary={`Sample data: training hours for 8 weeks, runs, gym classes and strength work together, rising from ${SAMPLE_OS_HOURS[0]} to ${latest} hours. This week has 38 run miles, 4 gym classes and 2 strength sessions.`}
+      value={String(latest)}
+      unit="hr this week"
+      note="Sample: runs, gym classes and strength in one log"
+      chart={<Bars bars={bars} color={BLUE} />}
+      stats={[
+        { label: 'Run', value: '38', unit: 'mi' },
+        { label: 'Gym', value: '4', unit: 'classes' },
+        { label: 'Strength', value: '2', unit: 'sessions' },
+      ]}
+    />
+  );
+}

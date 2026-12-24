@@ -1,0 +1,350 @@
+import 'server-only';
+
+import { isPrivatePlan } from '@/lib/auth';
+import { parseGymLevel } from '@/lib/gym';
+import { notesSignature, rulesNotes } from '@/lib/os-coach';
+import { loadRecoverySnapshot } from '@/lib/os-recovery';
+import {
+  getGymClassesBetween,
+  getGymState,
+  getGymUpcoming,
+  getOsChat,
+  getOsLinks,
+  getOsStravaState,
+  getStravaEntriesBetween,
+} from '@/lib/os-store';
+import { ownerPlanId } from '@/lib/os-strava';
+import {
+  EMPTY_GYM_STATE,
+  OS_DATE_RE,
+  OS_KEYS,
+  OS_LIFTS_MAX,
+  OS_TTL_SEC,
+  OS_VIEW,
+  type GymClass,
+  type GymSyncState,
+  type GymUpcoming,
+  type OsChatMessage,
+  type OsLift,
+  type OsLinks,
+  type OsPlanInfo,
+  type OsPlannedDay,
+  type OsSnapshot,
+  type OsStravaState,
+  type OsWeekDay,
+  type StravaEntry,
+  type TodayNotes,
+  type TrainingEntry,
+} from '@/lib/os-types';
+import type { RecoverySnapshot } from '@/lib/recovery-types';
+import { getJson, getPlan, getStrengthRecord, hasStore, setJson, type PlanRecord, type StrengthRecord } from '@/lib/store';
+import { streamfitChannelId, streamfitConfigured } from '@/lib/streamfit';
+import { addDaysYmd, buildTrainingLog, mondayOf, toStrengthEntries, weeklyLoad } from '@/lib/training-log';
+import {
+  addDaysCalendar,
+  getPlanWeek1Monday,
+  plannedDayDate,
+  toLocalYmd,
+  weekNumberFromPlanStart,
+} from '@/lib/training-week-calendar';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/** A failed part gives its empty value, so one missing source does not break the page. */
+async function soft<T>(read: () => Promise<T> | T, empty: T): Promise<T> {
+  try {
+    return await read();
+  } catch {
+    return empty;
+  }
+}
+
+function validZone(zone: string | undefined): string | null {
+  const value = zone?.trim();
+  if (!value) return null;
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: value });
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+export async function osTimeZone(): Promise<string> {
+  const fromEnv = validZone(process.env.OS_TIME_ZONE);
+  if (fromEnv) return fromEnv;
+  const state = await soft(() => getGymState(), EMPTY_GYM_STATE);
+  return validZone(state?.timeZone) ?? validZone(process.env.GARMIN_TIME_ZONE) ?? 'UTC';
+}
+
+function todayIn(timeZone: string, clientToday: unknown): string {
+  // The server clock is UTC on Vercel, so the date comes from the named zone.
+  const zoneToday = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+  if (typeof clientToday !== 'string' || !OS_DATE_RE.test(clientToday)) return zoneToday;
+  const drift = Math.abs(Date.parse(clientToday + 'T00:00:00Z') - Date.parse(zoneToday + 'T00:00:00Z'));
+  return drift <= DAY_MS ? clientToday : zoneToday;
+}
+
+export async function osToday(clientToday?: unknown): Promise<string> {
+  return todayIn(await osTimeZone(), clientToday);
+}
+
+interface Sources {
+  gym: GymClass[];
+  strava: StravaEntry[];
+  links: OsLinks;
+  plan: PlanRecord | null;
+  strengthRecord: StrengthRecord | null;
+}
+
+async function readSources(fromYmd: string, toYmd: string, tolerant: boolean): Promise<Sources> {
+  const read = <T,>(fn: () => Promise<T>, empty: T) => (tolerant ? soft(fn, empty) : fn());
+  // One day of margin: a class and its Strava copy can have different local dates.
+  const from = addDaysYmd(fromYmd, -1);
+  const to = addDaysYmd(toYmd, 1);
+  const planId = ownerPlanId();
+  const strengthId = process.env.OS_STRENGTH_ID?.trim() ?? '';
+  const [gym, strava, links, plan, strengthRecord] = await Promise.all([
+    read<GymClass[]>(() => getGymClassesBetween(from, to), []),
+    read<StravaEntry[]>(() => getStravaEntriesBetween(from, to), []),
+    read<OsLinks>(() => getOsLinks(), { splits: [] }),
+    read<PlanRecord | null>(() => (planId ? getPlan(planId) : Promise.resolve(null)), null),
+    read<StrengthRecord | null>(
+      () => (/^[a-f0-9]{12}$/.test(strengthId) ? getStrengthRecord(strengthId) : Promise.resolve(null)),
+      null
+    ),
+  ]);
+  return {
+    gym: gym ?? [],
+    strava: strava ?? [],
+    links: links && Array.isArray(links.splits) ? links : { splits: [] },
+    plan,
+    strengthRecord,
+  };
+}
+
+function entriesFrom(sources: Sources, fromYmd: string, toYmd: string): TrainingEntry[] {
+  const strength = [
+    ...toStrengthEntries(sources.plan?.strengthLog, sources.plan?.strengthWorkouts),
+    ...toStrengthEntries(sources.strengthRecord?.strengthLog, sources.strengthRecord?.strengthWorkouts),
+  ];
+  return buildTrainingLog({ strava: sources.strava, gym: sources.gym, strength, links: sources.links }).filter(
+    (e) => e.date >= fromYmd && e.date <= toYmd
+  );
+}
+
+/** The merged log for a range of local dates (both ends included), newest first. */
+export async function loadLogEntries(fromYmd: string, toYmd: string): Promise<TrainingEntry[]> {
+  return entriesFrom(await readSources(fromYmd, toYmd, false), fromYmd, toYmd);
+}
+
+/** The owner's best lift for each movement. The newest class that shows a movement wins. */
+export function liftRecords(classes: GymClass[]): OsLift[] {
+  const byMovement = new Map<string, OsLift>();
+  const newestFirst = classes.filter(Boolean).sort((a, b) => (b.startAt ?? '').localeCompare(a.startAt ?? ''));
+  for (const c of newestFirst) {
+    for (const section of Array.isArray(c.sections) ? c.sections : []) {
+      const movement = section.movement?.trim();
+      const best = section.myPr?.trim();
+      if (!movement || !best) continue;
+      const key = movement.toLowerCase();
+      if (!byMovement.has(key)) byMovement.set(key, { movement, best });
+    }
+  }
+  return [...byMovement.values()].slice(0, OS_LIFTS_MAX);
+}
+
+function optionalText(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value : undefined;
+}
+
+/** The stored coach notes. null for no value and for the old brief shape, which the same key held before. */
+export async function getStoredNotes(): Promise<TodayNotes | null> {
+  const v = await getJson<Partial<TodayNotes>>(OS_KEYS.brief);
+  if (!v || typeof v !== 'object') return null;
+  if (typeof v.date !== 'string' || typeof v.signature !== 'string' || typeof v.headline !== 'string' || !v.headline) return null;
+  if (v.source !== 'ai' && v.source !== 'rules') return null;
+  const notes: TodayNotes = {
+    date: v.date,
+    generatedAt: typeof v.generatedAt === 'string' ? v.generatedAt : '',
+    signature: v.signature,
+    headline: v.headline,
+    source: v.source,
+  };
+  for (const key of ['run', 'gym', 'recovery', 'fuel', 'watch'] as const) {
+    const text = optionalText(v[key]);
+    if (text) notes[key] = text;
+  }
+  return notes;
+}
+
+export function setStoredNotes(notes: TodayNotes): Promise<void> {
+  return setJson(OS_KEYS.brief, notes, OS_TTL_SEC.brief);
+}
+
+const NO_RECOVERY: RecoverySnapshot = { configured: false, recent: [] };
+
+/** Plan info and the planned runs by date: the plan week of today, and the weeks next to it for yesterday and tomorrow. */
+function planView(plan: PlanRecord | null, today: string): { info: OsPlanInfo | null; planned: Map<string, OsPlannedDay> } {
+  const planned = new Map<string, OsPlannedDay>();
+  const weeks = plan?.weeksData;
+  if (!plan || !Array.isArray(weeks) || weeks.length === 0) return { info: null, planned };
+
+  const planStart = getPlanWeek1Monday(plan.raceDate, weeks.length);
+  const weekNum = isNaN(planStart.getTime()) ? 0 : weekNumberFromPlanStart(today, planStart);
+  const week = weekNum >= 1 ? weeks[weekNum - 1] : undefined;
+  // On a Monday yesterday is in the week before; on a Sunday tomorrow is in the week after.
+  for (const num of [weekNum, weekNum - 1, weekNum + 1]) {
+    const rows = num >= 1 ? weeks[num - 1]?.runs : undefined;
+    if (!rows || isNaN(planStart.getTime())) continue;
+    const weekMonday = addDaysCalendar(planStart, (num - 1) * 7);
+    for (const run of rows) {
+      const date = plannedDayDate(run.day, weekMonday);
+      if (!date) continue;
+      const ymd = toLocalYmd(date);
+      if (planned.has(ymd)) continue;
+      // From the weeks next to this one, only the rows of yesterday and tomorrow are used.
+      if (num !== weekNum && ymd !== addDaysYmd(today, -1) && ymd !== addDaysYmd(today, 1)) continue;
+      const day: OsPlannedDay = { dist: run.dist, notes: run.notes };
+      if (run.long) day.long = true;
+      if (run.coachTip) day.coachTip = run.coachTip;
+      planned.set(ymd, day);
+    }
+  }
+  const info: OsPlanInfo = {
+    id: plan.id,
+    raceName: plan.raceName,
+    raceDate: plan.raceDate,
+    totalWeeks: weeks.length,
+    weekNum,
+    private: isPrivatePlan(plan.id),
+  };
+  if (plan.distance) info.distance = plan.distance;
+  if (week?.miles) info.weekMiles = week.miles;
+  if (week?.phase) info.weekPhase = week.phase;
+  return { info, planned };
+}
+
+/** All that the /app/os page shows. Holds no token. */
+export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot> {
+  const [gymStateRaw, upcoming, stravaState, storedNotes, chat] = await Promise.all([
+    soft<GymSyncState>(() => getGymState(), EMPTY_GYM_STATE),
+    soft<GymUpcoming | null>(() => getGymUpcoming(), null),
+    soft<OsStravaState>(() => getOsStravaState(), {}),
+    soft<TodayNotes | null>(() => getStoredNotes(), null),
+    soft<OsChatMessage[]>(() => getOsChat(), []),
+  ]);
+  const gymState = gymStateRaw ?? EMPTY_GYM_STATE;
+
+  const timeZone =
+    validZone(process.env.OS_TIME_ZONE) ??
+    validZone(gymState.timeZone) ??
+    validZone(process.env.GARMIN_TIME_ZONE) ??
+    'UTC';
+  const today = todayIn(timeZone, clientToday);
+  const monday = mondayOf(today);
+  const sunday = addDaysYmd(monday, 6);
+  const loadFrom = addDaysYmd(monday, -7 * (OS_VIEW.loadWeeks - 1));
+
+  const [sources, recoveryRaw] = await Promise.all([
+    readSources(loadFrom, sunday, true),
+    soft<RecoverySnapshot>(() => loadRecoverySnapshot(today), NO_RECOVERY),
+  ]);
+  const recovery: RecoverySnapshot =
+    recoveryRaw && typeof recoveryRaw === 'object'
+      ? { ...recoveryRaw, recent: Array.isArray(recoveryRaw.recent) ? recoveryRaw.recent : [] }
+      : NO_RECOVERY;
+  const all = await soft(() => entriesFrom(sources, loadFrom, sunday), []);
+  const entriesFromYmd = addDaysYmd(today, -(OS_VIEW.entryDays - 1));
+  const entries = all.filter((e) => e.date >= entriesFromYmd && e.date <= today);
+
+  const { info, planned } = await soft(() => planView(sources.plan, today), {
+    info: null,
+    planned: new Map<string, OsPlannedDay>(),
+  });
+
+  const upcomingByDate = new Map<string, GymClass>();
+  for (const c of upcoming?.classes ?? []) if (c && !upcomingByDate.has(c.date)) upcomingByDate.set(c.date, c);
+
+  const week: OsWeekDay[] = WEEK_DAYS.map((day, i) => {
+    const date = addDaysYmd(monday, i);
+    return {
+      date,
+      day,
+      planned: planned.get(date) ?? null,
+      // The schedule shows what is programmed. A past day shows what was done.
+      gym: date >= today ? upcomingByDate.get(date) ?? null : null,
+      entries: all.filter((e) => e.date === date),
+    };
+  });
+
+  const attendedToday = all.find((e) => e.date === today && e.kind === 'gym' && e.gym)?.gym;
+
+  const configured = await soft(() => streamfitConfigured(), null);
+  const channel = await soft(() => streamfitChannelId() !== null, false);
+  const stravaSource =
+    stravaState?.source ??
+    (sources.plan?.stravaRefreshToken ? 'plan' : process.env.STRAVA_REFRESH_TOKEN?.trim() ? 'env' : null);
+
+  // The schedule rows come first: the newest class with a movement gives its record.
+  const lifts = await soft(() => liftRecords([...(upcoming?.classes ?? []), ...sources.gym]), []);
+
+  const base: Omit<OsSnapshot, 'notes'> = {
+    today,
+    timeZone,
+    gymLevel: parseGymLevel(process.env.STREAMFIT_LEVEL),
+    plan: info,
+    plannedToday: planned.get(today) ?? null,
+    plannedYesterday: planned.get(addDaysYmd(today, -1)) ?? null,
+    plannedTomorrow: planned.get(addDaysYmd(today, 1)) ?? null,
+    gymToday: attendedToday ?? upcomingByDate.get(today) ?? null,
+    week,
+    load: weeklyLoad(all, today),
+    entries,
+    links: sources.links,
+    recovery,
+    ...(lifts.length ? { lifts } : {}),
+    chat: Array.isArray(chat) ? chat : [],
+    status: {
+      hasStore: hasStore(),
+      aiEnabled: !!process.env.GEMINI_API_KEY,
+      gym: {
+        configured,
+        channel,
+        lastSyncAt: gymState.lastSyncAt,
+        stored: gymState.stored ?? 0,
+        totalCount: gymState.totalCount,
+        pendingDetails: gymState.pendingDetails ?? 0,
+        backfillDone: gymState.backfill?.done === true,
+        upcomingAt: upcoming?.fetchedAt,
+        lastError: gymState.lastError,
+      },
+      strava: {
+        source: stravaSource,
+        lastSyncAt: stravaState?.lastSyncAt,
+        lastError: stravaState?.lastError,
+      },
+    },
+  };
+
+  // The card is never empty: the rule notes need no AI. The stored coach notes show only while their inputs are the same.
+  const rules = await soft<TodayNotes>(() => rulesNotes(base), {
+    date: today,
+    generatedAt: new Date().toISOString(),
+    signature: await soft(() => notesSignature(base), today),
+    headline: 'Train as planned today.',
+    source: 'rules',
+  });
+  const notes =
+    storedNotes && storedNotes.source === 'ai' && storedNotes.date === today && storedNotes.signature === rules.signature
+      ? storedNotes
+      : rules;
+
+  return { ...base, notes };
+}

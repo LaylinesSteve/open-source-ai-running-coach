@@ -101,23 +101,54 @@ export function lockPastWeeks(
   return { weeks, restored };
 }
 
-/** Rule of thumb for every coach-made plan: no long run longer than one third of the week's mileage goal. */
-export function longRunCap(goalMi: number): number {
-  return Math.round(goalMi / 3);
+/**
+ * Share of the week's mileage goal that the long run may hold. One third for every coach-made plan. An athlete
+ * who runs 3 days or fewer cannot meet one third (the longest of 3 runs is at least a third), so the share is larger.
+ */
+export function longRunShare(runDays?: number | null): { share: number; words: string } {
+  if (runDays != null && runDays <= 1) return { share: 1, words: 'all' };
+  if (runDays === 2) return { share: 2 / 3, words: 'two thirds' };
+  if (runDays === 3) return { share: 1 / 2, words: 'one half' };
+  return { share: 1 / 3, words: 'one third' };
 }
+
+/** Longest long run for a week's mileage goal. `runDays` is the athlete's run days a week, when the profile has them. */
+export function longRunCap(goalMi: number, runDays?: number | null): number {
+  return Math.round(goalMi * longRunShare(runDays).share);
+}
+
+const WORKOUT_WORDS =
+  'effort|pace|paced|rhythm|tempo|intensity|speed|fuel|fueling|fuelling|nutrition|hydration|simulation|rehearsal|practice|strategy|plan|terrain|course|conditions|vert|shoes|kit|gear|specific|like|start|breakfast';
+/** A race distance used as an effort: "5K effort", "5K–10K pace", "10K race pace". */
+const DISTANCE_AS_EFFORT =
+  /\d+(?:\.\d+)?\s?k\b(?:\s*(?:\/|-|–|to|or)\s*\d+(?:\.\d+)?\s?k\b)*[\s-]+(?:goal[\s-]+)?(?:race[\s-]+)?(?:effort|pace|paced|rhythm|tempo|intensity|speed)\b/gi;
+/** A rep length: "5 × 1K", "1K reps". */
+const REP_LENGTH = /[x×]\s*\d+(?:\.\d+)?\s?k\b|\b\d+(?:\.\d+)?\s?k\s+(?:reps?|repeats?|intervals?|jog|float|recover(?:y|ies))\b/gi;
+/** "race" or "marathon" as part of a workout: "race fueling", "race-day nutrition", "marathon-pace", "the race's terrain". */
+const RACE_AS_WORKOUT = new RegExp(
+  `\\b(?:race|marathon)(?:[’']s)?[\\s-]+(?:(?:day|week|morning|goal|target|race)[\\s-]+)*(?:${WORKOUT_WORDS})\\b`,
+  'gi'
+);
+/** Words about a race on another day: "pre-race", "like race day", "last long run before the race". */
+const AROUND_A_RACE =
+  /\b(?:pre|post)[\s-]?race\b|\b(?:before|after|until|till|to)\s+(?:(?:the|your|goal)\s+)*race\b|\brace[\s-]+(?:day|week|morning)\b/gi;
 
 /**
  * A race on the schedule is its own long effort, so its week is exempt from the long-run cap. Race notes are
  * often just the event name ("John Dick Memorial 50K", "NK50k", "Time to Paddy Half Marathon"), so look for a
- * race distance as well as the word "race". "Tempo: 60 min marathon effort" is a workout, not a race.
+ * race distance as well as the word "race". Workout wording is taken out first: "Tempo: 60 min marathon effort",
+ * "6 × 800 m at 5K effort" and "practice race fueling" are workouts, not races.
  */
 export function isRaceRun(run: PlanRun): boolean {
-  const n = run.notes;
-  return (
-    /\brace\b/i.test(n) ||
-    /\d+(\.\d+)?\s?k\b/i.test(n) ||
-    /\bmarathon\b(?!\s+(effort|pace|rhythm|tempo))/i.test(n)
-  );
+  const n = run.notes ?? '';
+  // The prompts ask for "Race:" at the start of a race row; the template plan writes "Race day".
+  if (/^\s*race(?:\s+day)?\s*(?::|\s[-–—]\s|$)/i.test(n)) return true;
+  const rest = n
+    .replace(DISTANCE_AS_EFFORT, ' ')
+    .replace(REP_LENGTH, ' ')
+    .replace(RACE_AS_WORKOUT, ' ')
+    .replace(AROUND_A_RACE, ' ');
+  return /\brace\b/i.test(rest) || /\d+(\.\d+)?\s?k\b/i.test(rest) || /\bmarathon\b/i.test(rest);
 }
 
 const BACK_TO_BACK_NOTE = 'Back-to-back long run: easy pace on tired legs';
@@ -130,7 +161,7 @@ const WEEKDAY_FLOOR_MI = 3;
 
 /**
  * Applies the long-run rules to the weeks a coach just wrote. The weekly total never changes.
- * - The long run is at most one third of the week's mileage goal.
+ * - The long run is at most one third of the week's mileage goal (more when `runDays` is 3 or fewer: see longRunShare).
  * - Ultras: the day after the long run is a back-to-back long run of at least half the long run. It takes the
  *   miles cut from the long run first, then miles from the biggest weekday runs (never below 3 mi).
  * - Miles that are still left over go to the other running days, smallest first, never past the cap.
@@ -140,7 +171,7 @@ const WEEKDAY_FLOOR_MI = 3;
 export function enforceLongRunRules(
   weeks: PlanWeek[],
   raceDate: string,
-  opts: { ultra: boolean; after?: string }
+  opts: { ultra: boolean; after?: string; runDays?: number | null }
 ): { weeks: PlanWeek[]; changed: number[] } {
   const mondays = weekMondays(weeks, raceDate);
   const changed: number[] = [];
@@ -148,8 +179,10 @@ export function enforceLongRunRules(
     if (week.raceWeek || (opts.after && mondays[wi] <= opts.after)) return week;
     const goal = plannedMiles(week.miles);
     if (!goal || week.runs.some(isRaceRun)) return week;
-    const cap = longRunCap(goal);
     const miles = week.runs.map((r) => plannedMiles(r.dist) ?? 0);
+    // A week with more run days than the profile asks for goes by the days it has, so the larger share never applies to it.
+    const runDays = opts.runDays != null ? Math.max(opts.runDays, miles.filter((m) => m > 0).length) : undefined;
+    const cap = longRunCap(goal, runDays);
     const li = miles.indexOf(Math.max(...miles));
     if (li < 0) return week;
 
@@ -251,7 +284,8 @@ export function weekRebalanceState(
   week: PlanWeek,
   weekMonday: Date,
   today: string,
-  runLog: LoggedRun[]
+  runLog: LoggedRun[],
+  options?: { runDayNeedsRun?: boolean }
 ): WeekRebalanceState | null {
   const goalMi = plannedMiles(week.miles);
   if (goalMi == null || goalMi <= 0 || week.raceWeek) return null;
@@ -269,7 +303,12 @@ export function weekRebalanceState(
     const d = plannedDayDate(run.day, weekMonday);
     const date = d ? toLocalYmd(d) : '';
     const logged = weekLog.filter((r) => r.date === date);
-    const status = !date || date < today || (date === today && logged.length > 0) ? 'done' : 'open';
+    // With the option, a gym class this morning does not close a day that still has a planned run.
+    const needsRun = options?.runDayNeedsRun === true && (plannedMiles(run.dist) ?? 0) > 0;
+    const doneToday = needsRun
+      ? logged.some((r) => countsTowardRunningVolume(r.activityType))
+      : logged.length > 0;
+    const status = !date || date < today || (date === today && doneToday) ? 'done' : 'open';
     return { index, run, date, status, logged };
   });
   const open = days.filter((d) => d.status === 'open');

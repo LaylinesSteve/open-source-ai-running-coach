@@ -1,0 +1,308 @@
+/**
+ * Rule-based reading of the Garmin recovery data. Pure and client-safe: no I/O, no AI.
+ * The levels are training guidance from the athlete's own numbers, not a medical opinion.
+ */
+import {
+  RECOVERY_LIMITS,
+  type RecoveryAssessment,
+  type RecoveryDay,
+  type RecoveryLevel,
+  type RecoverySignal,
+} from '@/lib/recovery-types';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** A personal baseline needs this many days of the signal. */
+const MIN_BASELINE_DAYS = 7;
+
+const RULES = {
+  hrvAmberDrop: 0.1,
+  hrvRedDrop: 0.2,
+  sleepAmberSec: 6 * 3600,
+  sleepRedSec: 5 * 3600,
+  sleepAmberScore: 60,
+  sleepRedScore: 45,
+  sleepNeedShare: 0.85,
+  batteryAmber: 50,
+  batteryRed: 30,
+  restingHrAmber: 5,
+  restingHrRed: 8,
+  stressAmber: 50,
+} as const;
+
+const LABELS: Record<RecoverySignal['key'], string> = {
+  hrv: 'HRV',
+  sleep: 'sleep',
+  bodyBattery: 'Body Battery at wake',
+  restingHr: 'resting heart rate',
+  stress: 'stress',
+};
+
+const ADVICE: Record<Exclude<RecoveryLevel, 'unknown'>, string> = {
+  green: 'train as planned',
+  amber: 'keep the session, lower the intensity',
+  red: 'make today easy or rest',
+};
+
+function shift(ymd: string, days: number): string {
+  return new Date(Date.parse(ymd + 'T00:00:00Z') + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/** Median of one signal over the baseline days before 'date'. undefined when there are too few days. */
+function baseline(days: RecoveryDay[], date: string, pick: (day: RecoveryDay) => number | undefined): number | undefined {
+  const from = shift(date, -RECOVERY_LIMITS.baselineDays);
+  const values: number[] = [];
+  for (const day of days) {
+    if (day.date >= date || day.date < from) continue;
+    const value = pick(day);
+    if (typeof value === 'number' && Number.isFinite(value)) values.push(value);
+  }
+  return values.length >= MIN_BASELINE_DAYS ? median(values) : undefined;
+}
+
+/** "6 h 10 min", "45 min", "7 h". */
+export function formatSleep(seconds: number): string {
+  const total = Math.max(0, Math.round((Number.isFinite(seconds) ? seconds : 0) / 60));
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  if (!hours) return `${minutes} min`;
+  return minutes ? `${hours} h ${minutes} min` : `${hours} h`;
+}
+
+function signed(value: number, unit: string): string {
+  const rounded = Math.round(value);
+  return `${rounded > 0 ? '+' : ''}${rounded}${unit}`;
+}
+
+function worse(a: RecoveryLevel, b: RecoveryLevel): RecoveryLevel {
+  const rank: Record<RecoveryLevel, number> = { unknown: 0, green: 1, amber: 2, red: 3 };
+  return rank[b] > rank[a] ? b : a;
+}
+
+function hrvSignal(day: RecoveryDay, days: RecoveryDay[]): RecoverySignal | null {
+  const hrv = day.hrv;
+  if (!hrv) return null;
+  const status = hrv.status && hrv.status !== 'none' ? hrv.status : undefined;
+  const shown = hrv.lastNightAvg ?? hrv.weeklyAvg;
+  if (shown === undefined && !status) return null;
+  const value = shown === undefined ? (status as string) : `${Math.round(shown)} ms`;
+
+  if (status) {
+    const level: RecoveryLevel = status === 'balanced' ? 'green' : status === 'unbalanced' ? 'amber' : 'red';
+    const range =
+      hrv.balancedLow !== undefined && hrv.balancedHigh !== undefined
+        ? `, balanced range ${hrv.balancedLow}-${hrv.balancedHigh} ms`
+        : '';
+    return { key: 'hrv', value, compare: shown === undefined ? undefined : status + range, level };
+  }
+
+  const base = hrv.lastNightAvg === undefined ? undefined : baseline(days, day.date, (d) => d.hrv?.lastNightAvg);
+  if (hrv.lastNightAvg === undefined || !base) return { key: 'hrv', value, level: 'unknown' };
+  const change = (hrv.lastNightAvg - base) / base;
+  const level: RecoveryLevel =
+    change < -RULES.hrvRedDrop ? 'red' : change < -RULES.hrvAmberDrop ? 'amber' : 'green';
+  return { key: 'hrv', value, compare: `${signed(change * 100, '%')} vs ${RECOVERY_LIMITS.baselineDays}-day`, level };
+}
+
+function sleepSignal(day: RecoveryDay): RecoverySignal | null {
+  const sleep = day.sleep;
+  if (!sleep || (sleep.seconds === undefined && sleep.score === undefined)) return null;
+  const { seconds, score, needSec } = sleep;
+  let level: RecoveryLevel = 'green';
+  if (seconds !== undefined) {
+    if (seconds < RULES.sleepRedSec) level = 'red';
+    else if (seconds < RULES.sleepAmberSec) level = 'amber';
+  }
+  if (score !== undefined) {
+    if (score < RULES.sleepRedScore) level = worse(level, 'red');
+    else if (score < RULES.sleepAmberScore) level = worse(level, 'amber');
+  }
+  const needShare = seconds !== undefined && needSec ? seconds / needSec : undefined;
+  if (needShare !== undefined && needShare < RULES.sleepNeedShare) level = worse(level, 'amber');
+
+  const notes: string[] = [];
+  if (seconds !== undefined && score !== undefined) notes.push(`score ${Math.round(score)}`);
+  if (needShare !== undefined) notes.push(`${Math.round(needShare * 100)}% of sleep need`);
+  return {
+    key: 'sleep',
+    value: seconds !== undefined ? formatSleep(seconds) : `score ${Math.round(score as number)}`,
+    compare: notes.length ? notes.join(', ') : undefined,
+    level,
+  };
+}
+
+function batterySignal(day: RecoveryDay): RecoverySignal | null {
+  const atWake = day.bodyBattery?.atWake;
+  if (atWake === undefined) return null;
+  const level: RecoveryLevel = atWake < RULES.batteryRed ? 'red' : atWake < RULES.batteryAmber ? 'amber' : 'green';
+  return { key: 'bodyBattery', value: String(Math.round(atWake)), level };
+}
+
+function restingHrSignal(day: RecoveryDay, days: RecoveryDay[]): RecoverySignal | null {
+  if (day.restingHr === undefined) return null;
+  const value = `${Math.round(day.restingHr)} bpm`;
+  const personal = day.restingHr7d === undefined ? baseline(days, day.date, (d) => d.restingHr) : undefined;
+  const base = day.restingHr7d ?? personal;
+  if (base === undefined) return { key: 'restingHr', value, level: 'unknown' };
+  const diff = day.restingHr - base;
+  const level: RecoveryLevel = diff >= RULES.restingHrRed ? 'red' : diff >= RULES.restingHrAmber ? 'amber' : 'green';
+  const window = day.restingHr7d !== undefined ? '7-day' : `${RECOVERY_LIMITS.baselineDays}-day`;
+  return { key: 'restingHr', value, compare: `${signed(diff, ' bpm')} vs ${window}`, level };
+}
+
+function stressSignal(day: RecoveryDay): RecoverySignal | null {
+  if (day.stressAvg === undefined) return null;
+  // Stress alone is never red.
+  const level: RecoveryLevel = day.stressAvg >= RULES.stressAmber ? 'amber' : 'green';
+  return { key: 'stress', value: String(Math.round(day.stressAvg)), compare: 'day average, 0-100', level };
+}
+
+function signalsOf(day: RecoveryDay, days: RecoveryDay[]): RecoverySignal[] {
+  return [
+    hrvSignal(day, days),
+    sleepSignal(day),
+    batterySignal(day),
+    restingHrSignal(day, days),
+    stressSignal(day),
+  ].filter((signal): signal is RecoverySignal => signal !== null);
+}
+
+/** The signals of the night. The day summaries (resting heart rate, stress) exist before the watch has the night. */
+const NIGHT_SIGNALS: RecoverySignal['key'][] = ['hrv', 'sleep', 'bodyBattery'];
+
+function hasNight(day: RecoveryDay): boolean {
+  const hrv = day.hrv;
+  return (
+    hrv?.lastNightAvg !== undefined ||
+    (!!hrv?.status && hrv.status !== 'none') ||
+    day.sleep?.seconds !== undefined ||
+    day.sleep?.score !== undefined ||
+    day.bodyBattery?.atWake !== undefined
+  );
+}
+
+function overallLevel(signals: RecoverySignal[]): RecoveryLevel {
+  const known = signals.filter((s) => s.level !== 'unknown');
+  // Resting heart rate and a part-day stress value alone are not a recovery reading.
+  if (known.length < 2 || !known.some((s) => NIGHT_SIGNALS.includes(s.key))) return 'unknown';
+  const reds = known.filter((s) => s.level === 'red').length;
+  const ambers = known.filter((s) => s.level === 'amber').length;
+  const hrvRed = known.some((s) => s.key === 'hrv' && s.level === 'red');
+  if (reds >= 2 || (hrvRed && ambers >= 1)) return 'red';
+  if (reds === 1 || ambers >= 2) return 'amber';
+  return 'green';
+}
+
+function joinWords(words: string[]): string {
+  if (words.length <= 1) return words[0] ?? '';
+  return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+}
+
+function describe(signal: RecoverySignal): string {
+  const label = LABELS[signal.key];
+  // An HRV with only a status word reads "HRV low", not "HRV low (low)".
+  return `${label} ${signal.value}${signal.compare && signal.key !== 'stress' ? ` (${signal.compare})` : ''}`;
+}
+
+function summaryOf(level: RecoveryLevel, signals: RecoverySignal[], stale: boolean): string {
+  if (level === 'unknown') {
+    return 'There is not enough watch data for today to read your recovery.';
+  }
+  const tail = stale ? ' (from yesterday: the watch has no night data for today yet)' : '';
+  const known = signals.filter((s) => s.level !== 'unknown');
+  if (level === 'green') {
+    const names = joinWords(known.filter((s) => s.level === 'green').map((s) => LABELS[s.key]));
+    const one = known.filter((s) => s.level === 'green').length === 1;
+    const watch = known.find((s) => s.level === 'amber');
+    const note = watch ? `, with ${describe(watch)} to watch` : '';
+    return `${cap(names)} ${one ? 'is' : 'are'} in your normal range${note}: ${ADVICE.green}${tail}.`;
+  }
+  // The red signals first; three at most, so the sentence stays short.
+  const deciding = [...known.filter((s) => s.level === 'red'), ...known.filter((s) => s.level === 'amber')].slice(0, 3);
+  const verb = deciding.length === 1 ? 'is' : 'are';
+  return `${cap(joinWords(deciding.map(describe)))} ${verb} outside your normal range: ${ADVICE[level]}${tail}.`;
+}
+
+function cap(text: string): string {
+  return text ? text[0].toUpperCase() + text.slice(1) : text;
+}
+
+/**
+ * Read one day against the athlete's own baselines. Uses yesterday's row (stale) when today's row is missing,
+ * or when it has no night data yet (the watch synced before it had the night's sleep and HRV).
+ */
+export function assessRecovery(date: string, days: RecoveryDay[]): RecoveryAssessment {
+  const rows = Array.isArray(days) ? days.filter((d) => d && typeof d.date === 'string') : [];
+  const exact = rows.find((d) => d.date === date);
+  const before = rows.find((d) => d.date === shift(date, -1));
+  const row = exact && hasNight(exact) ? exact : before && (!exact || hasNight(before)) ? before : exact;
+  if (!row) {
+    return { date, level: 'unknown', signals: [], summary: summaryOf('unknown', [], false) };
+  }
+  const stale = row !== exact;
+  const signals = signalsOf(row, rows);
+  const level = overallLevel(signals);
+  return {
+    date: row.date,
+    level,
+    signals,
+    summary: summaryOf(level, signals, stale),
+    ...(stale ? { stale: true } : {}),
+  };
+}
+
+function dayLine(day: RecoveryDay): string {
+  const parts: string[] = [];
+  const hrv = day.hrv;
+  if (hrv?.lastNightAvg !== undefined || (hrv?.status && hrv.status !== 'none')) {
+    const status = hrv.status && hrv.status !== 'none' ? hrv.status : '';
+    const ms = hrv.lastNightAvg !== undefined ? `${Math.round(hrv.lastNightAvg)} ms` : '';
+    parts.push(`HRV ${ms}${ms && status ? ` (${status})` : status}`);
+  }
+  const sleep = day.sleep;
+  if (sleep?.seconds !== undefined) {
+    parts.push(`sleep ${formatSleep(sleep.seconds)}${sleep.score !== undefined ? ` (score ${Math.round(sleep.score)})` : ''}`);
+  } else if (sleep?.score !== undefined) {
+    parts.push(`sleep score ${Math.round(sleep.score)}`);
+  }
+  const battery = day.bodyBattery;
+  if (battery?.atWake !== undefined) parts.push(`Body Battery at wake ${Math.round(battery.atWake)}`);
+  else if (battery?.high !== undefined) parts.push(`Body Battery high ${Math.round(battery.high)}`);
+  if (day.restingHr !== undefined) parts.push(`resting HR ${Math.round(day.restingHr)}`);
+  if (day.stressAvg !== undefined) parts.push(`stress ${Math.round(day.stressAvg)}`);
+  return parts.length ? `${day.date}: ${parts.join(', ')}` : '';
+}
+
+/**
+ * A compact text block for an AI prompt: today's signals with the baseline comparisons,
+ * then one line for each recent day (newest first). '' when there is no data.
+ */
+export function recoveryLines(days: RecoveryDay[], assessment?: RecoveryAssessment, maxDays = 7): string {
+  const lines: string[] = [];
+
+  if (assessment && assessment.signals.length) {
+    const when = assessment.stale ? `${assessment.date}, the newest day with data (no data for today yet)` : assessment.date;
+    lines.push(`Today's reading (${when}): ${assessment.level.toUpperCase()}. ${assessment.summary}`);
+    for (const signal of assessment.signals) {
+      const compare = signal.compare ? ` (${signal.compare})` : '';
+      const level = signal.level === 'unknown' ? 'no baseline yet' : signal.level;
+      lines.push(`- ${cap(LABELS[signal.key])}: ${signal.value}${compare} -> ${level}`);
+    }
+  }
+
+  const recent = (Array.isArray(days) ? [...days] : [])
+    .filter((d) => d && typeof d.date === 'string')
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, Math.max(0, maxDays))
+    .map(dayLine)
+    .filter(Boolean);
+  if (recent.length) lines.push('Recent days (newest first):', ...recent);
+
+  if (!lines.length) return '';
+  return ["=== RECOVERY (from the athlete's own watch; one input, not an order) ===", ...lines].join('\n');
+}

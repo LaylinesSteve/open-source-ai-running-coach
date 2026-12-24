@@ -1,0 +1,653 @@
+/**
+ * Fitness OS shared contract.
+ *
+ * All Fitness OS modules import their shared types and constants from this file:
+ * the StreamFit gym connector, the unified training log, the coach context, and the /app/os page.
+ * Types and constants only. No logic and only type imports, so client components can import it too.
+ */
+
+import type { RecoverySnapshot } from './recovery-types';
+
+// ---------------------------------------------------------------------------
+// Redis keys. All values are JSON, written with setJson from lib/store.ts.
+// The OS is an owner singleton (as form:data is), so the keys have no record id.
+// ---------------------------------------------------------------------------
+
+export const OS_KEYS = {
+  /** GymAuthCache. Tokens from a password sign-in, sealed with sealToken. */
+  gymAuth: 'os:gym:auth',
+  /** GymSyncState. */
+  gymState: 'os:gym:state',
+  /** GymUpcoming. One programmed class for each of the next days. */
+  gymUpcoming: 'os:gym:upcoming',
+  /** Prefix. Add 'YYYY-MM' (the month of GymClass.date). Value: GymClass[] of attended classes. */
+  gymMonth: 'os:gym:',
+  /** OsStravaAuth. Used only when the Strava token comes from STRAVA_REFRESH_TOKEN. */
+  stravaAuth: 'os:strava:auth',
+  /** OsStravaState. */
+  stravaState: 'os:strava:state',
+  /** Prefix. Add 'YYYY-MM' (the month of StravaEntry.date). Value: StravaEntry[]. */
+  stravaMonth: 'os:strava:',
+  /** OsLinks. Dedupe decisions the owner made by hand. */
+  links: 'os:links',
+  /** TodayNotes (source 'ai' only). An old install can still hold an OsBrief here; readers treat that as absent. */
+  brief: 'os:brief',
+  /** OsChatMessage[]. */
+  chat: 'os:chat',
+} as const;
+
+/** A month shard key ends with this shape, so it cannot collide with 'auth', 'state' or 'upcoming'. */
+export const OS_MONTH_RE = /^\d{4}-\d{2}$/;
+export const OS_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const DAY = 24 * 60 * 60;
+
+export const OS_TTL_SEC = {
+  /** Month shards, sync state and links. Old months are not written again, so they need a long life. */
+  log: 5 * 365 * DAY,
+  gymAuth: 60 * DAY,
+  gymUpcoming: 14 * DAY,
+  stravaAuth: 365 * DAY,
+  brief: 7 * DAY,
+  chat: 365 * DAY,
+} as const;
+
+/** Keys for countAttempt(key, ttlSec) from lib/store.ts. */
+export const OS_COUNTERS = {
+  gymLock: 'os-lock:gym',
+  stravaLock: 'os-lock:strava',
+  gymSync: 'os-gym-sync',
+  osSync: 'os-sync',
+  signIn: 'streamfit-signin',
+} as const;
+
+export const OS_LIMITS = {
+  /** A sync lock frees itself after this time if the holder stops. */
+  lockSec: 90,
+  /** POST /api/os/gym/sync calls in one hour. */
+  gymSyncPerHour: 40,
+  /** POST /api/os/sync calls in one minute. */
+  osSyncPerMinute: 6,
+  /** Password sign-ins to StreamFit in one hour. A low limit prevents an account lock. */
+  signInPerHour: 3,
+} as const;
+
+// ---------------------------------------------------------------------------
+// StreamFit gym connector
+// ---------------------------------------------------------------------------
+
+export const STREAMFIT_DEFAULT_API_BASE = 'https://api.streamfit.com/api/v1';
+
+export const GYM_SYNC = {
+  perPage: 50,
+  /** Pause between two StreamFit requests. */
+  gapMs: 300,
+  requestTimeoutMs: 15_000,
+  /** Budget of one full sync call (the history import loop). */
+  full: { requests: 45, ms: 40_000 },
+  /** Budget of one light sync call (page open and the Sync button). */
+  light: { requests: 12, ms: 15_000 },
+  /** Detail fetches of one class before the connector stops trying. */
+  detailTries: 4,
+  /** Classes this new get their detail before the history import continues. */
+  recentDays: 14,
+  /** The schedule covers today to today plus this number of days. */
+  upcomingDays: 6,
+  /** A light sync does not fetch the schedule again inside this time. */
+  upcomingFreshMs: 30 * 60 * 1000,
+} as const;
+
+export const GYM_LIMITS = {
+  sections: 16,
+  name: 80,
+  title: 120,
+  text: 2000,
+  score: 80,
+  movement: 60,
+} as const;
+
+/** The three scaling levels of the same metcon. Section titles: PERFORMANCE, FITNESS +, FITNESS. */
+export type GymLevel = 'performance' | 'fitness_plus' | 'fitness';
+export const GYM_LEVELS: readonly GymLevel[] = ['performance', 'fitness_plus', 'fitness'];
+export const GYM_LEVEL_LABELS: Record<GymLevel, string> = {
+  performance: 'Performance',
+  fitness_plus: 'Fitness +',
+  fitness: 'Fitness',
+};
+export const DEFAULT_GYM_LEVEL: GymLevel = 'performance';
+
+/** info: stimulus notes and announcements. The coach does not get info sections. */
+export type GymSectionKind = 'warmup' | 'strength' | 'metcon' | 'cooldown' | 'info' | 'other';
+export type GymScoreType = 'time' | 'rounds_reps' | 'weight' | 'other';
+
+export interface GymSection {
+  /** StreamFit section id. */
+  id: number;
+  /** Plain text, max GYM_LIMITS.title. */
+  title: string;
+  /** Plain text made from the section's HTML description, max GYM_LIMITS.text. Never coach_notes. */
+  text: string;
+  kind: GymSectionKind;
+  /** Set on the three metcon scaling sections only. */
+  level?: GymLevel;
+  scoreTypes: GymScoreType[];
+  /** From scores[].personal_record.movement_name, for example "Back Squat". */
+  movement?: string;
+  timer?: { type: string; rounds?: number; work?: string; rest?: string };
+  /** The owner's own score as short text. Best effort: the API shape of user_scores is not known. */
+  myScore?: string;
+  /** The owner's best lift for this section's movement, from user_prs, for example "1RM 277.5 lb, 2RM 235 lb". */
+  myPr?: string;
+}
+
+/**
+ * none: only the list row is stored. full: sections are stored.
+ * hidden: the gym did not show the sections at fetch time. empty: an attended class with no sections after all tries.
+ */
+export type GymDetailState = 'none' | 'full' | 'hidden' | 'empty';
+
+export interface GymClass {
+  /** StreamFit workout id. */
+  id: number;
+  name: string;
+  classType?: string;
+  /** timezone_date: the local day of the class, YYYY-MM-DD. */
+  date: string;
+  /** scheduled_at, UTC ISO. */
+  startAt: string;
+  /** end_at, UTC ISO. When the API gives none: startAt plus durationMin. */
+  endAt: string;
+  /** IANA zone of the class, for example "America/Chicago". */
+  timeZone: string;
+  /** Wall time of the start in timeZone, "HH:MM". */
+  startLocal: string;
+  durationMin: number;
+  inPerson?: boolean;
+  /** true: from the attended list. false: a schedule row (a programmed class). */
+  attended: boolean;
+  /** Max GYM_LIMITS.sections. Never sections with is_coach_only. */
+  sections: GymSection[];
+  detail: GymDetailState;
+  /** ISO time of the last detail fetch. */
+  detailAt?: string;
+  detailTries: number;
+}
+
+export type LegLoad = 'heavy' | 'moderate' | 'light';
+
+/** The three token values of devise_token_auth. This object is what GymAuthCache.sealed holds as JSON. */
+export interface StreamfitTokens {
+  accessToken: string;
+  client: string;
+  uid: string;
+}
+
+export interface GymAuthCache {
+  /** sealToken(JSON.stringify(StreamfitTokens)). */
+  sealed: string;
+  /** From the 'expiry' response header, epoch seconds. */
+  expiry?: number;
+  savedAt: string;
+}
+
+export type StreamfitErrorCode =
+  | 'not_configured'
+  | 'auth_expired'
+  | 'signin_failed'
+  | 'signin_limited'
+  | 'signin_shape'
+  | 'rate_limited'
+  | 'upstream'
+  | 'shape';
+
+export interface GymSyncState {
+  /** From GET /auth/validate_token. */
+  userId?: number;
+  /** Zone of the newest class. The OS uses it for "today" when OS_TIME_ZONE is not set. */
+  timeZone?: string;
+  lastSyncAt?: string;
+  lastOkAt?: string;
+  /** pagination.total_count of the attended list. */
+  totalCount?: number;
+  /** Attended classes in the month shards. */
+  stored: number;
+  /** Month 'YYYY-MM' to the number of classes in it that still need a detail fetch. */
+  pending: Record<string, number>;
+  /** Sum of pending. */
+  pendingDetails: number;
+  /** Cursor of the first read of all list pages. */
+  backfill: { nextPage: number; done: boolean };
+  /** The most frequent class name and start time of the last 30 attended classes. They pick the class of a schedule day. */
+  usualName?: string;
+  usualStart?: string;
+  /** First 8 hex chars of the SHA-256 of an env access token that got a 401, so it is not tried again. */
+  envTokenDead?: string;
+  lastError?: { code: StreamfitErrorCode; message: string; at: string };
+}
+
+export const EMPTY_GYM_STATE: GymSyncState = {
+  stored: 0,
+  pending: {},
+  pendingDetails: 0,
+  backfill: { nextPage: 1, done: false },
+};
+
+export interface GymUpcoming {
+  fetchedAt: string;
+  from: string;
+  to: string;
+  /** One class for each day at most (the picked class), oldest first. attended is false. */
+  classes: GymClass[];
+}
+
+export interface GymSyncResult {
+  /** New attended classes stored in this call. */
+  added: number;
+  /** Detail fetches that this call made. */
+  detailed: number;
+  stored: number;
+  totalCount?: number;
+  pendingDetails: number;
+  backfillDone: boolean;
+  /** Classes in os:gym:upcoming after this call. */
+  upcoming: number;
+  /** backfillDone and pendingDetails is 0. The history import loop stops when this is true. */
+  done: boolean;
+  auth: 'token' | 'password';
+  /** Set when the call stopped early (429, 5xx, timeout). Progress is saved. */
+  warning?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Strava copy for the OS
+// ---------------------------------------------------------------------------
+
+export const STRAVA_SYNC = {
+  perPage: 200,
+  /** Days of history that the first sync reads. */
+  firstWindowDays: 365,
+  /** Each later sync reads this number of days again, so edits and deletes on Strava are repaired. */
+  overlapDays: 14,
+  /** Detail requests (for calories) in one sync. */
+  detailPerSync: 10,
+  /** Only gym-like activities this new get a detail request. */
+  detailWindowDays: 60,
+} as const;
+
+/** One Strava activity, all sport types, in the units the repo uses (miles, feet, seconds). */
+export interface StravaEntry {
+  id: number;
+  name: string;
+  /** sport_type || type, raw, for example "WeightTraining", "Crossfit", "TrailRun". */
+  sportType: string;
+  /** start_date_local.slice(0, 10). */
+  date: string;
+  /** start_date, UTC ISO. */
+  startAt: string;
+  /** Wall time from start_date_local, "HH:MM". */
+  startLocal?: string;
+  /** Miles, 2 decimals. */
+  distanceMi: number;
+  movingSec?: number;
+  elapsedSec?: number;
+  elevationFt?: number;
+  avgHr?: number;
+  maxHr?: number;
+  /** Strava relative effort (suffer_score). */
+  sufferScore?: number;
+  /** From the detail endpoint only. */
+  calories?: number;
+  /** A manual Strava entry: its start time is not a measured time. */
+  manual?: boolean;
+  /** ISO time of the detail fetch. Set even when the detail had no calories. */
+  detailAt?: string;
+}
+
+export interface OsStravaAuth {
+  /** sealToken(JSON.stringify({ accessToken, refreshToken })). */
+  sealed: string;
+  /** Epoch seconds. */
+  expiresAt: number;
+}
+
+export interface OsStravaState {
+  lastSyncAt?: string;
+  /** ISO time of the last sync that read the full first window again. */
+  lastFullAt?: string;
+  /** Start (epoch seconds) of the newest stored activity. */
+  newestStartEpoch?: number;
+  source?: 'plan' | 'env';
+  lastError?: string;
+}
+
+export interface StravaSyncResult {
+  source: 'plan' | 'env';
+  fetched: number;
+  added: number;
+  updated: number;
+  removed: number;
+  /** Detail requests made for calories. */
+  detailed: number;
+}
+
+// ---------------------------------------------------------------------------
+// Unified training log (derived on each read, never stored)
+// ---------------------------------------------------------------------------
+
+/** Thresholds of the gym class against Strava dedupe. */
+export const DEDUPE = {
+  /** The class window is [startAt - padSec, endAt + padSec]. */
+  padSec: 20 * 60,
+  /** Time rule, gym-like sport: the overlap is this long, or minOverlapShare of the activity. */
+  minOverlapSec: 10 * 60,
+  minOverlapShare: 0.5,
+  /** Time rule, other sport: the activity is at least this long. */
+  otherMinSec: 15 * 60,
+  /** Day rule: the activity lasts between these two values. */
+  dayMinSec: 15 * 60,
+  dayMaxSec: 120 * 60,
+  /** Day rule: the start of the activity is this near to the class start, unless the activity is manual. */
+  dayMaxGapSec: 4 * 60 * 60,
+  /** In-app strength session against Strava: minimum overlap. */
+  strengthMinOverlapSec: 10 * 60,
+} as const;
+
+/** Strava sport types (lower case, no spaces) that can be the watch copy of a gym class or strength session. */
+export const GYM_LIKE_SPORTS: readonly string[] = [
+  'weighttraining',
+  'crossfit',
+  'workout',
+  'highintensityintervaltraining',
+];
+
+export type EntrySource = 'strava' | 'gym' | 'strength';
+export type EntryKind = 'run' | 'gym' | 'strength' | 'ride' | 'walk' | 'other';
+
+/** One in-app strength session, with its summary made at read time. */
+export interface StrengthEntry {
+  workoutId: string;
+  /** The workout title, or "Strength session" when the workout was deleted. */
+  title: string;
+  date: string;
+  /** Epoch ms. */
+  startedAt?: number;
+  finishedAt?: number;
+  rows: { name: string; text: string }[];
+  volumeLb: number;
+  notes?: string;
+}
+
+/** A pair that the owner marked as two different sessions. It never merges. */
+export interface OsLinks {
+  splits: { gymId: number; stravaId: number }[];
+}
+
+export interface TrainingEntry {
+  /** 'gym:<class id>' | 'strava:<activity id>' | 'strength:<workoutId>:<date>'. A merged entry uses the gym or strength id. */
+  id: string;
+  /** Local day, YYYY-MM-DD. */
+  date: string;
+  /** UTC ISO. */
+  startAt?: string;
+  /** "HH:MM". */
+  startLocal?: string;
+  kind: EntryKind;
+  title: string;
+  /** Two items when a Strava copy was merged in. */
+  sources: EntrySource[];
+  /** How the Strava copy was matched. Absent on an entry with one source. */
+  match?: 'time' | 'day';
+  durationSec?: number;
+  distanceMi?: number;
+  elevationFt?: number;
+  avgHr?: number;
+  maxHr?: number;
+  calories?: number;
+  sufferScore?: number;
+  gym?: GymClass;
+  strava?: StravaEntry;
+  strength?: StrengthEntry;
+}
+
+/** One Monday to Sunday week of load. */
+export interface WeekLoad {
+  /** The Monday, YYYY-MM-DD. */
+  weekStart: string;
+  runMi: number;
+  runSec: number;
+  runElevFt: number;
+  gymSessions: number;
+  gymSec: number;
+  strengthSessions: number;
+  strengthSec: number;
+  otherSec: number;
+  /** Each merged session counts one time. */
+  totalSec: number;
+}
+
+// ---------------------------------------------------------------------------
+// Owner page snapshot, today's notes and chat
+// ---------------------------------------------------------------------------
+
+export const OS_VIEW = {
+  /** Days of entries in the snapshot. */
+  entryDays: 28,
+  loadWeeks: 8,
+  /** Days in one GET /api/os/log page. */
+  logPageDays: 28,
+  chatStored: 40,
+  chatSent: 20,
+  messageMax: 4000,
+  /** The page starts a sync when the data is older than this. */
+  autoSyncMs: 3 * 60 * 60 * 1000,
+} as const;
+
+/** localStorage key for the scaling level the owner selected on the page. */
+export const OS_LEVEL_STORAGE_KEY = 'os-gym-level';
+
+export interface OsPlannedDay {
+  dist: string;
+  notes: string;
+  long?: boolean;
+  coachTip?: string;
+}
+
+export interface OsPlanInfo {
+  id: string;
+  raceName: string;
+  raceDate: string;
+  distance?: string;
+  totalWeeks: number;
+  /** Plan week of today. 0 before week 1. Larger than totalWeeks after the race. */
+  weekNum: number;
+  /** The current week's goal text, for example "32 mi". */
+  weekMiles?: string;
+  weekPhase?: string;
+  /** true when the plan id is in GARMIN_PLAN_IDS. The plan coach gets gym data only then. */
+  private: boolean;
+}
+
+export interface OsWeekDay {
+  date: string;
+  /** 'Mon' to 'Sun'. */
+  day: string;
+  planned: OsPlannedDay | null;
+  /** The programmed class of today or a later day, from the schedule. null for past days. */
+  gym: GymClass | null;
+  entries: TrainingEntry[];
+}
+
+/** Legacy. The value that 'os:brief' held before Today's notes. Not written any more. */
+export interface OsBrief {
+  /** The day the brief is for. */
+  date: string;
+  /** Changes when the inputs of the brief change. */
+  signature: string;
+  text: string;
+  at: string;
+}
+
+/**
+ * Today's notes: short lines for the day, one for each topic. An absent field has nothing to say.
+ * source 'rules': built with no AI from the plan, the class and the watch. source 'ai': the same fields, written by the coach.
+ */
+export interface TodayNotes {
+  /** The day the notes are for. */
+  date: string;
+  /** ISO time. */
+  generatedAt: string;
+  /** Changes when the inputs of the notes change (see notesSignature in lib/os-coach.ts). */
+  signature: string;
+  headline: string;
+  run?: string;
+  gym?: string;
+  recovery?: string;
+  fuel?: string;
+  /** What to watch for today. */
+  watch?: string;
+  source: 'ai' | 'rules';
+}
+
+/** The owner's best lift for one movement, from the newest gym class that shows it. */
+export interface OsLift {
+  movement: string;
+  /** For example "1RM 277.5 lb, 2RM 235 lb". */
+  best: string;
+}
+
+export const OS_LIFTS_MAX = 20;
+
+/** Same shape as CoachChatMessage in lib/store.ts. */
+export interface OsChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  at: string;
+}
+
+export interface OsStatus {
+  hasStore: boolean;
+  /** GEMINI_API_KEY is set. */
+  aiEnabled: boolean;
+  gym: {
+    configured: 'token' | 'password' | 'both' | null;
+    /** STREAMFIT_CHANNEL_ID is set (needed for the schedule). */
+    channel: boolean;
+    lastSyncAt?: string;
+    stored: number;
+    totalCount?: number;
+    pendingDetails: number;
+    backfillDone: boolean;
+    upcomingAt?: string;
+    lastError?: { code: StreamfitErrorCode; message: string; at: string };
+  };
+  strava: {
+    source: 'plan' | 'env' | null;
+    lastSyncAt?: string;
+    lastError?: string;
+  };
+}
+
+export interface OsSnapshot {
+  /** The owner's local day. */
+  today: string;
+  timeZone: string;
+  /** From STREAMFIT_LEVEL. The page uses it until the owner selects a level. */
+  gymLevel: GymLevel;
+  plan: OsPlanInfo | null;
+  plannedToday: OsPlannedDay | null;
+  /** The plan rows of the days next to today. They can be in another plan week, so 'week' does not always hold them. */
+  plannedYesterday?: OsPlannedDay | null;
+  plannedTomorrow?: OsPlannedDay | null;
+  /** The class attended today, else the programmed class for today. */
+  gymToday: GymClass | null;
+  /** Monday to Sunday of the current week, 7 items. */
+  week: OsWeekDay[];
+  /** OS_VIEW.loadWeeks items, oldest first. The last item is the current week. */
+  load: WeekLoad[];
+  /** The last OS_VIEW.entryDays days, newest first. */
+  entries: TrainingEntry[];
+  links: OsLinks;
+  /** Garmin recovery. { configured: false, recent: [] } when Garmin is not set up or the read failed. */
+  recovery: RecoverySnapshot;
+  /** Max OS_LIFTS_MAX items. */
+  lifts?: OsLift[];
+  /** The stored coach notes when their signature matches the day's inputs, else the rule notes. Never empty. */
+  notes: TodayNotes;
+  chat: OsChatMessage[];
+  status: OsStatus;
+}
+
+// ---------------------------------------------------------------------------
+// API shapes. All OS routes need the PASSKEY cookie (hasAccess() from lib/auth.ts).
+// ---------------------------------------------------------------------------
+
+/** Body of each error response. The HTTP status carries the class of the error. */
+export interface OsApiError {
+  error: string;
+  code?: StreamfitErrorCode | 'locked' | 'no_store' | 'no_strava' | 'no_ai' | 'limit';
+}
+
+/** POST /api/os/gym/sync */
+export interface GymSyncRequest {
+  today?: string;
+  /** true: the small budget, no history import. */
+  light?: boolean;
+}
+export type GymSyncResponse = { ok: true } & GymSyncResult;
+
+export type OsSyncPart<T> = ({ ok: true } & T) | { ok: false; error: string; code?: string };
+
+/** POST /api/os/sync */
+export interface OsSyncRequest {
+  today?: string;
+}
+export interface OsSyncResponse {
+  ok: true;
+  syncedAt: string;
+  strava: OsSyncPart<StravaSyncResult>;
+  gym: OsSyncPart<GymSyncResult>;
+  /** Garmin recovery data. Absent when GARMIN_PERSONAL_API_KEY is not set. */
+  recovery?: { ok: boolean; days?: number; error?: string };
+}
+
+/** GET /api/os/log?before=YYYY-MM-DD */
+export interface OsLogResponse {
+  /** Entries with a date before 'before', newest first, one page of OS_VIEW.logPageDays days. */
+  entries: TrainingEntry[];
+  /** Value for the next 'before'. null when the page had no entries. */
+  nextBefore: string | null;
+}
+
+/** POST /api/os/links */
+export interface OsLinksRequest {
+  action: 'split' | 'unsplit';
+  gymId: number;
+  stravaId: number;
+}
+export interface OsLinksResponse {
+  ok: true;
+  links: OsLinks;
+}
+
+/** POST /api/os/brief */
+export interface OsBriefRequest {
+  today?: string;
+  force?: boolean;
+}
+export interface OsBriefResponse {
+  ok: true;
+  notes: TodayNotes;
+  /** true: the stored notes, with no AI call. */
+  cached: boolean;
+}
+
+/** POST /api/os/chat (DELETE clears the thread and returns { ok: true }). */
+export interface OsChatRequest {
+  message: string;
+  today?: string;
+}
+export interface OsChatResponse {
+  ok: true;
+  reply: string;
+  history: OsChatMessage[];
+}

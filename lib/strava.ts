@@ -103,7 +103,7 @@ export async function refreshStravaToken(
 export async function fetchStravaActivities(
   accessToken: string,
   perPage = 100,
-  options?: { after?: number; before?: number }
+  options?: { after?: number; before?: number; strict?: boolean }
 ): Promise<StravaActivity[]> {
   const activities: StravaActivity[] = [];
   let page = 1;
@@ -116,14 +116,33 @@ export async function fetchStravaActivities(
       `${STRAVA_API}/athlete/activities?${params.toString()}`,
       { headers: { Authorization: `Bearer ${accessToken}` } }
     );
-    if (!res.ok) break;
+    if (!res.ok) {
+      // A strict caller must not store a partial list as if it were complete.
+      if (options?.strict) throw new Error('Strava activities request failed (' + res.status + ')');
+      break;
+    }
     const data = await res.json();
-    if (!Array.isArray(data) || data.length === 0) break;
+    if (!Array.isArray(data)) {
+      if (options?.strict) throw new Error('Strava activities response was not a list');
+      break;
+    }
+    if (data.length === 0) break;
     activities.push(...data);
-    if (data.length < perPage) break;
+    // A short page is not always the last page, so a strict caller reads on to the first empty page.
+    if (data.length < perPage && !options?.strict) break;
     page++;
   }
   return activities;
+}
+
+/** One activity with its detail fields (the list endpoint has no calories). Null when Strava refuses the request. */
+export async function fetchStravaActivity(accessToken: string, id: number): Promise<StravaActivity | null> {
+  const res = await fetch(`${STRAVA_API}/activities/${id}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  return data && typeof data === 'object' ? (data as StravaActivity) : null;
 }
 
 export interface StravaActivity {
@@ -139,6 +158,15 @@ export interface StravaActivity {
   distance?: number;
   moving_time?: number;
   total_elevation_gain?: number;
+  elapsed_time?: number;
+  average_heartrate?: number;
+  max_heartrate?: number;
+  /** Strava relative effort. */
+  suffer_score?: number;
+  /** Detail endpoint only. */
+  calories?: number;
+  /** Entered by hand, so the start time is not a measured time. */
+  manual?: boolean;
 }
 
 /** Label shown in UI / logs (sport_type is usually more specific). */

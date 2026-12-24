@@ -17,6 +17,12 @@ import { hasAccess } from '@/lib/auth';
 /** Gemini model; override with GEMINI_MODEL env (e.g. gemini-2.5-flash, gemini-3-flash-preview). */
 export const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
+/**
+ * Model for the hard calls (plan generation and revision); set GEMINI_PLAN_MODEL to use a stronger one.
+ * Without it those calls use GEMINI_MODEL like every other call.
+ */
+export const GEMINI_PLAN_MODEL = process.env.GEMINI_PLAN_MODEL?.trim() || GEMINI_MODEL;
+
 const DAY_SEC = 60 * 60 * 24;
 const HOUR_SEC = 60 * 60;
 
@@ -73,21 +79,36 @@ export async function checkGeminiLimit(): Promise<void> {
   }
 }
 
-/** Send one generateContent request and return the parsed response. */
+function postGenerate(model: string, apiKey: string, payload: unknown): Promise<Response> {
+  return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * Send one generateContent request and return the parsed response.
+ * An optional "model" field on the body picks the model for this call; it is not sent to Gemini.
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function geminiGenerate(body: unknown): Promise<any> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error('GEMINI_API_KEY is not set');
   await checkGeminiLimit();
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify(body),
-    }
-  );
+  let model = GEMINI_MODEL;
+  let payload = body;
+  if (body && typeof body === 'object' && !Array.isArray(body) && 'model' in body) {
+    const { model: override, ...rest } = body as Record<string, unknown>;
+    payload = rest;
+    // The name goes into the URL, so only a plain model name is used.
+    if (typeof override === 'string' && /^[\w.-]{1,80}$/.test(override)) model = override;
+  }
+
+  let res = await postGenerate(model, apiKey, payload);
+  // An override that Gemini does not know must not break the feature: use the default model. One call is counted.
+  if (res.status === 404 && model !== GEMINI_MODEL) res = await postGenerate(GEMINI_MODEL, apiKey, payload);
   if (!res.ok) {
     throw new Error(`Gemini API error (${res.status}): ${(await res.text()).slice(0, 500)}`);
   }

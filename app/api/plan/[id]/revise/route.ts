@@ -11,6 +11,7 @@ import { fetchStravaActivities } from '@/lib/strava';
 import { planWeeksToHtml } from '@/lib/plan-generator';
 import { withWeeksSnapshot } from '@/lib/plan-weeks';
 import { athleteToday } from '@/lib/training-week-calendar';
+import { coachContextForPlan } from '@/lib/os-coach';
 
 export async function POST(
   request: NextRequest,
@@ -60,12 +61,17 @@ export async function POST(
     const baselineBlock = baselineFitnessFromRunLog(plan.runLog ?? []);
     const stravaForRevise = [stravaSummary, baselineBlock].filter(Boolean).join('\n\n');
 
+    const today = athleteToday(body.today);
+    // Gym classes and recovery data. Empty for every plan except the owner's linked private plan.
+    const extra = await coachContextForPlan(planId, today);
+
     const { weeks, coachSummary } = await revisePlanWithAI(
       plan,
       stravaForRevise,
       currentWeeks,
       userRequest,
-      athleteToday(body.today)
+      today,
+      extra.text
     );
     const distance = plan.distance || 'Marathon';
     const html = planWeeksToHtml(

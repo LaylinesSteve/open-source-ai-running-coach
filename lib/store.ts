@@ -209,7 +209,7 @@ const FORM_KEY = 'form:data';
 /** Kept apart from form:data, so a chat reply can't overwrite runs a refresh is saving. */
 const FORM_CHAT_KEY = 'form:chat';
 
-async function getJson<T>(key: string): Promise<T | null> {
+export async function getJson<T>(key: string): Promise<T | null> {
   const upstash = getUpstashRedis();
   if (upstash) return upstash.get<T>(key);
   const client = await getNodeRedis();
@@ -217,7 +217,7 @@ async function getJson<T>(key: string): Promise<T | null> {
   return raw ? (JSON.parse(raw) as T) : null;
 }
 
-async function setJson(key: string, value: unknown, ttlSec = TTL_SEC): Promise<void> {
+export async function setJson(key: string, value: unknown, ttlSec = TTL_SEC): Promise<void> {
   const upstash = getUpstashRedis();
   if (upstash) {
     await upstash.set(key, value, { ex: ttlSec });
@@ -227,7 +227,7 @@ async function setJson(key: string, value: unknown, ttlSec = TTL_SEC): Promise<v
   await client?.set(key, JSON.stringify(value), { EX: ttlSec });
 }
 
-async function deleteKeys(...keys: string[]): Promise<void> {
+export async function deleteKeys(...keys: string[]): Promise<void> {
   const upstash = getUpstashRedis();
   if (upstash) {
     await upstash.del(...keys);

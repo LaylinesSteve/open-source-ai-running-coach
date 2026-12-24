@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getPlan, updatePlan } from '@/lib/store';
 import { requirePlanAccess } from '@/lib/auth';
 import { adaptPlanWithAI } from '@/lib/ai-plan';
+import { coachContextForPlan } from '@/lib/os-coach';
 
 export async function POST(
   request: NextRequest,
@@ -24,7 +25,8 @@ export async function POST(
 
   try {
     const runLog = plan.runLog ?? [];
-    const { coachNote, suggestedWeeks } = await adaptPlanWithAI(plan, plan.weeksData, runLog);
+    const gym = await coachContextForPlan(planId);
+    const { coachNote, suggestedWeeks } = await adaptPlanWithAI(plan, plan.weeksData, runLog, gym.text);
 
     await updatePlan(planId, {
       adaptationNote: coachNote,

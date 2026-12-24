@@ -3,7 +3,8 @@ import { getPlan, updatePlan } from '@/lib/store';
 import { requirePlanAccess } from '@/lib/auth';
 import { planWeeksToHtml, type PlanWeek } from '@/lib/plan-generator';
 import { MAX_PLAN_WEEKS } from '@/lib/race-distances';
-import { enforceLongRunRules, parseWeeksPayload, withWeeksSnapshot } from '@/lib/plan-weeks';
+import { profileRunDays } from '@/lib/coach-profile';
+import { enforceLongRunRules, longRunShare, parseWeeksPayload, withWeeksSnapshot } from '@/lib/plan-weeks';
 import { athleteToday, withDatedDayLabels } from '@/lib/training-week-calendar';
 import { isUltraDistance } from '@/lib/ultra-training-prompt';
 
@@ -55,14 +56,17 @@ export async function PUT(
     if (body.applyLongRunRules === true) {
       if (!plan.weeksData?.length) return NextResponse.json({ error: 'No plan weeks to change' }, { status: 400 });
       const today = athleteToday(body.today);
+      // The same cap as the plan prompts: more than one third for an athlete who runs 3 days or fewer.
+      const runDays = profileRunDays(plan);
       const result = enforceLongRunRules(plan.weeksData, plan.raceDate, {
         ultra: isUltraDistance(plan.distance || 'Marathon'),
         after: today,
+        runDays,
       });
       if (result.changed.length === 0) return NextResponse.json({ ok: true, changed: [] });
       weeks = result.weeks;
       source = `the long-run rules (weeks ${result.changed.join(', ')})`;
-      body.note ||= `Applied the long-run rules to weeks ${result.changed.join(', ')}: each long run is at most one third of the week's mileage${
+      body.note ||= `Applied the long-run rules to weeks ${result.changed.join(', ')}: each long run is at most ${longRunShare(runDays).words} of the week's mileage${
         isUltraDistance(plan.distance || 'Marathon') ? ', with a back-to-back long run the next day' : ''
       }. Weekly totals did not change.`;
     } else if (body.restoreAt) {
