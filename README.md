@@ -38,6 +38,8 @@ Copy **`.env.example`** to **`.env`** and fill in:
 | `OS_PLAN_ID` | No | The plan that [Fitness OS](#fitness-os) shows and whose Strava connection it uses. Default: the first id in `GARMIN_PLAN_IDS`. |
 | `OS_STRENGTH_ID` | No | A standalone strength record (the id in `/app/strength/<id>`) to include in the Fitness OS log. |
 | `OS_TIME_ZONE` | No | IANA time zone for "today" in Fitness OS. Default: the gym class time zone, then `GARMIN_TIME_ZONE`, then `UTC`. |
+| `OS_THRESHOLD_HR` | No | Your lactate threshold heart rate in beats per minute (a whole number from 100 to 210), for [Fitness and form](#fitness-and-form) in Fitness OS. |
+| `OS_MAX_HR` | No | Your maximum heart rate in beats per minute. Fitness OS uses 90% of it as the threshold when `OS_THRESHOLD_HR` is not set. |
 | `OS_RECOVERY_AI` | No | Set to `off` to keep [Garmin recovery](#garmin-recovery) data out of all AI prompts. The page and the rule notes still use it. |
 | `STRAVA_REFRESH_TOKEN` | No | Your own Strava refresh token. Fitness OS uses it when no plan with Strava is linked. |
 | `STREAMFIT_ACCESS_TOKEN`, `STREAMFIT_CLIENT`, `STREAMFIT_UID` | No | StreamFit option A: the three values from the Local Storage of the gym web app. |
@@ -77,7 +79,7 @@ Runs are read only when you click that button. Only the per-run averages shown o
 
 A gym class that your watch also saved to Strava shows as one entry, not two. The page matches them by time, or by day when the times are not available. If a match is wrong, open the entry and select **Not the same session**.
 
-The page also shows [Today's notes](#todays-notes), 8 weeks of training hours and a chat. The chat needs `GEMINI_API_KEY`. When the linked plan is in `GARMIN_PLAN_IDS`, the plan coach also sees your gym classes, your lift records and your [Garmin recovery](#garmin-recovery) data, and plans the runs around them.
+The page also shows [Today's notes](#todays-notes), 8 weeks of training hours, [Fitness and form](#fitness-and-form) and a chat. The chat needs `GEMINI_API_KEY`. When the linked plan is in `GARMIN_PLAN_IDS`, the plan coach also sees your gym classes, your lift records and your [Garmin recovery](#garmin-recovery) data and your [training load](#fitness-and-form), and plans the runs around them.
 
 ### Today's notes
 
@@ -95,14 +97,15 @@ The rules are:
 - Recovery **green**: train as planned.
 - A class with heavy leg work today: run easy and after the class, or move the quality run. This rule also applies on an amber day.
 - A long run tomorrow: no heavy leg work today. This rule also applies on a red or amber day.
+- [Form](#fitness-and-form) below -25, or the reading "overreaching": the notes ask for an easier day (an easy run, a scaled class) on a green day too, and give the form number as the reason. Form below -10: the session stays, with a caution to add no extra work. Recovery and race day come first: the training load never makes a red day or a race day harder.
 - A race day: the recovery reading does not change the race. The notes tell you to run your race plan and to skip the class.
 
 The coach has the instruction to make the day easier than the rules, but not harder. The app does not check the coach's text for this. For that reason the lines with the main decision stay as the rules wrote them:
 
-- On a red day and on a race day, the headline, the **Run** line and the **Gym** line come from the rules.
+- On a red day, on a race day and on a day when the training load asks for an easier day, the headline, the **Run** line and the **Gym** line come from the rules.
 - On an amber day, the headline comes from the rules.
 
-The app asks the coach one time for each set of inputs. The notes refresh when the planned run or the class changes, when your watch syncs new recovery data, or when you log a session. **Refresh** asks for new notes immediately.
+The app asks the coach one time for each set of inputs. The notes refresh when the planned run or the class changes, when your watch syncs new recovery data, when you log a session, or when your form or its reading changes. **Refresh** asks for new notes immediately.
 
 The notes are training guidance from your own data. They are not medical advice.
 
@@ -123,6 +126,32 @@ Garmin's training readiness and training status are not in the personal API, so 
 The data updates when you select **Sync**, and when the page syncs by itself. A sync reads the days from the last stored day to today (3 days at least, 28 days at most). The app keeps 90 days of these daily values in Redis.
 
 **Recovery data and the AI model.** By default, the app sends the recovery values of the last 7 days to the AI model (Google Gemini) in three places: Today's notes, the Fitness OS chat, and the coach of the linked private plan. Set `OS_RECOVERY_AI=off` to stop this. Then no AI prompt contains recovery data: the page and the rule notes still use the data, and on a red or amber day the card shows the rule notes only. Garmin's terms for the personal API put the responsibility for what you do with your data on you. Read those terms and make this choice before you connect.
+
+### Fitness and form
+
+The card **Fitness & form** shows a training-load model. It gives each session one load number, and it makes three numbers from your daily load:
+
+- **Fitness**: the average of your daily load over about 42 days. It shows how much training you are used to.
+- **Fatigue**: the average over about 7 days. It shows how much you did in the last week.
+- **Form**: fitness minus fatigue, from the end of the day before. A positive number means you are fresh. A negative number means you carry fatigue.
+
+The card also gives one reading (building, steady, overreaching, fresh or detraining), a 12-week chart, the load of this week against the average of the 4 weeks before, and a **Form** chip in Today's notes.
+
+The app estimates the load of a session in one of three ways, in this order:
+
+1. **Heart rate.** Hours x (average heart rate / threshold heart rate) squared x 100. One hour at your threshold is 100. This needs an average heart rate for the session and your threshold heart rate.
+2. **Relative effort.** Strava's relative effort for the session, scaled by a personal factor. The factor comes from your own sessions that have a heart-rate load and a relative effort (5 sessions at least).
+3. **A fixed rate.** A number for each hour, by the kind of session (for example 60 for a run and 25 for a walk). A gym class without heart rate uses a fixed rate by its leg load: 80 for a heavy class, 70 for a moderate class and 60 for a light class. A strength session from the in-app tracker that has no time range counts as 45 minutes.
+
+The card tells you how many sessions of the last 42 days used each way. More sessions with heart rate give a better estimate.
+
+The threshold heart rate comes from `OS_THRESHOLD_HR`, then from `OS_MAX_HR` (90% of it), then from your Garmin heart-rate zones when `GARMIN_PERSONAL_API_KEY` is set. The app does not estimate it from your activities, and it does not use the default zones that Garmin can generate when you have set none. With no threshold, no session uses heart rate, and the card shows a hint.
+
+The model needs about 6 weeks of history. Before that, the card does not show the three numbers or the chart. To give it more history, select **Sync** and import your gym history.
+
+The numbers are a model estimate. They compare you with your own past training, and the limits for the readings are rules of thumb. They are not a medical measure and they are not medical advice.
+
+Today's notes, the Fitness OS chat and the coach of the linked private plan get the training load as a short text block (the three numbers, the 4-week change, the week load and the reading). With `OS_RECOVERY_AI=off`, that block has no line about the threshold heart rate.
 
 ### Setup
 

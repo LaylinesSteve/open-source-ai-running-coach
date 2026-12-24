@@ -49,8 +49,8 @@ export const RECOVERY_CONTEXT_RULE =
 /** The rules for the sections that the extra context holds. Empty when there is no extra context. */
 function extraContextRules(extraContext: string): string[] {
   const recovery = extraContext.includes('=== RECOVERY');
-  // Extra context with no RECOVERY section is the gym block, as before. With one, the gym rule needs a gym section.
-  const gym = extraContext !== '' && (!recovery || extraContext.includes('=== GYM'));
+  // The context can hold the training-load block alone, so the gym rule needs the header of the gym block.
+  const gym = extraContext.includes('=== GYM');
   return [gym ? GYM_CONTEXT_RULE : '', recovery ? RECOVERY_CONTEXT_RULE : ''].filter(Boolean);
 }
 

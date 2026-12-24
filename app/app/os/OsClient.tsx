@@ -16,6 +16,7 @@ import {
   type TodayNotes,
 } from '@/lib/os-types';
 import Connections, { gymErrorText, timeAgo } from './Connections';
+import FitnessCard from './FitnessCard';
 import LoadChart from './LoadChart';
 import LogList from './LogList';
 import NotesCard from './NotesCard';
@@ -303,6 +304,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
         <NotesCard
           notes={notes}
           recovery={initial.recovery}
+          training={initial.training ?? null}
           today={initial.today}
           busy={notesBusy}
           disabled={syncing}
@@ -313,6 +315,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
         <TodayCard snapshot={initial} level={level} onLevel={chooseLevel} />
         <WeekStrip week={initial.week} load={initial.load[initial.load.length - 1]} today={initial.today} plan={initial.plan} />
         <LoadChart load={initial.load} />
+        <FitnessCard training={initial.training ?? null} />
         <LogList initial={initial.entries} today={initial.today} level={level} />
         {status.aiEnabled && <OsChat initial={initial.chat} today={initial.today} />}
         <Connections status={status} plan={initial.plan} recovery={initial.recovery} onImport={() => void importHistory()} importing={importing} importProgress={importProgress} />
