@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { hasAccess } from '@/lib/auth';
 import { OS_COUNTERS, OS_DATE_RE, OS_LIMITS, type GymSyncRequest, type GymSyncResponse } from '@/lib/os-types';
 import { countAttempt, hasStore } from '@/lib/store';
-import { StreamfitError, streamfitConfigured, syncGym } from '@/lib/streamfit';
+import { StreamfitError, streamfitConfigured, streamfitSetupError, syncGym } from '@/lib/streamfit';
 
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
@@ -15,11 +15,10 @@ export async function POST(request: Request) {
   if (!hasStore()) {
     return NextResponse.json({ error: 'Storage is not configured.', code: 'no_store' }, { status: 503 });
   }
-  if (!streamfitConfigured()) {
-    return NextResponse.json(
-      { error: 'StreamFit is not set up. Add the STREAMFIT values to your environment.', code: 'not_configured' },
-      { status: 503 }
-    );
+  if (!(await streamfitConfigured())) {
+    // With only the old email sign-in values, the message explains the captcha.
+    const setup = streamfitSetupError();
+    return NextResponse.json({ error: setup.message, code: setup.code }, { status: 503 });
   }
   if ((await countAttempt(OS_COUNTERS.gymSync, 3600)) > OS_LIMITS.gymSyncPerHour) {
     return NextResponse.json(

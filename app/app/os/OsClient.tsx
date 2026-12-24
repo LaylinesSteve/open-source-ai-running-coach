@@ -5,11 +5,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   GYM_LEVELS,
+  GYM_TOKEN_CHANNEL,
   OS_LEVEL_STORAGE_KEY,
   OS_VIEW,
   type GymLevel,
-  type GymSyncResponse,
-  type OsApiError,
   type OsBriefResponse,
   type OsSnapshot,
   type OsSyncResponse,
@@ -23,12 +22,9 @@ import NotesCard from './NotesCard';
 import OsChat from './OsChat';
 import TodayCard from './TodayCard';
 import WeekStrip from './WeekStrip';
+import { postJson, runGymImport } from './gym-import';
 
 const DISPLAY_FONT = '"Bebas Neue", sans-serif';
-const IMPORT_MAX_CALLS = 20;
-const IMPORT_PAUSE_MS = 1500;
-const LOCK_WAIT_MS = 5000;
-const LOCK_MAX_TRIES = 3;
 
 /** "Thu, Dec 24". Built in UTC so the server and the browser give the same text. */
 function dateLabel(ymd: string): string {
@@ -43,24 +39,9 @@ function newest(a?: string, b?: string): string | undefined {
   return Date.parse(a) >= Date.parse(b) ? a : b;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function postJson<T>(url: string, body: unknown): Promise<{ status: number; ok: boolean; data: (T & Partial<OsApiError>) | null }> {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const data = (await res.json().catch(() => null)) as (T & Partial<OsApiError>) | null;
-  return { status: res.status, ok: res.ok, data };
-}
-
 export default function OsClient({ initial }: { initial: OsSnapshot }) {
   const router = useRouter();
   const { status } = initial;
-  const gymConfigured = status.gym.configured;
   const recoveryConfigured = initial.recovery.configured;
   // Each request sends the day that the page shows, so the notes and the sync are for that same day.
   const today = initial.today;
@@ -97,6 +78,23 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
     return () => clearInterval(timer);
   }, [lastSyncAt]);
 
+  // The connect page, in another tab, tells this page that the stored gym token changed. The message has no token.
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const channel = new BroadcastChannel(GYM_TOKEN_CHANNEL);
+    channel.onmessage = () => router.refresh();
+    return () => channel.close();
+  }, [router]);
+
+  // The Back button can show this page again from the browser's page cache, with the old status. Then the data is read again.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) router.refresh();
+    };
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, [router]);
+
   // localStorage is not there on the server, so the saved level is read after mount.
   useEffect(() => {
     try {
@@ -128,8 +126,9 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
         const errors: string[] = [];
         // A source that is not set up is not an error; Connections says how to set it up.
         if (!data.strava.ok && data.strava.code !== 'no_strava') errors.push(`Strava: ${data.strava.error}`);
-        if (!data.gym.ok && data.gym.code !== 'not_configured') {
-          errors.push(`Gym: ${data.gym.code === 'locked' ? 'Another gym sync is still running. Try again in a minute.' : gymErrorText(data.gym.code, data.gym.error, gymConfigured)}`);
+        // The same for a gym with only the email sign-in values: Connections explains the captcha.
+        if (!data.gym.ok && data.gym.code !== 'not_configured' && data.gym.code !== 'signin_unsupported') {
+          errors.push(`Gym: ${data.gym.code === 'locked' ? 'Another gym sync is still running. Try again in a minute.' : gymErrorText(data.gym.code, data.gym.error)}`);
         }
         // The gym sync stopped early (StreamFit was busy or slow). The data so far is saved.
         if (data.gym.ok && data.gym.warning) errors.push(`Gym: ${data.gym.warning}`);
@@ -142,7 +141,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
       if (alive.current) setSyncErrors(['Sync did not finish. Check your connection and try again.']);
     }
     if (alive.current) setSyncing(false);
-  }, [router, gymConfigured, recoveryConfigured, today]);
+  }, [router, recoveryConfigured, today]);
 
   const loadNotes = useCallback(async (force: boolean) => {
     setNotesBusy(true);
@@ -196,51 +195,9 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
     if (importing) return;
     setImporting(true);
     setImportProgress('Starting…');
-    let calls = 0;
-    let lockTries = 0;
-    let message = '';
-    try {
-      while (calls < IMPORT_MAX_CALLS) {
-        const { status: code, ok, data } = await postJson<GymSyncResponse>('/api/os/gym/sync', { today });
-        if (!alive.current) return;
-        if (code === 409 && data?.code === 'locked') {
-          lockTries += 1;
-          if (lockTries > LOCK_MAX_TRIES) {
-            message = 'Another sync is still running. Try again in a few minutes.';
-            break;
-          }
-          setImportProgress('Another sync is running. Waiting…');
-          await sleep(LOCK_WAIT_MS);
-          continue;
-        }
-        if (!ok || !data) {
-          message = code === 429 ? data?.error || 'Too many syncs this hour. Try again later.' : gymErrorText(data?.code, data?.error || '', gymConfigured);
-          break;
-        }
-        calls += 1;
-        const classes = data.totalCount ? `${data.stored} of ${data.totalCount} classes` : `${data.stored} ${data.stored === 1 ? 'class' : 'classes'}`;
-        const progress = `${classes} · ${data.pendingDetails} ${data.pendingDetails === 1 ? 'workout' : 'workouts'} left`;
-        if (data.done) {
-          message = `All caught up: ${data.stored} ${data.stored === 1 ? 'class' : 'classes'} imported.`;
-          break;
-        }
-        if (data.warning) {
-          // The gym server asked for a pause. Progress is saved, so the next press continues.
-          message = `${progress}. Paused: ${data.warning} Press Import gym history again in a few minutes.`;
-          break;
-        }
-        if (calls >= IMPORT_MAX_CALLS) {
-          message = `${progress}. Press Import gym history again to continue.`;
-          break;
-        }
-        setImportProgress(progress);
-        await sleep(IMPORT_PAUSE_MS);
-      }
-    } catch {
-      message = 'The import stopped. Check your connection, then press Import gym history again.';
-    }
-    if (!alive.current) return;
-    setImportProgress(message);
+    const result = await runGymImport(today, setImportProgress, () => alive.current);
+    if (!result) return;
+    setImportProgress(result.message);
     setImporting(false);
     router.refresh();
   }

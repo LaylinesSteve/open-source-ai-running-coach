@@ -9,6 +9,7 @@ import {
   RECOVERY_LIMITS,
   type RecoveryDay,
   type RecoverySnapshot,
+  type RecoverySources,
   type RecoveryStore,
 } from '@/lib/recovery-types';
 import { getJson, setJson } from '@/lib/store';
@@ -88,15 +89,21 @@ export async function syncRecovery(today: string): Promise<{ ok: boolean; days: 
     // No write here: an empty store with an error would replace the saved days.
     return { ok: false, days: 0, error: 'The recovery data is not available.' };
   }
+  // What each Garmin source answered: status, rows and key names, never values. It is stored after an error too.
+  const sources: RecoverySources = {};
   try {
-    const fresh = await fetchRecoveryDays(shift(today, -(syncWindowDays(store.days, today) - 1)), today);
+    const fresh = await fetchRecoveryDays(shift(today, -(syncWindowDays(store.days, today) - 1)), today, sources);
     const days = mergeDays(store.days, fresh, today);
-    await setJson(RECOVERY_KEYS.days, { days, lastSyncAt: new Date().toISOString() } satisfies RecoveryStore, STORE_TTL_SEC);
+    await setJson(
+      RECOVERY_KEYS.days,
+      { days, lastSyncAt: new Date().toISOString(), sources } satisfies RecoveryStore,
+      STORE_TTL_SEC
+    );
     return { ok: true, days: fresh.length };
   } catch (e) {
     // Garmin messages have a status code and a path, never the key or the token.
     const error = (e instanceof Error && e.message ? e.message : 'Garmin sync failed.').slice(0, 200);
-    await setJson(RECOVERY_KEYS.days, { ...store, lastError: error } satisfies RecoveryStore, STORE_TTL_SEC).catch(() => {});
+    await setJson(RECOVERY_KEYS.days, { ...store, lastError: error, sources } satisfies RecoveryStore, STORE_TTL_SEC).catch(() => {});
     return { ok: false, days: 0, error };
   }
 }
@@ -114,6 +121,7 @@ export async function loadRecoverySnapshot(today: string): Promise<RecoverySnaps
     if (store.days.length) snapshot.assessment = assessRecovery(today, store.days);
     if (store.lastSyncAt) snapshot.lastSyncAt = store.lastSyncAt;
     if (store.lastError) snapshot.lastError = store.lastError;
+    if (store.sources && typeof store.sources === 'object' && !Array.isArray(store.sources)) snapshot.sources = store.sources;
     return snapshot;
   } catch {
     return { configured: true, recent: [], lastError: 'The recovery data is not available.' };

@@ -5,14 +5,18 @@
 import {
   DEFAULT_GYM_LEVEL,
   GYM_LEVELS,
+  GYM_CONNECT_PATH,
   GYM_LIMITS,
   GYM_SYNC,
   OS_DATE_RE,
+  STREAMFIT_WEB_HOSTS,
   type GymClass,
   type GymLevel,
   type GymScoreType,
   type GymSection,
+  type GymTokenRequest,
   type LegLoad,
+  type StreamfitTokens,
 } from '@/lib/os-types';
 
 type Obj = Record<string, unknown>;
@@ -436,4 +440,104 @@ export function gymClassLine(c: GymClass, level: GymLevel, max = 200): string {
 export function parseGymLevel(value: unknown): GymLevel {
   const level = typeof value === 'string' ? value.trim().toLowerCase() : '';
   return GYM_LEVELS.find((l) => l === level) ?? DEFAULT_GYM_LEVEL;
+}
+
+// ---- Token lifetime ----
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Under this number of days the page shows the token line in amber. */
+export const GYM_TOKEN_SOON_DAYS = 7;
+
+export interface GymTokenView {
+  /** unknown: StreamFit gave no end date. soon: under GYM_TOKEN_SOON_DAYS days left. */
+  state: 'unknown' | 'ok' | 'soon' | 'expired';
+  /** Whole days left. 0 on the last day. */
+  days?: number;
+  /** For example "Gym token valid until Feb 4, 2027 (42 days)". '' when the end date is not known. */
+  text: string;
+}
+
+/**
+ * The lifetime of the StreamFit token for the Connections panel. expiresAt is GymSyncState.tokenExpiresAt (ISO).
+ * nowMs is null before the page has a clock: the text then has the date (in UTC) and no day count.
+ */
+export function gymTokenView(expiresAt: string | undefined, nowMs: number | null): GymTokenView {
+  const end = expiresAt ? Date.parse(expiresAt) : NaN;
+  if (!Number.isFinite(end)) return { state: 'unknown', text: '' };
+  // Before the page has a clock the date is in UTC, so the server and the browser give the same text.
+  // With a clock (in the browser) it is the reader's local date: the token ends on that day for the reader.
+  const date = new Date(end).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    ...(nowMs === null ? { timeZone: 'UTC' } : {}),
+  });
+  if (nowMs === null) return { state: 'ok', text: `Gym token valid until ${date}` };
+  if (end <= nowMs) return { state: 'expired', text: `Gym token expired on ${date}. Connect again with the bookmark.` };
+  const days = Math.floor((end - nowMs) / DAY_MS);
+  const left = days < 1 ? 'less than 1 day' : `${days} ${days === 1 ? 'day' : 'days'}`;
+  return {
+    state: days < GYM_TOKEN_SOON_DAYS ? 'soon' : 'ok',
+    days,
+    text: `Gym token valid until ${date} (${left})`,
+  };
+}
+
+// ---- Connect StreamFit (the bookmark) ----
+
+const TOKEN_PART_RE = /^[A-Za-z0-9_-]{10,200}$/;
+/** Printable ASCII with no space. The value goes into a request header. */
+const TOKEN_UID_RE = /^[\x21-\x7e]{3,200}$/;
+const TOKEN_EXPIRY_RE = /^\d{1,16}$/;
+
+/**
+ * The checked body of POST /api/os/gym/token. null when a value has a wrong shape.
+ * expiry is optional: digits as text. It comes back as a number (epoch seconds).
+ */
+export function parseGymTokenInput(value: unknown): (StreamfitTokens & { expiry?: number }) | null {
+  if (!isObj(value)) return null;
+  const { accessToken, client, uid, expiry } = value;
+  if (typeof accessToken !== 'string' || !TOKEN_PART_RE.test(accessToken)) return null;
+  if (typeof client !== 'string' || !TOKEN_PART_RE.test(client)) return null;
+  if (typeof uid !== 'string' || !TOKEN_UID_RE.test(uid)) return null;
+  if (expiry === undefined) return { accessToken, client, uid };
+  if (typeof expiry !== 'string' || !TOKEN_EXPIRY_RE.test(expiry)) return null;
+  return { accessToken, client, uid, expiry: Number(expiry) };
+}
+
+/**
+ * The token values of a URL fragment '#a=<access-token>&c=<client>&u=<uid>&e=<expiry>'. The bookmark writes it.
+ * null when one of the three values is absent. The shapes are checked with parseGymTokenInput, on the page and on the server.
+ */
+export function parseGymFragment(hash: string): GymTokenRequest | null {
+  const params = new URLSearchParams(hash.replace(/^#/, ''));
+  const accessToken = params.get('a')?.trim() ?? '';
+  const client = params.get('c')?.trim() ?? '';
+  const uid = params.get('u')?.trim() ?? '';
+  const expiry = params.get('e')?.trim() ?? '';
+  if (!accessToken || !client || !uid) return null;
+  return { accessToken, client, uid, ...(TOKEN_EXPIRY_RE.test(expiry) ? { expiry } : {}) };
+}
+
+/**
+ * The javascript: URL of the Connect StreamFit bookmark. The owner clicks it on the StreamFit site.
+ * The script reads the four token values of that site and opens the connect page of this app with the values
+ * in the URL fragment. A fragment stays in the browser: no server gets it. The script sends the values nowhere else.
+ * The browser can record the opened address, with the fragment, in its history list (and in a history sync).
+ * The connect page cannot remove that record; it removes the fragment from the address bar only.
+ * null when appOrigin is not a plain origin (it goes into the script text).
+ */
+export function gymBookmarkHref(appOrigin: string): string | null {
+  if (!/^https?:\/\/[A-Za-z0-9.\-[\]:]+$/.test(appOrigin)) return null;
+  const hosts = STREAMFIT_WEB_HOSTS.map((host) => `'${host}'`).join(',');
+  const script = [
+    `var m='Open the StreamFit site and sign in first.';`,
+    `if([${hosts}].indexOf(location.hostname)<0){alert(m);return}`,
+    `var s=localStorage,a=s.getItem('access-token'),c=s.getItem('client'),u=s.getItem('uid'),e=s.getItem('expiry')||'';`,
+    `if(!a||!c||!u){alert(m);return}`,
+    `var q=encodeURIComponent;`,
+    // '\x23' is '#'. A '#' character in the text would start the fragment of the javascript: URL itself.
+    `window.open('${appOrigin}${GYM_CONNECT_PATH}\\x23a='+q(a)+'&c='+q(c)+'&u='+q(u)+'&e='+q(e),'_blank','noopener,noreferrer');`,
+  ].join('');
+  return `javascript:(function(){${script}})();`;
 }

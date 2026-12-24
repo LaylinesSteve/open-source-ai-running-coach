@@ -1,4 +1,5 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 
 import { getAccessTokenForPlan } from '@/lib/ai-plan';
 import { openToken, sealToken } from '@/lib/garmin-oauth';
@@ -12,7 +13,7 @@ import {
   setStravaMonth,
   withOsLock,
 } from '@/lib/os-store';
-import { STRAVA_SYNC, type StravaEntry, type StravaSyncResult } from '@/lib/os-types';
+import { STRAVA_DENIED_TEXT, STRAVA_SYNC, type StravaEntry, type StravaSyncResult } from '@/lib/os-types';
 import { getPlan } from '@/lib/store';
 import { fetchStravaActivities, fetchStravaActivity, refreshStravaToken } from '@/lib/strava';
 import { isGymLikeSport, toStravaEntry } from '@/lib/training-log';
@@ -24,6 +25,20 @@ export class NoStravaError extends Error {
   constructor() {
     super('No Strava connection found. Connect Strava on your plan.');
     this.name = 'NoStravaError';
+  }
+}
+
+/**
+ * Strava refused the activities list (401 or 403) for a token that the refresh accepted.
+ * The message tells the owner what to do; 'source' tells which token it was.
+ */
+export class StravaDeniedError extends Error {
+  source: 'plan' | 'env';
+
+  constructor(source: 'plan' | 'env') {
+    super(STRAVA_DENIED_TEXT[source]);
+    this.name = 'StravaDeniedError';
+    this.source = source;
   }
 }
 
@@ -51,25 +66,52 @@ function readSealed(sealed: string): { accessToken?: string; refreshToken?: stri
   }
 }
 
+/** Names the env value that a cache belongs to. A short hash: the token itself is not stored in clear text. */
+function envMark(envRefresh: string): string {
+  return createHash('sha256').update(`os-strava-env:${envRefresh}`).digest('hex').slice(0, 16);
+}
+
 async function envStravaToken(envRefresh: string): Promise<string> {
   const cached = await getOsStravaAuth();
-  const held = cached ? readSealed(cached.sealed) : {};
+  const mark = envMark(envRefresh);
+  // The cache belongs to one env value. After a change of STRAVA_REFRESH_TOKEN (for example to a token with a wider
+  // scope) the cached tokens are the old ones, so they are not used.
+  const sameEnv = cached?.envMark === mark;
+  const legacy = !!cached && cached.envMark === undefined;
+  const held = cached && (sameEnv || legacy) ? readSealed(cached.sealed) : {};
   const now = Math.floor(Date.now() / 1000);
-  if (cached && held.accessToken && cached.expiresAt - now > 300) return held.accessToken;
+  if (cached && sameEnv && held.accessToken && cached.expiresAt - now > 300) return held.accessToken;
 
-  // Strava can rotate the refresh token, so the cached one is newer than the env value.
+  // Strava can rotate the refresh token, so the cached one is newer than the same env value.
+  // A cache with no mark can be from another env value: there the env value goes first.
+  const first = sameEnv ? held.refreshToken ?? envRefresh : envRefresh;
+  const second = sameEnv ? envRefresh : held.refreshToken;
   let tokens;
   try {
-    tokens = await refreshStravaToken(held.refreshToken ?? envRefresh);
+    tokens = await refreshStravaToken(first);
   } catch (e) {
-    if (!held.refreshToken || held.refreshToken === envRefresh) throw e;
-    tokens = await refreshStravaToken(envRefresh);
+    if (!second || second === first) throw e;
+    tokens = await refreshStravaToken(second);
   }
   await setOsStravaAuth({
     sealed: sealToken(JSON.stringify({ accessToken: tokens.access_token, refreshToken: tokens.refresh_token })),
     expiresAt: tokens.expires_at,
+    envMark: mark,
   });
   return tokens.access_token;
+}
+
+/**
+ * Ends the cached access token and keeps the refresh token. After a refused activities request the next sync
+ * gets a new access token, so a wider scope on the same refresh token is not hidden for hours.
+ */
+async function endEnvAccessToken(): Promise<void> {
+  try {
+    const cached = await getOsStravaAuth();
+    if (cached && cached.expiresAt > 0) await setOsStravaAuth({ ...cached, expiresAt: 0 });
+  } catch {
+    // The refusal is the error the caller needs.
+  }
 }
 
 export async function ownerStravaToken(): Promise<{ token: string; source: 'plan' | 'env' } | null> {
@@ -101,7 +143,7 @@ function ymdOf(epochSec: number): string {
 
 /** Short and free of tokens: Strava's error body can be long. */
 function errorText(e: unknown): string {
-  return (e instanceof Error ? e.message : 'Strava sync failed.').slice(0, 200);
+  return (e instanceof Error ? e.message : 'Strava sync failed.').slice(0, 300);
 }
 
 async function runSync(): Promise<StravaSyncResult> {
@@ -120,7 +162,18 @@ async function runSync(): Promise<StravaSyncResult> {
   const afterMs = afterSec * 1000;
 
   // Strict: a failed page throws here, before any shard write.
-  const activities = await fetchStravaActivities(auth.token, STRAVA_SYNC.perPage, { after: afterSec, strict: true });
+  let activities: Awaited<ReturnType<typeof fetchStravaActivities>>;
+  try {
+    activities = await fetchStravaActivities(auth.token, STRAVA_SYNC.perPage, { after: afterSec, strict: true });
+  } catch (e) {
+    // The raw "request failed (401)" does not tell the owner what to do. The fix depends on the source of the token.
+    const status = (e as { status?: unknown } | null)?.status;
+    if (status === 401 || status === 403) {
+      if (auth.source === 'env') await endEnvAccessToken();
+      throw new StravaDeniedError(auth.source);
+    }
+    throw e;
+  }
   const fetched = new Map<number, StravaEntry>();
   for (const a of activities) {
     if (!a || typeof a.id !== 'number' || typeof a.start_date !== 'string') continue;
@@ -215,7 +268,9 @@ export function syncOwnerStrava(): Promise<StravaSyncResult | 'locked'> {
     } catch (e) {
       try {
         const state = await getOsStravaState();
-        await setOsStravaState({ ...state, lastError: errorText(e) });
+        // The source of a refused token is stored, so the page names the right connection.
+        const source = e instanceof StravaDeniedError ? { source: e.source } : {};
+        await setOsStravaState({ ...state, ...source, lastError: errorText(e) });
       } catch {
         // The first error is the one the caller needs.
       }

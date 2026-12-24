@@ -19,6 +19,8 @@ export const RECOVERY_LIMITS = {
   refreshDays: 3,
   /** Days of history for the personal baselines. */
   baselineDays: 28,
+  /** Key names kept for one answer in RecoveryAnswerInfo (body names and row names together). */
+  diagnosticNames: 40,
 } as const;
 
 export type HrvStatus = 'balanced' | 'unbalanced' | 'low' | 'poor' | 'none';
@@ -64,11 +66,37 @@ export interface RecoveryDay {
   fetchedAt?: string;
 }
 
+/** The Garmin paths that one sync reads: HRV, sleep, the daily summaries of a date range, and the summary of one day. */
+export type RecoverySourceKey = 'hrv' | 'sleep' | 'summaryRange' | 'summaryDay';
+export const RECOVERY_SOURCE_KEYS: readonly RecoverySourceKey[] = ['hrv', 'sleep', 'summaryRange', 'summaryDay'];
+
+/** What one Garmin path answered in the last sync. Key names only, never values. */
+export interface RecoveryAnswerInfo {
+  /** HTTP status of the last request. 0: no answer (a network error or a timeout). */
+  status: number;
+  /** Rows that gave a value for a day in the range. */
+  rows: number;
+  /** Only for a 200 answer with zero rows: the key names of the body. "(array of N)" for a list. */
+  keys?: string[];
+  /** Only for a 200 answer with zero rows: the key names of the first row of the body. */
+  rowKeys?: string[];
+}
+
+export interface RecoverySourceInfo extends RecoveryAnswerInfo {
+  /** The one-day path of the source (HRV and sleep), when the sync used it as the fallback. */
+  oneDay?: RecoveryAnswerInfo;
+}
+
+/** A source with no entry got no request in the last sync. */
+export type RecoverySources = Partial<Record<RecoverySourceKey, RecoverySourceInfo>>;
+
 export interface RecoveryStore {
   /** Newest first, one row per date, max RECOVERY_LIMITS.keepDays. */
   days: RecoveryDay[];
   lastSyncAt?: string;
   lastError?: string;
+  /** What each Garmin source answered in the last sync. */
+  sources?: RecoverySources;
 }
 
 /**
@@ -107,4 +135,6 @@ export interface RecoverySnapshot {
   recent: RecoveryDay[];
   lastSyncAt?: string;
   lastError?: string;
+  /** What each Garmin source answered in the last sync, for the Connections panel. */
+  sources?: RecoverySources;
 }

@@ -41,9 +41,8 @@ Copy **`.env.example`** to **`.env`** and fill in:
 | `OS_THRESHOLD_HR` | No | Your lactate threshold heart rate in beats per minute (a whole number from 100 to 210), for [Fitness and form](#fitness-and-form) in Fitness OS. |
 | `OS_MAX_HR` | No | Your maximum heart rate in beats per minute. Fitness OS uses 90% of it as the threshold when `OS_THRESHOLD_HR` is not set. |
 | `OS_RECOVERY_AI` | No | Set to `off` to keep [Garmin recovery](#garmin-recovery) data out of all AI prompts. The page and the rule notes still use it. |
-| `STRAVA_REFRESH_TOKEN` | No | Your own Strava refresh token. Fitness OS uses it when no plan with Strava is linked. |
-| `STREAMFIT_ACCESS_TOKEN`, `STREAMFIT_CLIENT`, `STREAMFIT_UID` | No | StreamFit option A: the three values from the Local Storage of the gym web app. |
-| `STREAMFIT_EMAIL`, `STREAMFIT_PASSWORD` | No | StreamFit option B: sign-in. The tokens are stored encrypted in Redis. With both options set, a dead token falls back to sign-in. |
+| `STRAVA_REFRESH_TOKEN` | No | Your own Strava refresh token. Fitness OS uses it when no plan with Strava is linked. It needs the `activity:read_all` scope. The token on Strava's API settings page has the scope `read` only, so it cannot read activities. |
+| `STREAMFIT_ACCESS_TOKEN`, `STREAMFIT_CLIENT`, `STREAMFIT_UID` | No | The other way to connect StreamFit: the three token values of your own StreamFit session, from the Local Storage of the gym web app. The main way is the **Connect StreamFit** bookmark, which needs no env value. See [Setup](#setup). |
 | `STREAMFIT_CHANNEL_ID` | No | The number in `go.streamfitness.live/channel/view/<id>`. Needed for the class schedule. |
 | `STREAMFIT_LEVEL` | No | Your scaling level: `performance`, `fitness_plus` or `fitness`. Default `performance`. |
 | `STREAMFIT_API_BASE` | No | StreamFit API base URL. Default `https://api.streamfit.com/api/v1`. |
@@ -95,6 +94,7 @@ The rules are:
 - Recovery **red**: the run becomes easy or a rest day, and the class is scaled (lighter loads, a lower level).
 - Recovery **amber**: keep the session and cap the intensity (RPE 6 for the run, sub-maximal lifts).
 - Recovery **green**: train as planned.
+- **No watch data**: the watch data does not change the day. The notes give no rest or easy day because of it, and the coach gets no watch numbers for that day.
 - A class with heavy leg work today: run easy and after the class, or move the quality run. This rule also applies on an amber day.
 - A long run tomorrow: no heavy leg work today. This rule also applies on a red or amber day.
 - [Form](#fitness-and-form) below -25, or the reading "overreaching": the notes ask for an easier day (an easy run, a scaled class) on a green day too, and give the form number as the reason. Form below -10: the session stays, with a caution to add no extra work. Recovery and race day come first: the training load never makes a red day or a race day harder.
@@ -121,7 +121,16 @@ What the app reads, for each day:
 - resting heart rate,
 - average stress.
 
-Garmin's training readiness and training status are not in the personal API, so the app cannot read them. The app compares each value with your own baseline of the last 28 days and gives one level for the day: **Ready** (green), **Go easier** (amber), **Recover** (red) or **No watch data**. The top of Today's notes shows the level, the values and a 7-day trend. When your watch did not sync today, the card says that the data is stale, and the rules do not use it to change the day. The same applies when the watch has synced but does not have the night's data (HRV, sleep, Body Battery at wake) for today yet: resting heart rate and stress alone do not give a level.
+Garmin's training readiness and training status are not in the personal API, so the app cannot read them. The app compares each value with your own baseline of the last 28 days and gives one level for the day: **Ready** (green), **Go easier** (amber), **Recover** (red) or **No watch data**. The top of Today's notes shows the level, the values and a 7-day trend. When your watch did not sync today, the card says that the data is stale, and the rules do not use it to change the day. The same applies when the watch has synced but does not have the night's data (HRV, sleep, Body Battery at wake) for today yet.
+
+Resting heart rate and stress of the current day are part-day values. They are not final until the day ends. So the app uses them in this way:
+
+- Today has no night data: the app shows no resting heart rate and no stress for today, and gives no level from them. It shows yesterday's full day as stale, when that day is stored.
+- Today has night data: the resting heart rate counts, but alone it gives amber at most, never red. The same applies to stress.
+
+**What Garmin answered.** Under **Connections**, the Garmin row shows one line for each source of the last sync (HRV, sleep, the daily summaries and the day summary): the HTTP status and the number of rows. When an answer had no rows, the line also shows the key names of that answer. The lines contain names only, never your values. Send a screenshot of these lines when you report a problem with the recovery data.
+
+When the HRV or sleep request for the date range gives no rows, the app also reads the one-day data for today and yesterday. When the range has rows but none for today, the app reads the one-day data for today. One sync sends 9 data requests to Garmin at most, in sequence.
 
 The data updates when you select **Sync**, and when the page syncs by itself. A sync reads the days from the last stored day to today (3 days at least, 28 days at most). The app keeps 90 days of these daily values in Redis.
 
@@ -158,14 +167,49 @@ Today's notes, the Fitness OS chat and the coach of the linked private plan get 
 To set up Fitness OS:
 
 1. Set `PASSKEY`. The page and all its routes need it.
-2. Set `OS_PLAN_ID` to the id of your plan (the id in `/app/plan/<id>`). List the same id in `GARMIN_PLAN_IDS`. The page uses the Strava connection of that plan. Without a plan, set `STRAVA_REFRESH_TOKEN`.
-3. Connect StreamFit with one of these options. You can set both.
-   - **Option A, paste tokens:** sign in at your gym's StreamFit page, open DevTools > Application > Local Storage, and copy `access-token`, `client` and `uid` into `STREAMFIT_ACCESS_TOKEN`, `STREAMFIT_CLIENT` and `STREAMFIT_UID`.
-   - **Option B, sign-in:** set `STREAMFIT_EMAIL` and `STREAMFIT_PASSWORD`. The app signs in by itself, so you do not need a browser session. When a token expires, the app signs in again.
-4. Set `STREAMFIT_CHANNEL_ID` to the number in `go.streamfitness.live/channel/view/<id>`. The class schedule needs it.
-5. Redeploy, open `/app/os` and enter the passkey.
-6. Under **Connections**, select **Import gym history**. The import reads all your attended classes in steps and shows its progress. If it stops, select the button again; it continues from the saved position.
+2. Set `OS_PLAN_ID` to the id of your plan (the id in `/app/plan/<id>`). List the same id in `GARMIN_PLAN_IDS`. The page uses the Strava connection of that plan. Without a plan, set `STRAVA_REFRESH_TOKEN` to a refresh token that has the `activity:read_all` scope. The token on Strava's API settings page has the scope `read` only: it can read your profile but not your activities.
+3. Set `STREAMFIT_CHANNEL_ID` to the number in `go.streamfitness.live/channel/view/<id>`. The class schedule needs it.
+4. Redeploy, open `/app/os` and enter the passkey.
+5. Connect StreamFit with the bookmark. Do this on a computer:
+   1. Under **Connections**, drag the **Connect StreamFit** button to the bookmarks bar of your browser. Ctrl+Shift+B (Cmd+Shift+B on a Mac) shows the bar.
+   2. Open `go.streamfitness.live` and sign in to your gym account.
+   3. On the StreamFit site, click the bookmark. A new tab opens on your app and shows your StreamFit account.
+   4. Select **Connect this account**. The app checks the token with StreamFit, stores it, and starts the import of your gym history.
+   5. Do not log out of StreamFit in that browser. The token belongs to that browser session, and a logout ends it. You can close the tab.
+6. If the import stops, select **Import gym history** under **Connections**. The import reads all your attended classes in steps and continues from the saved position.
 7. Optional, for [Garmin recovery](#garmin-recovery): set `GARMIN_PERSONAL_API_KEY`. Set `OS_RECOVERY_AI=off` if you do not want the recovery values in AI prompts. Then select **Sync** on the page.
+
+#### The StreamFit token
+
+How the bookmark works:
+
+- The bookmark is a small script. It runs only when you click it, and it does its work only on `go.streamfitness.live` and `go.streamfit.com`.
+- It reads the four values of your StreamFit sign-in (`access-token`, `client`, `uid`, `expiry`) from that site. Then it opens `/app/os/connect` on your app with the values in the URL fragment (the part after `#`).
+- A browser does not send a URL fragment to a server. The page reads the values and removes them from the address bar at once.
+- The page does not send the values when it opens. It shows the StreamFit account (the `uid`) that they belong to. It sends them to your app, in one request, only after you select **Connect this account**. Thus a link on another site cannot connect a different account to your app. If the page opens and you did not click the bookmark, close the tab.
+- The script and the page send the values to your app only, and to no other site.
+- The history of your browser can keep the address that the bookmark opened, and that address has the token values. A page cannot remove a history record. A browser that syncs its history also sends the record to your other devices and to the sync service. So use the bookmark in your own browser profile only. To be safe, delete the `/app/os/connect` entry from the history after you connect. The form on `/app/os/connect` and the env values do not put the token in an address.
+- If you are not signed in to your app, the page then asks for the passkey. The values stay on the page until then.
+- Your app checks the token with one request to StreamFit. Then it stores the token encrypted (AES-256-GCM) in Redis. It never logs or shows the token.
+
+The life of the token:
+
+- A token stays valid until StreamFit ends the sign-in. In one check, a browser token had about 6 weeks left.
+- A logout on the StreamFit site ends the token at once.
+- **Connections** shows the date: "Gym token valid until ...". The text is amber when fewer than 7 days are left.
+- To renew, sign in on the StreamFit site again, then click the bookmark again. You do not change a hosting setting and you do not redeploy.
+- **Disconnect** under **Connections** removes the stored token from your app.
+
+Why the app has no password sign-in: StreamFit's sign-in (email or phone, and a PIN) needs a captcha. A server cannot get a captcha token, and the app does not try to pass the captcha. StreamFit's own AI connector is not open to athlete accounts. So the token of your own browser session is the only way for your app to read your classes.
+
+The other way, without the bookmark:
+
+1. Open `go.streamfitness.live` in your browser and sign in to your gym account.
+2. Open DevTools > Application > Local Storage > `https://go.streamfitness.live`.
+3. Copy the values of `access-token`, `client` and `uid`.
+4. Enter them in the form on `/app/os/connect`. Or set `STREAMFIT_ACCESS_TOKEN`, `STREAMFIT_CLIENT` and `STREAMFIT_UID` to these values and redeploy.
+
+A token that the bookmark or the form stored is used before the env values.
 
 Routes (all need the passkey cookie):
 
@@ -174,6 +218,8 @@ Routes (all need the passkey cookie):
 | `/app/os` | The page. |
 | `POST /api/os/sync` | Syncs Strava, does a short gym sync and reads the Garmin recovery data. The page calls it when the data is older than 3 hours and when you select **Sync**. |
 | `POST /api/os/gym/sync` | One step of the gym history import. |
+| `/app/os/connect` | The page that the **Connect StreamFit** bookmark opens. It also has a form for the three token values. |
+| `POST` / `DELETE /api/os/gym/token` | Checks the StreamFit token and stores it encrypted, or removes the stored token. The limit is 10 `POST` calls in one hour. |
 | `GET /api/os/log?before=YYYY-MM-DD` | One older page of the log (28 days). |
 | `POST /api/os/links` | Stores or removes a "not the same session" decision. |
 | `POST /api/os/brief` | Returns Today's notes. It calls the AI only when the inputs of the notes changed, or when you select **Refresh**. |
@@ -185,7 +231,8 @@ Privacy:
 - The page is for the owner only. It does not open by a share link.
 - From StreamFit the app stores only your own classes: the class name, the time and the workout text. It never stores coach notes or the scores of other members.
 - Gym text is stored and shown as plain text. HTML, images and links are removed.
-- StreamFit tokens from a sign-in are stored encrypted in Redis.
+- The StreamFit token is stored encrypted in your own Redis (the bookmark), or it stays in your environment (the env values). The app sends it to StreamFit only, and never to a log or a page.
+- The bookmark gives the token to your app in the address of a new tab. The history of that browser can keep this address. See [The StreamFit token](#the-streamfit-token).
 - Garmin recovery data is health data. It is stored in your own Redis, shown only behind `PASSKEY`, and sent to the AI model unless `OS_RECOVERY_AI=off`. See [Garmin recovery](#garmin-recovery).
 - Lift records come from your own gym account. The app sends them to the AI model with the gym classes.
 
@@ -193,7 +240,8 @@ Limits:
 
 - StreamFit has no public API and no OAuth. The connector uses the session of your own account, so it can break without notice. Check that the terms of your gym platform permit this use before you connect.
 - There is no scheduled sync. The data updates when you open the page or select **Sync**.
-- Pasted tokens (option A) expire after some weeks. The page then tells you to paste new values. With option B set, the app signs in again by itself.
+- The StreamFit token ends when StreamFit ends the sign-in (about 6 weeks seen), and a logout in the browser that it came from ends it at once. The page then tells you to connect again with the bookmark. The app has no automatic sign-in, because StreamFit's sign-in needs a captcha.
+- The bookmark needs a browser with a bookmarks bar, so connect on a computer. The stored token then serves the app on each device.
 
 ## What is KV? Storage (Redis)
 
