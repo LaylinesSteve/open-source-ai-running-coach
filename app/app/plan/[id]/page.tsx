@@ -8,6 +8,7 @@ import { clampPlanWeeks, getDefaultWeeksForDistance } from '@/lib/race-distances
 import { generatePlanWeeks, planWeeksToHtml } from '@/lib/plan-generator';
 import { getAccessTokenForPlan, buildStravaContextForPlan, generatePlanWithAI } from '@/lib/ai-plan';
 import { fetchStravaActivities } from '@/lib/strava';
+import { coachContextForPlan } from '@/lib/os-coach';
 import PlanView from './PlanView';
 import PlanSummary from './PlanSummary';
 import PlanHero from './PlanHero';
@@ -74,7 +75,9 @@ export default async function PlanPage({
               : getDefaultWeeksForDistance(distance);
           const stravaSummary = buildStravaContextForPlan(activities, plan.raceDate, numWeeksForBaseline);
           stravaSummaryText = stravaSummary;
-          const result = await generatePlanWithAI(plan, stravaSummary);
+          // Gym classes and recovery data. Empty, with no I/O, for every plan except the owner's linked private plan.
+          const extra = await coachContextForPlan(id);
+          const result = await generatePlanWithAI(plan, stravaSummary, extra.text);
           weeks = result.weeks;
           coachSummary = result.coachSummary || undefined;
           tips = result.tips?.length ? result.tips : undefined;

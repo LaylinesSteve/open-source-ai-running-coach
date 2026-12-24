@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef, useCallback, type ReactNode } from 'react';
 import Link from 'next/link';
-import { CourseVisual, FormVisual, PackingVisual, PlanVisual, StrengthVisual, WeekVisual } from '@/app/components/ToolCardVisuals';
+import { CourseVisual, FormVisual, OsVisual, PackingVisual, PlanVisual, StrengthVisual, WeekVisual } from '@/app/components/ToolCardVisuals';
 import Logo from '@/app/components/Logo';
 import { SKINS } from '@/lib/weekly-skins';
 import RACES from '@/public/course/races/index.json';
@@ -59,6 +59,8 @@ const TOOLS: {
   secondary?: { label: string; href: string };
   /** A list of links above the buttons. Each one is a static page outside the Next router. */
   list?: { heading: string; items: RaceLink[]; more?: { label: string; items: RaceLink[] } };
+  /** The card takes the full row on the two-column layout. */
+  wide?: boolean;
 }[] = [
   {
     title: 'Training plan',
@@ -110,6 +112,16 @@ const TOOLS: {
     body: `Turn your Strava week into a card worth sharing. Pick from ${SKINS.length} visual themes, save the image and post it.`,
     note: 'Free · Connect Strava',
     link: { label: 'See my week', href: '/app/weekly' },
+  },
+  // Last, because public visitors cannot open it.
+  {
+    title: 'Fitness OS',
+    visual: <OsVisual />,
+    badge: 'Self-hosted',
+    body: 'Your runs, gym classes and strength work in one training log, with a coach who plans your running around the gym.',
+    note: 'For your own install · Needs your passkey',
+    link: { label: 'Open today', href: '/app/os' },
+    wide: true,
   },
 ];
 
@@ -242,6 +254,7 @@ export default function HomePage() {
             grid-template-rows: subgrid;
             margin-bottom: 20px;
           }
+          .landing-tool-wide { grid-column: 1 / -1; }
         }
         .landing-tool-card {
           transition: border-color 0.2s, background 0.2s;
@@ -364,7 +377,7 @@ export default function HomePage() {
             {TOOLS.map((tool, i) => (
               <div
                 key={tool.title}
-                className={`landing-tool${tool.link ? ' landing-tool-card' : ''}`}
+                className={`landing-tool${tool.link ? ' landing-tool-card' : ''}${tool.wide ? ' landing-tool-wide' : ''}`}
                 style={{
                   background: 'rgba(255,255,255,0.03)',
                   borderRadius: 20,

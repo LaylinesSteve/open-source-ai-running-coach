@@ -9,6 +9,7 @@ A Strava + AI running coach that builds **personalized training plans for any go
 - **`/app/form`** — Form: your goal (race name or distance), race date, optional link, optional "Connect Strava". Submit → create plan → redirect to Strava (if checked) or to your plan page.
 - **`/app/admin/plans`** — All plans, behind `PASSKEY`.
 - **`/app/running-form`** — Running form trends from your Garmin activity files, behind `PASSKEY`.
+- **`/app/os`** — [Fitness OS](#fitness-os): the owner's day page with the run plan, Strava activities, gym classes and strength sessions in one log, behind `PASSKEY`.
 - **`/app/strength`** — Try the strength tracker with the built-in workout, no plan needed. The session stays on the device.
 - **`/app/packing`** — Ultra packing list. Pick a race with a course map or type the race in; the page reads the longest gap between aid stations, the drop bags, the hours in the dark and the expected weather (Open-Meteo, no key). Start from a stock list in `lib/packing.ts`, change it in the sheet or in the chat (needs `GEMINI_API_KEY`), and download it as a spreadsheet. The list stays on the device.
 - **`/app/plan/[id]/strength`** — Strength session tracker to use mid-workout: tap sets off, log reps and weight per set, rest and work timers, notes, and a summary image for Strava. Starts with a built-in workout from `lib/strength.ts`.
@@ -29,10 +30,21 @@ Copy **`.env.example`** to **`.env`** and fill in:
 | `KV_REST_API_TOKEN` | Yes | Upstash Redis REST token. |
 | `GEMINI_API_KEY` | Yes (for AI plans) | Google Gemini API key ([aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey)); used to personalize plans from Strava data. |
 | `GEMINI_MODEL` | No | Gemini model name (default: `gemini-2.5-flash`). Override if the default is deprecated (e.g. `gemini-3-flash-preview`). |
+| `GEMINI_PLAN_MODEL` | No | A stronger model for plan generation and revision only. Default: the value of `GEMINI_MODEL`. |
 | `COOKIE_SECRET` | No | Optional; for cookie signing. If unset, `PASSKEY` is used. |
-| `GARMIN_PERSONAL_API_KEY` | No | Your [Garmin Connect personal API key](https://connect.garmin.com/app/settings/personalApiToken), for [running form](#running-form). |
+| `GARMIN_PERSONAL_API_KEY` | No | Your [Garmin Connect personal API key](https://connect.garmin.com/app/settings/personalApiToken), for [running form](#running-form) and for [Garmin recovery](#garmin-recovery) in Fitness OS. |
 | `GARMIN_PLAN_IDS` | No | Comma-separated plan ids that need `PASSKEY` to open. Other plans stay open by link. |
 | `GARMIN_TIME_ZONE` | No | IANA time zone so "today" matches your watch, e.g. `America/New_York`. Default `UTC`. |
+| `OS_PLAN_ID` | No | The plan that [Fitness OS](#fitness-os) shows and whose Strava connection it uses. Default: the first id in `GARMIN_PLAN_IDS`. |
+| `OS_STRENGTH_ID` | No | A standalone strength record (the id in `/app/strength/<id>`) to include in the Fitness OS log. |
+| `OS_TIME_ZONE` | No | IANA time zone for "today" in Fitness OS. Default: the gym class time zone, then `GARMIN_TIME_ZONE`, then `UTC`. |
+| `OS_RECOVERY_AI` | No | Set to `off` to keep [Garmin recovery](#garmin-recovery) data out of all AI prompts. The page and the rule notes still use it. |
+| `STRAVA_REFRESH_TOKEN` | No | Your own Strava refresh token. Fitness OS uses it when no plan with Strava is linked. |
+| `STREAMFIT_ACCESS_TOKEN`, `STREAMFIT_CLIENT`, `STREAMFIT_UID` | No | StreamFit option A: the three values from the Local Storage of the gym web app. |
+| `STREAMFIT_EMAIL`, `STREAMFIT_PASSWORD` | No | StreamFit option B: sign-in. The tokens are stored encrypted in Redis. With both options set, a dead token falls back to sign-in. |
+| `STREAMFIT_CHANNEL_ID` | No | The number in `go.streamfitness.live/channel/view/<id>`. Needed for the class schedule. |
+| `STREAMFIT_LEVEL` | No | Your scaling level: `performance`, `fitness_plus` or `fitness`. Default `performance`. |
+| `STREAMFIT_API_BASE` | No | StreamFit API base URL. Default `https://api.streamfit.com/api/v1`. |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | No | If set, footer shows this contact email. Otherwise shows "Open an issue in the project repository." |
 
 ## Running form
@@ -53,6 +65,106 @@ To set it up:
 The **Share** button gives you a private link that opens the page without the passkey, so you can bookmark it or send it to someone. Anyone with it can see the page and use the chat, but it doesn't open plans or admin. Changing `PASSKEY` turns it off.
 
 Runs are read only when you click that button. Only the per-run averages shown on the page are saved, in Redis. Activity files, GPS tracks and device details are never stored or sent to Gemini. Garmin keys expire after 30 days to one year, so renew yours when Garmin emails you.
+
+## Fitness OS
+
+`/app/os` is one page for the owner of the install. It joins four sources into one training log:
+
+- the run plan (today's run and the week),
+- Strava activities of all sport types,
+- gym classes from StreamFit (the class you did and the class on the schedule, with the workout text),
+- strength sessions from the in-app tracker.
+
+A gym class that your watch also saved to Strava shows as one entry, not two. The page matches them by time, or by day when the times are not available. If a match is wrong, open the entry and select **Not the same session**.
+
+The page also shows [Today's notes](#todays-notes), 8 weeks of training hours and a chat. The chat needs `GEMINI_API_KEY`. When the linked plan is in `GARMIN_PLAN_IDS`, the plan coach also sees your gym classes, your lift records and your [Garmin recovery](#garmin-recovery) data, and plans the runs around them.
+
+### Today's notes
+
+The card at the top of the page tells you what to do today. It has a headline and up to five short lines: **Run**, **Gym**, **Recovery**, **Fuel** and **Watch for**.
+
+The notes come from two steps:
+
+1. **Rules.** The page makes the notes at once, with no AI. The rules read today's planned run, today's gym class (its leg load, the strength part and the metcon of your level), the recovery reading, yesterday's and tomorrow's sessions, and the load of the week. These notes work without `GEMINI_API_KEY`. The card shows the tag `rules`.
+2. **Coach.** With `GEMINI_API_KEY` set, the page then asks the AI coach to write the same lines again with the full log as context. The card shows the tag `coach`. If the AI call fails, the rule notes stay.
+
+The rules are:
+
+- Recovery **red**: the run becomes easy or a rest day, and the class is scaled (lighter loads, a lower level).
+- Recovery **amber**: keep the session and cap the intensity (RPE 6 for the run, sub-maximal lifts).
+- Recovery **green**: train as planned.
+- A class with heavy leg work today: run easy and after the class, or move the quality run. This rule also applies on an amber day.
+- A long run tomorrow: no heavy leg work today. This rule also applies on a red or amber day.
+- A race day: the recovery reading does not change the race. The notes tell you to run your race plan and to skip the class.
+
+The coach has the instruction to make the day easier than the rules, but not harder. The app does not check the coach's text for this. For that reason the lines with the main decision stay as the rules wrote them:
+
+- On a red day and on a race day, the headline, the **Run** line and the **Gym** line come from the rules.
+- On an amber day, the headline comes from the rules.
+
+The app asks the coach one time for each set of inputs. The notes refresh when the planned run or the class changes, when your watch syncs new recovery data, or when you log a session. **Refresh** asks for new notes immediately.
+
+The notes are training guidance from your own data. They are not medical advice.
+
+### Garmin recovery
+
+With `GARMIN_PERSONAL_API_KEY` set, Fitness OS reads your recovery data from the Garmin Connect personal API. This is the same key that [running form](#running-form) uses; that section tells you how to create it.
+
+What the app reads, for each day:
+
+- HRV: the overnight average, the 7-day average, the status and your balanced range,
+- sleep: the duration, the score and the stages,
+- Body Battery: the value at wake, the high, the low, the charge and the drain,
+- resting heart rate,
+- average stress.
+
+Garmin's training readiness and training status are not in the personal API, so the app cannot read them. The app compares each value with your own baseline of the last 28 days and gives one level for the day: **Ready** (green), **Go easier** (amber), **Recover** (red) or **No watch data**. The top of Today's notes shows the level, the values and a 7-day trend. When your watch did not sync today, the card says that the data is stale, and the rules do not use it to change the day. The same applies when the watch has synced but does not have the night's data (HRV, sleep, Body Battery at wake) for today yet: resting heart rate and stress alone do not give a level.
+
+The data updates when you select **Sync**, and when the page syncs by itself. A sync reads the days from the last stored day to today (3 days at least, 28 days at most). The app keeps 90 days of these daily values in Redis.
+
+**Recovery data and the AI model.** By default, the app sends the recovery values of the last 7 days to the AI model (Google Gemini) in three places: Today's notes, the Fitness OS chat, and the coach of the linked private plan. Set `OS_RECOVERY_AI=off` to stop this. Then no AI prompt contains recovery data: the page and the rule notes still use the data, and on a red or amber day the card shows the rule notes only. Garmin's terms for the personal API put the responsibility for what you do with your data on you. Read those terms and make this choice before you connect.
+
+### Setup
+
+To set up Fitness OS:
+
+1. Set `PASSKEY`. The page and all its routes need it.
+2. Set `OS_PLAN_ID` to the id of your plan (the id in `/app/plan/<id>`). List the same id in `GARMIN_PLAN_IDS`. The page uses the Strava connection of that plan. Without a plan, set `STRAVA_REFRESH_TOKEN`.
+3. Connect StreamFit with one of these options. You can set both.
+   - **Option A, paste tokens:** sign in at your gym's StreamFit page, open DevTools > Application > Local Storage, and copy `access-token`, `client` and `uid` into `STREAMFIT_ACCESS_TOKEN`, `STREAMFIT_CLIENT` and `STREAMFIT_UID`.
+   - **Option B, sign-in:** set `STREAMFIT_EMAIL` and `STREAMFIT_PASSWORD`. The app signs in by itself, so you do not need a browser session. When a token expires, the app signs in again.
+4. Set `STREAMFIT_CHANNEL_ID` to the number in `go.streamfitness.live/channel/view/<id>`. The class schedule needs it.
+5. Redeploy, open `/app/os` and enter the passkey.
+6. Under **Connections**, select **Import gym history**. The import reads all your attended classes in steps and shows its progress. If it stops, select the button again; it continues from the saved position.
+7. Optional, for [Garmin recovery](#garmin-recovery): set `GARMIN_PERSONAL_API_KEY`. Set `OS_RECOVERY_AI=off` if you do not want the recovery values in AI prompts. Then select **Sync** on the page.
+
+Routes (all need the passkey cookie):
+
+| Route | Use |
+|-------|-----|
+| `/app/os` | The page. |
+| `POST /api/os/sync` | Syncs Strava, does a short gym sync and reads the Garmin recovery data. The page calls it when the data is older than 3 hours and when you select **Sync**. |
+| `POST /api/os/gym/sync` | One step of the gym history import. |
+| `GET /api/os/log?before=YYYY-MM-DD` | One older page of the log (28 days). |
+| `POST /api/os/links` | Stores or removes a "not the same session" decision. |
+| `POST /api/os/brief` | Returns Today's notes. It calls the AI only when the inputs of the notes changed, or when you select **Refresh**. |
+| `POST /api/os/recovery` | Reads the recovery data from Garmin, then returns the data that the page shows. |
+| `POST` / `DELETE /api/os/chat` | Sends a message to the coach, or clears the thread. |
+
+Privacy:
+
+- The page is for the owner only. It does not open by a share link.
+- From StreamFit the app stores only your own classes: the class name, the time and the workout text. It never stores coach notes or the scores of other members.
+- Gym text is stored and shown as plain text. HTML, images and links are removed.
+- StreamFit tokens from a sign-in are stored encrypted in Redis.
+- Garmin recovery data is health data. It is stored in your own Redis, shown only behind `PASSKEY`, and sent to the AI model unless `OS_RECOVERY_AI=off`. See [Garmin recovery](#garmin-recovery).
+- Lift records come from your own gym account. The app sends them to the AI model with the gym classes.
+
+Limits:
+
+- StreamFit has no public API and no OAuth. The connector uses the session of your own account, so it can break without notice. Check that the terms of your gym platform permit this use before you connect.
+- There is no scheduled sync. The data updates when you open the page or select **Sync**.
+- Pasted tokens (option A) expire after some weeks. The page then tells you to paste new values. With option B set, the app signs in again by itself.
 
 ## What is KV? Storage (Redis)
 
