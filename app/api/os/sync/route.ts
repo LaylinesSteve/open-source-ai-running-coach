@@ -13,7 +13,7 @@ import {
   type StravaSyncResult,
 } from '@/lib/os-types';
 import { countAttempt, hasStore } from '@/lib/store';
-import { StreamfitError, streamfitConfigured, syncGym } from '@/lib/streamfit';
+import { StreamfitError, streamfitConfigured, streamfitSetupError, syncGym } from '@/lib/streamfit';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -29,6 +29,14 @@ function toPart<T extends object>(settled: PromiseSettledResult<T | 'locked'>, f
   return e instanceof StreamfitError ? { ok: false, error, code: e.code } : { ok: false, error };
 }
 
+/** The gym part when no sync can start: not set up, or only the email sign-in values (StreamFit's sign-in needs a captcha). */
+function gymOff(): OsSyncPart<GymSyncResult> {
+  const setup = streamfitSetupError();
+  return setup.code === 'not_configured'
+    ? { ok: false, error: 'StreamFit is not set up.', code: 'not_configured' }
+    : { ok: false, error: setup.message, code: setup.code };
+}
+
 /** Sync the sources. One failed source does not fail the other, so the answer is always 200. */
 export async function POST(request: Request) {
   if (!(await hasAccess())) return NextResponse.json({ error: 'Enter your passkey to continue.' }, { status: 401 });
@@ -41,7 +49,7 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as OsSyncRequest | null;
   const today = await osToday(body?.today);
 
-  const gymOn = streamfitConfigured() !== null;
+  const gymOn = (await streamfitConfigured()) !== null;
   const [stravaDone, gymDone, recoveryDone] = await Promise.allSettled([
     syncOwnerStrava(),
     // A light sync: the history import has its own route and its own budget.
@@ -53,7 +61,7 @@ export async function POST(request: Request) {
   const strava = toPart<StravaSyncResult>(stravaDone, 'Strava sync failed.');
   const gym: OsSyncPart<GymSyncResult> =
     gymDone.status === 'fulfilled' && gymDone.value === null
-      ? { ok: false, error: 'StreamFit is not set up.', code: 'not_configured' }
+      ? gymOff()
       : toPart<GymSyncResult>(gymDone as PromiseSettledResult<GymSyncResult | 'locked'>, 'Gym sync failed.');
 
   const response: OsSyncResponse = { ok: true, syncedAt: new Date().toISOString(), strava, gym };

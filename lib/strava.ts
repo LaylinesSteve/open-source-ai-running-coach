@@ -118,7 +118,10 @@ export async function fetchStravaActivities(
     );
     if (!res.ok) {
       // A strict caller must not store a partial list as if it were complete.
-      if (options?.strict) throw new Error('Strava activities request failed (' + res.status + ')');
+      // The status goes with the error, so a caller can tell an auth failure from the other failures.
+      if (options?.strict) {
+        throw Object.assign(new Error('Strava activities request failed (' + res.status + ')'), { status: res.status });
+      }
       break;
     }
     const data = await res.json();

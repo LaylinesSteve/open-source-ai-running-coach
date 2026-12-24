@@ -98,9 +98,24 @@ export function recoveryAiOn(): boolean {
   return process.env.OS_RECOVERY_AI?.trim().toLowerCase() !== 'off';
 }
 
-/** The recovery block for a prompt. Empty when there is no data, or when OS_RECOVERY_AI is off. */
+/** What the model gets on a day with no reading. No numbers: one signal alone is not a reading, and the model must not read it as one. */
+const NO_READING_BLOCK = [
+  "=== RECOVERY (from the athlete's own watch; one input, not an order) ===",
+  'No complete watch data for today.',
+].join('\n');
+
+/** The watch gave data, but not enough for a level today. This is not a reason to change the day. */
+function unknownReading(r: RecoverySnapshot | undefined): boolean {
+  return !!r?.configured && r.assessment?.level === 'unknown';
+}
+
+/**
+ * The recovery block for a prompt. Empty when there is no data, or when OS_RECOVERY_AI is off.
+ * With the level 'unknown' the block says only that the data is not complete.
+ */
 function recoveryBlock(r: RecoverySnapshot | undefined): string {
   if (!r || !recoveryAiOn()) return '';
+  if (unknownReading(r)) return NO_READING_BLOCK;
   try {
     return recoveryLines(Array.isArray(r.recent) ? r.recent : [], r.assessment).trim();
   } catch {
@@ -472,14 +487,16 @@ function num(value: number | undefined): string {
 export function notesSignature(s: OsNotesInput): string {
   const p = s.plannedToday;
   const a = s.recovery?.assessment;
-  // The stale reading is yesterday's row, so its values are the key values then.
-  const row = s.recovery?.today ?? (a?.stale ? s.recovery?.recent?.find((d) => d.date === a.date) : undefined);
+  // The row that the reading used: yesterday's row for a stale reading, else today's row.
+  const row = a?.stale ? s.recovery?.recent?.find((d) => d.date === a.date) : s.recovery?.today;
+  // Today's resting heart rate changes through the day. It is an input only when the reading has it as a signal.
+  const restingHr = a?.signals?.some((sig) => sig.key === 'restingHr') ? num(row?.restingHr) : '';
   return [
     s.today,
     p ? `${p.dist}${p.long ? ':L' : ''}:${shortHash(p.notes ?? '')}` : '',
     s.gymToday ? `${s.gymToday.id}:${s.gymToday.detail}:${s.gymToday.attended ? 1 : 0}` : '',
     a ? `${a.level}${a.stale ? ':stale' : ''}` : '',
-    [num(row?.hrv?.lastNightAvg), num(row?.sleep?.seconds), num(row?.bodyBattery?.atWake), num(row?.restingHr)].join(','),
+    [num(row?.hrv?.lastNightAvg), num(row?.sleep?.seconds), num(row?.bodyBattery?.atWake), restingHr].join(','),
     s.entries.filter((e) => e.date === s.today).length,
     // With no training load the signature has no extra part, so it is the same as before the load model.
     // In warm-up the form number has no effect on the notes, so it stays out.
@@ -838,7 +855,39 @@ Rules:
 - When the TODAY section says "Race day: yes", the athlete races today. The recovery reading and the training load do not change the race: do not tell the athlete to skip, shorten, move or slow the race because of the watch data or the training load, and do not add a class or a session before it.
 - Look at yesterday, tomorrow and the week before you write: a long run tomorrow, heavy legs yesterday, or a week that is already above the usual load changes today.
 - When the context has no RECOVERY section, do not mention the watch or recovery data, and return null for "recovery".
+- When the RECOVERY section says "No complete watch data for today", the watch gives no reading for today. Say that in one sentence in "recovery". Do not make the day easier, shorter or a rest day because of watch data, do not tell the athlete to skip a session because of it, and give no watch numbers.
 - Do not repeat one sentence in two fields.`;
+
+/**
+ * Text that tells the athlete to rest or to skip a session. It is wide on purpose: a wrong match only puts the rule
+ * text in the place of the model's text. A rest between sets ("rest 2 min", "90 s rest", "rest as needed"),
+ * "the rest of the day", "resting HR" and the drill "A-skips" do not match.
+ */
+const REST_ADVICE = new RegExp(
+  [
+    'rest\\s+days?\\b',
+    'day\\s+off',
+    'off\\s+day',
+    'recovery\\s+day',
+    'recover\\s+today',
+    'take\\s+(?:a|the|today|it)\\s+(?:\\w+\\s+){0,2}(?:rest|off)\\b',
+    // "rest" and "resting" in any place: "prioritize rest", "a day of rest", "consider resting today".
+    '(?<!\\d\\s?(?:s|secs?|seconds?|mins?|minutes?)?\\s)(?<!\\bthe\\s)\\brest(?:ing)?\\b(?!\\s+(?:of\\b|as\\b|\\d|for\\s+\\d|between|until|when|well|periods?|intervals?|hr\\b|heart|pulse))',
+    '(?<![-\\w])skip(?:ping|ped)?\\b',
+    'sit\\s+(?:this|it|today)\\s+(?:\\w+\\s+)?out',
+    'no\\s+(?:run|running|training|class|gym|workout|session|exercise)\\b',
+    '(?:do\\s+not|don.?t)\\s+(?:run|train|go|lift)\\b',
+    // "Avoid running today", "postpone today's long run", "hold off on the class".
+    '(?:avoid|postpone|reschedule|hold\\s+off\\s+on|pass\\s+on|forgo|drop|miss)\\s+(?:(?:the|your|this|that|both|any|today.?s|tonight.?s)\\s+(?:\\w+\\s+)?)?(?:run|running|training|class|gym|workout|session|crossfit|lifting)\\b',
+    'cancel',
+    'stay\\s+home',
+  ].join('|'),
+  'i'
+);
+
+function saysRest(text: string | undefined): boolean {
+  return !!text && REST_ADVICE.test(text);
+}
 
 function cleanField(value: unknown, max: number): string | undefined {
   if (typeof value !== 'string') return undefined;
@@ -909,11 +958,19 @@ export async function todayNotes(s: OsNotesInput): Promise<TodayNotes> {
     // On a day when the training load asks for an easier day, the same lines stay, so the coach cannot make it harder.
     const level = lowRecovery(s);
     const keepLines = level === 'red' || isRaceDay(s) || loadAsksEasier(s);
-    if (keepLines || level === 'amber') notes.headline = rules.headline;
+    // A day with no reading ('unknown') is not a rest day because of the watch: the model's text for the headline,
+    // the run, the gym and the recovery line stays out when it says to rest or skip, and the rule text is shown.
+    // The test is the plan, not the rule text: a rule line can contain "skip" or "rest" from the gym programme.
+    // On a day with no run and no class on the plan, rest text takes no session away, so it stays.
+    const noReading = unknownReading(s.recovery);
+    const freeDay = !runView(s.plannedToday) && !s.gymToday;
+    const guarded = (text: string | undefined) => (noReading && !freeDay && saysRest(text) ? undefined : text);
+    if (keepLines || level === 'amber' || !guarded(headline)) notes.headline = rules.headline;
     // A run or gym line needs a run or a class in the rule notes, so the coach cannot invent a session.
-    const run = rules.run ? (keepLines ? undefined : cleanField(o.run, NOTE_MAX.field)) ?? rules.run : undefined;
-    const gym = rules.gym ? (keepLines ? undefined : cleanField(o.gym, NOTE_MAX.field)) ?? rules.gym : undefined;
-    const recovery = withRecovery && rules.recovery ? cleanField(o.recovery, NOTE_MAX.field) ?? rules.recovery : rules.recovery;
+    const run = rules.run ? (keepLines ? undefined : guarded(cleanField(o.run, NOTE_MAX.field))) ?? rules.run : undefined;
+    const gym = rules.gym ? (keepLines ? undefined : guarded(cleanField(o.gym, NOTE_MAX.field))) ?? rules.gym : undefined;
+    const recovery =
+      withRecovery && rules.recovery ? guarded(cleanField(o.recovery, NOTE_MAX.field)) ?? rules.recovery : rules.recovery;
     const fuel = cleanField(o.fuel, NOTE_MAX.field) ?? rules.fuel;
     const watch = cleanField(o.watch, NOTE_MAX.field) ?? rules.watch;
     if (run) notes.run = run;

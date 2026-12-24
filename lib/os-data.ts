@@ -40,7 +40,7 @@ import {
 } from '@/lib/os-types';
 import type { RecoverySnapshot } from '@/lib/recovery-types';
 import { getJson, getPlan, getStrengthRecord, hasStore, setJson, type PlanRecord, type StrengthRecord } from '@/lib/store';
-import { streamfitChannelId, streamfitConfigured } from '@/lib/streamfit';
+import { streamfitAuthSource, streamfitChannelId, streamfitSignInOnly } from '@/lib/streamfit';
 import { addDaysYmd, buildTrainingLog, mondayOf, toStrengthEntries, weeklyLoad } from '@/lib/training-log';
 import {
   addDaysCalendar,
@@ -292,7 +292,11 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
 
   const attendedToday = all.find((e) => e.date === today && e.kind === 'gym' && e.gym)?.gym;
 
-  const configured = await soft(() => streamfitConfigured(), null);
+  // 'saved': the token that the bookmark stored. It is used before the env values.
+  const authSource = await soft(() => streamfitAuthSource(), null);
+  const configured = authSource ? ('token' as const) : null;
+  // Only the old email sign-in values are set: Connections explains why that sign-in cannot work.
+  const signInOnly = !configured && (await soft(() => streamfitSignInOnly(), false));
   const channel = await soft(() => streamfitChannelId() !== null, false);
   const stravaSource =
     stravaState?.source ??
@@ -324,6 +328,9 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
       aiEnabled: !!process.env.GEMINI_API_KEY,
       gym: {
         configured,
+        ...(authSource === 'saved' ? { saved: true } : {}),
+        ...(signInOnly ? { signInOnly: true } : {}),
+        ...(gymState.tokenExpiresAt ? { tokenExpiresAt: gymState.tokenExpiresAt } : {}),
         channel,
         lastSyncAt: gymState.lastSyncAt,
         stored: gymState.stored ?? 0,

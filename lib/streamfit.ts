@@ -14,12 +14,9 @@ import {
   setGymUpcoming,
   withOsLock,
 } from '@/lib/os-store';
-import { countAttempt } from '@/lib/store';
 import {
   GYM_SYNC,
-  OS_COUNTERS,
   OS_DATE_RE,
-  OS_LIMITS,
   STREAMFIT_DEFAULT_API_BASE,
   type GymClass,
   type GymSyncResult,
@@ -31,7 +28,12 @@ import {
 /**
  * StreamFit gym connector for the owner's own account. StreamFit has no public API,
  * so the requests run in sequence, with a pause, inside a small budget.
- * No token, email or password goes into a log line, an error message or a response.
+ * Auth is the token of the owner's own browser session (access-token, client, uid).
+ * The Connect StreamFit bookmark sends it to the app (saveGymTokens), which stores it sealed in Redis.
+ * The three STREAMFIT env values are the other way. A stored token is used before the env values.
+ * The connector has no sign-in: StreamFit's sign-in (email or phone, PIN) needs a captcha token,
+ * and this app does not get, pass or bypass a captcha.
+ * No token goes into a log line, an error message or a response.
  */
 
 export class StreamfitError extends Error {
@@ -47,11 +49,11 @@ export class StreamfitError extends Error {
 }
 
 const MSG = {
-  notConfigured: 'StreamFit is not set up. Add the STREAMFIT values to your environment.',
-  authExpired: 'StreamFit sign-in expired. Paste new values, or set the email and password.',
-  signinFailed: 'StreamFit did not accept the email and password. Check STREAMFIT_EMAIL and STREAMFIT_PASSWORD.',
-  signinLimited: 'Too many StreamFit sign-ins in one hour. Try again later.',
-  signinShape: 'StreamFit sign-in gave an answer that the connector does not know. Paste the token values as an alternative.',
+  notConfigured: 'StreamFit is not connected. Use the Connect StreamFit bookmark. The steps are under Connections.',
+  signinUnsupported:
+    'StreamFit sign-in needs a captcha, so the app cannot sign in with an email and PIN. Use the Connect StreamFit bookmark. The steps are under Connections.',
+  authExpired: 'The StreamFit token has expired or was signed out. Connect again with the bookmark. The steps are under Connections.',
+  tokenRejected: 'StreamFit did not accept this token. Sign in on the StreamFit site again, then click the bookmark again.',
   rateLimited: 'StreamFit asked for a pause. Progress is saved. Try again in some minutes.',
   upstream: 'StreamFit did not answer. Progress is saved. Try again later.',
   shape: 'StreamFit gave an answer that the connector does not know.',
@@ -69,15 +71,39 @@ function envTokens(): StreamfitTokens | null {
   return accessToken && client && uid ? { accessToken, client, uid } : null;
 }
 
-function hasPassword(): boolean {
-  return !!(env('STREAMFIT_EMAIL') && env('STREAMFIT_PASSWORD'));
+/**
+ * Where the token of the next sync comes from. 'saved' is the live token in Redis (the bookmark stores it);
+ * it is used before the three env values ('env'). null: a sync cannot start.
+ */
+export async function streamfitAuthSource(): Promise<'saved' | 'env' | null> {
+  try {
+    const auth = await getGymAuth();
+    const expired = typeof auth?.expiry === 'number' && auth.expiry * 1000 <= Date.now();
+    if (auth?.sealed && !expired) return 'saved';
+  } catch {
+    // No store, so no stored token.
+  }
+  return envTokens() ? 'env' : null;
 }
 
-export function streamfitConfigured(): 'token' | 'password' | 'both' | null {
-  const token = !!envTokens();
-  const password = hasPassword();
-  if (token && password) return 'both';
-  return token ? 'token' : password ? 'password' : null;
+/**
+ * 'token' when a sync can start: a stored token is still live, or the three env values are set.
+ * The old email sign-in values do not count.
+ */
+export async function streamfitConfigured(): Promise<'token' | null> {
+  return (await streamfitAuthSource()) ? 'token' : null;
+}
+
+/** The old email sign-in values are set and the token values are not. That sign-in cannot work (captcha). */
+export function streamfitSignInOnly(): boolean {
+  return !envTokens() && !!(env('STREAMFIT_EMAIL') || env('STREAMFIT_PASSWORD'));
+}
+
+/** The error of a sync that cannot start. With only the sign-in values, it explains the captcha. */
+export function streamfitSetupError(): StreamfitError {
+  return streamfitSignInOnly()
+    ? new StreamfitError('signin_unsupported', MSG.signinUnsupported)
+    : new StreamfitError('not_configured', MSG.notConfigured);
 }
 
 export function streamfitChannelId(): string | null {
@@ -127,6 +153,8 @@ interface Session {
   source: AuthSource;
   /** Epoch seconds, from the 'expiry' header. */
   expiry?: number;
+  /** The sealed text of this session in os:gym:auth. Absent: this session is not stored. */
+  sealed?: string;
 }
 
 interface Ctx {
@@ -138,8 +166,6 @@ interface Ctx {
   session: Session | null;
   /** Methods that failed in this call. A method is tried one time. */
   dropped: Set<AuthSource>;
-  signedIn: boolean;
-  lastSource: AuthSource | null;
 }
 
 type ApiResult = { kind: 'ok'; body: unknown } | { kind: 'budget' } | { kind: 'missing'; status: number };
@@ -148,7 +174,7 @@ function budgetLeft(ctx: Ctx): boolean {
   return ctx.budget.requests > 0 && Date.now() < ctx.budget.deadline;
 }
 
-async function send(ctx: Ctx, path: string, init: RequestInit): Promise<Response> {
+async function send(ctx: Pick<Ctx, 'base' | 'budget' | 'sent'>, path: string, init: RequestInit): Promise<Response> {
   if (ctx.sent > 0) await sleep(GYM_SYNC.gapMs);
   ctx.sent += 1;
   ctx.budget.requests -= 1;
@@ -167,46 +193,64 @@ async function send(ctx: Ctx, path: string, init: RequestInit): Promise<Response
   }
 }
 
+/** An expiry value as epoch seconds. undefined when the value is not a time. */
+function expirySeconds(value: number | undefined): number | undefined {
+  if (value === undefined || !Number.isFinite(value) || value <= 0) return undefined;
+  // A value this large is in milliseconds.
+  return Math.floor(value > 1e11 ? value / 1000 : value);
+}
+
+/** The 'expiry' header of devise_token_auth: epoch seconds. undefined when the answer has none. */
 function headerExpiry(res: Response): number | undefined {
-  const value = Number(res.headers.get('expiry'));
-  return Number.isFinite(value) && value > 0 ? value : undefined;
+  const raw = res.headers.get('expiry')?.trim();
+  return expirySeconds(raw ? Number(raw) : undefined);
+}
+
+function authHeaders(session: Session): Record<string, string> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'access-token': session.tokens.accessToken,
+    client: session.tokens.client,
+    uid: session.tokens.uid,
+    'token-type': 'Bearer',
+  };
+  if (session.expiry) headers.expiry = String(session.expiry);
+  return headers;
+}
+
+/** The JSON body of an answer. A cut connection is an upstream error. A body that is not JSON is a shape error. */
+async function readJson(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch (e) {
+    if (e instanceof SyntaxError) throw new StreamfitError('shape', MSG.shape, res.status);
+    throw new StreamfitError('upstream', MSG.upstream, res.status);
+  }
 }
 
 async function saveSession(session: Session): Promise<void> {
+  const sealed = sealToken(JSON.stringify(session.tokens));
   await setGymAuth({
-    sealed: sealToken(JSON.stringify(session.tokens)),
+    sealed,
     ...(session.expiry ? { expiry: session.expiry } : {}),
     savedAt: new Date().toISOString(),
   });
+  session.sealed = sealed;
 }
 
-async function signIn(ctx: Ctx): Promise<Session> {
-  if ((await countAttempt(OS_COUNTERS.signIn, 3600)) > OS_LIMITS.signInPerHour) {
-    throw new StreamfitError('signin_limited', MSG.signinLimited);
+/**
+ * Keep the end of life of the token in use, for the Connections panel.
+ * An answer with no 'expiry' header changes nothing for the same token. For another token the old date goes.
+ */
+function trackExpiry(state: GymSyncState, session: Session): void {
+  const mark = tokenMark(session.tokens);
+  if (session.expiry) {
+    state.tokenExpiresAt = new Date(session.expiry * 1000).toISOString();
+    state.tokenExpiresMark = mark;
+  } else if (state.tokenExpiresMark !== mark) {
+    delete state.tokenExpiresAt;
+    delete state.tokenExpiresMark;
   }
-  ctx.signedIn = true;
-  // NOT verified: the path and the body are the devise_token_auth defaults.
-  const res = await send(ctx, '/auth/sign_in', {
-    method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: env('STREAMFIT_EMAIL'), password: env('STREAMFIT_PASSWORD') }),
-  });
-  // The body can contain account data. It is not read.
-  await res.body?.cancel().catch(() => {});
-  if (res.status === 401 || res.status === 403 || res.status === 422) {
-    throw new StreamfitError('signin_failed', MSG.signinFailed, res.status);
-  }
-  if (res.status === 429) throw new StreamfitError('rate_limited', MSG.rateLimited, 429);
-  if (res.status >= 500) throw new StreamfitError('upstream', MSG.upstream, res.status);
-  const accessToken = res.headers.get('access-token')?.trim() ?? '';
-  const client = res.headers.get('client')?.trim() ?? '';
-  const uid = res.headers.get('uid')?.trim() ?? '';
-  if (!res.ok || !accessToken || !client || !uid) {
-    throw new StreamfitError('signin_shape', MSG.signinShape, res.status);
-  }
-  const session: Session = { tokens: { accessToken, client, uid }, source: 'cache', expiry: headerExpiry(res) };
-  await saveSession(session);
-  return session;
 }
 
 async function cachedSession(): Promise<Session | null> {
@@ -223,6 +267,7 @@ async function cachedSession(): Promise<Session | null> {
       tokens: { accessToken: tokens.accessToken, client: tokens.client, uid: tokens.uid },
       source: 'cache',
       expiry: auth.expiry,
+      sealed: auth.sealed,
     };
   } catch {
     // An expired cache, or one sealed with an old secret, is of no use.
@@ -231,9 +276,9 @@ async function cachedSession(): Promise<Session | null> {
   }
 }
 
-/** The next auth method that did not fail: stored sign-in tokens, then the pasted tokens, then a new sign-in. */
+/** The next auth method that did not fail: the stored token, then the pasted tokens. There is no sign-in. */
 async function nextSession(ctx: Ctx): Promise<Session> {
-  if (!ctx.dropped.has('cache') && !ctx.signedIn) {
+  if (!ctx.dropped.has('cache')) {
     const cached = await cachedSession();
     if (cached) return cached;
   }
@@ -241,7 +286,6 @@ async function nextSession(ctx: Ctx): Promise<Session> {
   if (pasted && !ctx.dropped.has('env') && ctx.state.envTokenDead !== tokenMark(pasted)) {
     return { tokens: pasted, source: 'env' };
   }
-  if (hasPassword() && !ctx.signedIn) return signIn(ctx);
   throw new StreamfitError('auth_expired', MSG.authExpired, 401);
 }
 
@@ -251,10 +295,16 @@ async function dropSession(ctx: Ctx): Promise<void> {
   ctx.session = null;
   if (!session) return;
   ctx.dropped.add(session.source);
-  // The stored copy is this session, or a newer token of it (see adoptToken), so it is of no use now.
-  await setGymAuth(null);
+  // The stored copy of this session is of no use now. Another stored token stays: the owner can save
+  // a new one with the bookmark while this sync runs.
+  if (session.sealed && (await getGymAuth())?.sealed === session.sealed) await setGymAuth(null);
   const pasted = envTokens();
   if (session.source === 'env' && pasted) ctx.state.envTokenDead = tokenMark(pasted);
+  // The end date of a dead token must not show as "valid until".
+  if (ctx.state.tokenExpiresMark === tokenMark(session.tokens)) {
+    delete ctx.state.tokenExpiresAt;
+    delete ctx.state.tokenExpiresMark;
+  }
 }
 
 /**
@@ -263,15 +313,20 @@ async function dropSession(ctx: Ctx): Promise<void> {
  * reads os:gym:auth first.
  */
 async function adoptToken(session: Session, res: Response): Promise<void> {
+  if (takeNewToken(session, res)) await saveSession(session);
+}
+
+/** Put the newer token of a response into the session. false when the response has none. */
+function takeNewToken(session: Session, res: Response): boolean {
   const next = res.headers.get('access-token')?.trim();
-  if (!res.ok || !next || next === session.tokens.accessToken) return;
+  if (!res.ok || !next || next === session.tokens.accessToken) return false;
   session.tokens = {
     accessToken: next,
     client: res.headers.get('client')?.trim() || session.tokens.client,
     uid: res.headers.get('uid')?.trim() || session.tokens.uid,
   };
   session.expiry = headerExpiry(res) ?? session.expiry;
-  await saveSession(session);
+  return true;
 }
 
 /**
@@ -280,20 +335,11 @@ async function adoptToken(session: Session, res: Response): Promise<void> {
  */
 async function api(ctx: Ctx, path: string): Promise<ApiResult> {
   if (!budgetLeft(ctx)) return { kind: 'budget' };
-  // Three methods exist, so three attempts is the maximum.
-  for (let attempt = 0; attempt < 3; attempt++) {
+  // Two methods exist, so two attempts is the maximum.
+  for (let attempt = 0; attempt < 2; attempt++) {
     if (!ctx.session) ctx.session = await nextSession(ctx);
     const session = ctx.session;
-    ctx.lastSource = session.source;
-    const headers: Record<string, string> = {
-      Accept: 'application/json',
-      'access-token': session.tokens.accessToken,
-      client: session.tokens.client,
-      uid: session.tokens.uid,
-      'token-type': 'Bearer',
-    };
-    if (session.expiry) headers.expiry = String(session.expiry);
-    const res = await send(ctx, path, { method: 'GET', headers });
+    const res = await send(ctx, path, { method: 'GET', headers: authHeaders(session) });
 
     if (res.status === 401) {
       await res.body?.cancel().catch(() => {});
@@ -307,15 +353,10 @@ async function api(ctx: Ctx, path: string): Promise<ApiResult> {
       return { kind: 'missing', status: res.status };
     }
     await adoptToken(session, res);
-    let body: unknown;
-    try {
-      body = await res.json();
-    } catch (e) {
-      // A cut connection is an upstream error. A body that is not JSON is a shape error.
-      if (e instanceof SyntaxError) throw new StreamfitError('shape', MSG.shape, res.status);
-      throw new StreamfitError('upstream', MSG.upstream, res.status);
-    }
-    return { kind: 'ok', body };
+    // Each answer with auth carries the 'expiry' header. A server-side fetch reads it; a browser often cannot.
+    session.expiry = headerExpiry(res) ?? session.expiry;
+    trackExpiry(ctx.state, session);
+    return { kind: 'ok', body: await readJson(res) };
   }
   throw new StreamfitError('auth_expired', MSG.authExpired, 401);
 }
@@ -347,11 +388,16 @@ async function getUserId(ctx: Ctx): Promise<number | null> {
   const result = await api(ctx, '/auth/validate_token');
   if (result.kind === 'budget') return null;
   if (result.kind === 'missing') throw shapeError(result);
-  const body = result.body;
+  const id = userIdOf(result.body);
+  if (id === null) throw shapeError(null);
+  return id;
+}
+
+/** The user id in the body of GET /auth/validate_token. null when the body has none. */
+function userIdOf(body: unknown): number | null {
   const raw = isObj(body) ? (isObj(body.data) ? body.data.id : body.id) : undefined;
   const id = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
-  if (typeof id !== 'number' || !Number.isFinite(id)) throw shapeError(null);
-  return id;
+  return typeof id === 'number' && Number.isFinite(id) ? id : null;
 }
 
 /** The next page of a list. null at the end. The fallback is for an answer without pagination data. */
@@ -399,8 +445,6 @@ async function runSync(opts: { today: string; light?: boolean }): Promise<GymSyn
     sent: 0,
     session: null,
     dropped: new Set(),
-    signedIn: false,
-    lastSource: null,
   };
 
   const months = new Map<string, GymClass[]>();
@@ -648,7 +692,6 @@ async function runSync(opts: { today: string; light?: boolean }): Promise<GymSyn
   if (fatal) throw fatal;
 
   if (!upcomingKnown) upcomingCount = (await getGymUpcoming())?.classes?.length ?? 0;
-  const fromToken = ctx.lastSource ? ctx.lastSource === 'env' : streamfitConfigured() !== 'password';
   return {
     added,
     detailed,
@@ -658,7 +701,7 @@ async function runSync(opts: { today: string; light?: boolean }): Promise<GymSyn
     backfillDone: state.backfill.done,
     upcoming: upcomingCount,
     done: state.backfill.done && state.pendingDetails === 0,
-    auth: fromToken ? 'token' : 'password',
+    auth: 'token',
     ...(warning ? { warning } : {}),
   };
 }
@@ -668,6 +711,84 @@ async function runSync(opts: { today: string; light?: boolean }): Promise<GymSyn
  * 'locked' means another gym sync runs now.
  */
 export async function syncGym(opts: { today: string; light?: boolean }): Promise<GymSyncResult | 'locked'> {
-  if (!streamfitConfigured()) throw new StreamfitError('not_configured', MSG.notConfigured);
+  if (!(await streamfitConfigured())) throw streamfitSetupError();
   return withOsLock('gym', () => runSync(opts));
+}
+
+// ---- Connect and disconnect (the bookmark) ----
+
+/** Tries to get the sync lock before the state is written without it, and the pause between two tries. */
+const TOKEN_LOCK = { tries: 5, waitMs: 2000 } as const;
+
+/**
+ * Check the token values of the owner's StreamFit browser session, then store them sealed in Redis.
+ * The check is one request: GET /auth/validate_token. A 401 throws 'auth_expired' and stores nothing.
+ * A stored token is used before the env values. `expiry` is epoch seconds, from the web app; the header of the answer wins.
+ */
+export async function saveGymTokens(
+  input: StreamfitTokens & { expiry?: number }
+): Promise<{ tokenExpiresAt?: string; userId?: number }> {
+  const session: Session = {
+    tokens: { accessToken: input.accessToken, client: input.client, uid: input.uid },
+    source: 'cache',
+    expiry: expirySeconds(input.expiry),
+  };
+  const net = { base: apiBase(), budget: { requests: 1, deadline: Date.now() + GYM_SYNC.requestTimeoutMs }, sent: 0 };
+  const res = await send(net, '/auth/validate_token', { method: 'GET', headers: authHeaders(session) });
+  if (res.status === 401) {
+    await res.body?.cancel().catch(() => {});
+    throw new StreamfitError('auth_expired', MSG.tokenRejected, 401);
+  }
+  if (res.status === 429) throw new StreamfitError('rate_limited', MSG.rateLimited, 429);
+  if (res.status >= 500) throw new StreamfitError('upstream', MSG.upstream, res.status);
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => {});
+    throw new StreamfitError('shape', MSG.shape, res.status);
+  }
+  // A 200 without the user is not the answer of validate_token, so nothing is stored.
+  const userId = userIdOf(await readJson(res));
+  if (userId === null) throw new StreamfitError('shape', MSG.shape, res.status);
+
+  // StreamFit can give a newer token in the answer. That token is the one to store.
+  takeNewToken(session, res);
+  // The token is live, so an end date in the past is wrong data and is not kept.
+  const live = [headerExpiry(res), session.expiry].find((sec) => sec !== undefined && sec * 1000 > Date.now());
+  session.expiry = live;
+
+  const write = async () => {
+    await saveSession(session);
+    const state = await getGymState();
+    // The env values get a new try, and the old error was of the old token.
+    delete state.envTokenDead;
+    delete state.lastError;
+    state.userId = userId;
+    trackExpiry(state, session);
+    await setGymState(state);
+  };
+  // A sync that runs now writes its own copy of the state at its end, so this write waits for the sync lock.
+  // After the last try it writes without the lock: the token must not be lost.
+  for (let attempt = 1; ; attempt++) {
+    if ((await withOsLock('gym', write)) !== 'locked') break;
+    if (attempt >= TOKEN_LOCK.tries) {
+      await write();
+      break;
+    }
+    await sleep(TOKEN_LOCK.waitMs);
+  }
+
+  return {
+    ...(session.expiry ? { tokenExpiresAt: new Date(session.expiry * 1000).toISOString() } : {}),
+    userId,
+  };
+}
+
+/** Remove the stored token ("Disconnect"). The env values stay in use when they are set. */
+export async function clearGymTokens(): Promise<void> {
+  await setGymAuth(null);
+  const state = await getGymState();
+  if (!state.tokenExpiresAt && !state.tokenExpiresMark) return;
+  // The end date was of the removed token. The next sync sets it again for the token in use.
+  delete state.tokenExpiresAt;
+  delete state.tokenExpiresMark;
+  await setGymState(state);
 }

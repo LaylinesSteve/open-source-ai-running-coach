@@ -4,10 +4,14 @@
  */
 import {
   RECOVERY_LIMITS,
+  RECOVERY_SOURCE_KEYS,
+  type RecoveryAnswerInfo,
   type RecoveryAssessment,
   type RecoveryDay,
   type RecoveryLevel,
   type RecoverySignal,
+  type RecoverySourceKey,
+  type RecoverySources,
 } from '@/lib/recovery-types';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -143,14 +147,16 @@ function batterySignal(day: RecoveryDay): RecoverySignal | null {
   return { key: 'bodyBattery', value: String(Math.round(atWake)), level };
 }
 
-function restingHrSignal(day: RecoveryDay, days: RecoveryDay[]): RecoverySignal | null {
+/** current: the row is the day in progress. Its resting heart rate can still change, so alone it is never red. */
+function restingHrSignal(day: RecoveryDay, days: RecoveryDay[], current: boolean): RecoverySignal | null {
   if (day.restingHr === undefined) return null;
   const value = `${Math.round(day.restingHr)} bpm`;
   const personal = day.restingHr7d === undefined ? baseline(days, day.date, (d) => d.restingHr) : undefined;
   const base = day.restingHr7d ?? personal;
   if (base === undefined) return { key: 'restingHr', value, level: 'unknown' };
   const diff = day.restingHr - base;
-  const level: RecoveryLevel = diff >= RULES.restingHrRed ? 'red' : diff >= RULES.restingHrAmber ? 'amber' : 'green';
+  const level: RecoveryLevel =
+    diff >= RULES.restingHrRed && !current ? 'red' : diff >= RULES.restingHrAmber ? 'amber' : 'green';
   const window = day.restingHr7d !== undefined ? '7-day' : `${RECOVERY_LIMITS.baselineDays}-day`;
   return { key: 'restingHr', value, compare: `${signed(diff, ' bpm')} vs ${window}`, level };
 }
@@ -162,13 +168,18 @@ function stressSignal(day: RecoveryDay): RecoverySignal | null {
   return { key: 'stress', value: String(Math.round(day.stressAvg)), compare: 'day average, 0-100', level };
 }
 
-function signalsOf(day: RecoveryDay, days: RecoveryDay[]): RecoverySignal[] {
+/**
+ * current: the row is the day in progress. Its resting heart rate and stress are part-day values until the day ends.
+ * With no night data they give no signal. With night data the resting heart rate stays, at amber at most.
+ */
+function signalsOf(day: RecoveryDay, days: RecoveryDay[], current: boolean): RecoverySignal[] {
+  const partDay = current && !hasNight(day);
   return [
     hrvSignal(day, days),
     sleepSignal(day),
     batterySignal(day),
-    restingHrSignal(day, days),
-    stressSignal(day),
+    partDay ? null : restingHrSignal(day, days, current),
+    partDay ? null : stressSignal(day),
   ].filter((signal): signal is RecoverySignal => signal !== null);
 }
 
@@ -233,19 +244,21 @@ function cap(text: string): string {
 }
 
 /**
- * Read one day against the athlete's own baselines. Uses yesterday's row (stale) when today's row is missing,
- * or when it has no night data yet (the watch synced before it had the night's sleep and HRV).
+ * Read one day against the athlete's own baselines. 'date' is the athlete's current day.
+ * Uses yesterday's row (stale) when today's row is missing, or when it has no night data yet
+ * (the watch synced before it had the night's sleep and HRV). Yesterday's row is a full day, so its values are final.
+ * Today's row with no night data gives no resting heart rate or stress signal: those are part-day values.
  */
 export function assessRecovery(date: string, days: RecoveryDay[]): RecoveryAssessment {
   const rows = Array.isArray(days) ? days.filter((d) => d && typeof d.date === 'string') : [];
   const exact = rows.find((d) => d.date === date);
   const before = rows.find((d) => d.date === shift(date, -1));
-  const row = exact && hasNight(exact) ? exact : before && (!exact || hasNight(before)) ? before : exact;
+  const row = exact && hasNight(exact) ? exact : before ?? exact;
   if (!row) {
     return { date, level: 'unknown', signals: [], summary: summaryOf('unknown', [], false) };
   }
   const stale = row !== exact;
-  const signals = signalsOf(row, rows);
+  const signals = signalsOf(row, rows, !stale);
   const level = overallLevel(signals);
   return {
     date: row.date,
@@ -256,7 +269,8 @@ export function assessRecovery(date: string, days: RecoveryDay[]): RecoveryAsses
   };
 }
 
-function dayLine(day: RecoveryDay): string {
+/** partDay: the day in progress with no night data. Its resting heart rate and stress are not final, so they stay out. */
+function dayLine(day: RecoveryDay, partDay = false): string {
   const parts: string[] = [];
   const hrv = day.hrv;
   if (hrv?.lastNightAvg !== undefined || (hrv?.status && hrv.status !== 'none')) {
@@ -273,14 +287,15 @@ function dayLine(day: RecoveryDay): string {
   const battery = day.bodyBattery;
   if (battery?.atWake !== undefined) parts.push(`Body Battery at wake ${Math.round(battery.atWake)}`);
   else if (battery?.high !== undefined) parts.push(`Body Battery high ${Math.round(battery.high)}`);
-  if (day.restingHr !== undefined) parts.push(`resting HR ${Math.round(day.restingHr)}`);
-  if (day.stressAvg !== undefined) parts.push(`stress ${Math.round(day.stressAvg)}`);
+  if (!partDay && day.restingHr !== undefined) parts.push(`resting HR ${Math.round(day.restingHr)}`);
+  if (!partDay && day.stressAvg !== undefined) parts.push(`stress ${Math.round(day.stressAvg)}`);
   return parts.length ? `${day.date}: ${parts.join(', ')}` : '';
 }
 
 /**
  * A compact text block for an AI prompt: today's signals with the baseline comparisons,
  * then one line for each recent day (newest first). '' when there is no data.
+ * The line of the day in progress has no resting heart rate or stress while that day has no night data.
  */
 export function recoveryLines(days: RecoveryDay[], assessment?: RecoveryAssessment, maxDays = 7): string {
   const lines: string[] = [];
@@ -295,14 +310,57 @@ export function recoveryLines(days: RecoveryDay[], assessment?: RecoveryAssessme
     }
   }
 
+  // A stale reading is yesterday's row, so the day in progress is the day after it.
+  const today = assessment ? (assessment.stale ? shift(assessment.date, 1) : assessment.date) : undefined;
   const recent = (Array.isArray(days) ? [...days] : [])
     .filter((d) => d && typeof d.date === 'string')
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, Math.max(0, maxDays))
-    .map(dayLine)
+    .map((d) => dayLine(d, d.date === today && !hasNight(d)))
     .filter(Boolean);
   if (recent.length) lines.push('Recent days (newest first):', ...recent);
 
   if (!lines.length) return '';
   return ["=== RECOVERY (from the athlete's own watch; one input, not an order) ===", ...lines].join('\n');
+}
+
+const SOURCE_LABELS: Record<RecoverySourceKey, string> = {
+  hrv: 'HRV',
+  sleep: 'Sleep',
+  summaryRange: 'Daily summaries',
+  summaryDay: 'Day summary',
+};
+
+function nameList(names: unknown): string {
+  if (!Array.isArray(names)) return '';
+  return names
+    .filter((name): name is string => typeof name === 'string')
+    .slice(0, RECOVERY_LIMITS.diagnosticNames)
+    .join(', ');
+}
+
+/** "200, 0 rows (keys: hrvSummaries, userProfilePk)", "403", "no answer". */
+function answerText(info: RecoveryAnswerInfo): string {
+  const status = typeof info.status === 'number' && Number.isFinite(info.status) ? info.status : 0;
+  if (!status) return 'no answer';
+  const rows = typeof info.rows === 'number' && Number.isFinite(info.rows) ? info.rows : 0;
+  const count = status === 200 || rows > 0 ? `, ${rows} ${rows === 1 ? 'row' : 'rows'}` : '';
+  const keys = nameList(info.keys);
+  const rowKeys = nameList(info.rowKeys);
+  const names = [keys ? `keys: ${keys}` : '', rowKeys ? `row keys: ${rowKeys}` : ''].filter(Boolean).join('; ');
+  return `${status}${count}${names ? ` (${names})` : ''}`;
+}
+
+/**
+ * One short line for each Garmin source of the last sync, for the Connections panel:
+ * the HTTP status, the rows, and the key names of an answer that gave no rows. [] when no sync stored them.
+ */
+export function recoverySourceLines(sources: RecoverySources | undefined): string[] {
+  if (!sources || typeof sources !== 'object') return [];
+  return RECOVERY_SOURCE_KEYS.map((key) => {
+    const info = sources[key];
+    if (!info || typeof info !== 'object') return `${SOURCE_LABELS[key]}: no request`;
+    const oneDay = info.oneDay && typeof info.oneDay === 'object' ? `. One-day path: ${answerText(info.oneDay)}` : '';
+    return `${SOURCE_LABELS[key]}: ${answerText(info)}${oneDay}`;
+  });
 }

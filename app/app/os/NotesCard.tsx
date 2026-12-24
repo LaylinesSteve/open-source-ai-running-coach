@@ -190,7 +190,11 @@ function RecoveryStrip({ recovery, training, today }: { recovery: RecoverySnapsh
 
       {!hasReading && (
         <p style={{ margin: 0, color: '#a3a3a3', fontSize: '0.85rem' }}>
-          {recovery.lastError ? 'The last Garmin sync did not finish. See Connections.' : 'Sync your watch with Garmin Connect, then select Sync.'}
+          {recovery.lastError
+            ? 'The last Garmin sync did not finish. See Connections.'
+            : recovery.sources
+              ? 'Sync your watch with Garmin Connect, then select Sync. Connections shows what Garmin answered.'
+              : 'Sync your watch with Garmin Connect, then select Sync.'}
         </p>
       )}
     </div>

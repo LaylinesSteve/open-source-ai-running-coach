@@ -15,7 +15,7 @@ import type { RecoverySnapshot } from './recovery-types';
 // ---------------------------------------------------------------------------
 
 export const OS_KEYS = {
-  /** GymAuthCache. Tokens from a password sign-in, sealed with sealToken. */
+  /** GymAuthCache. The token that the Connect StreamFit bookmark sent, or a newer token that StreamFit gave in a response. Sealed with sealToken. */
   gymAuth: 'os:gym:auth',
   /** GymSyncState. */
   gymState: 'os:gym:state',
@@ -58,8 +58,8 @@ export const OS_COUNTERS = {
   gymLock: 'os-lock:gym',
   stravaLock: 'os-lock:strava',
   gymSync: 'os-gym-sync',
+  gymToken: 'os-gym-token',
   osSync: 'os-sync',
-  signIn: 'streamfit-signin',
 } as const;
 
 export const OS_LIMITS = {
@@ -67,10 +67,10 @@ export const OS_LIMITS = {
   lockSec: 90,
   /** POST /api/os/gym/sync calls in one hour. */
   gymSyncPerHour: 40,
+  /** POST /api/os/gym/token calls in one hour. Each call sends one request to StreamFit. */
+  gymTokenPerHour: 10,
   /** POST /api/os/sync calls in one minute. */
   osSyncPerMinute: 6,
-  /** Password sign-ins to StreamFit in one hour. A low limit prevents an account lock. */
-  signInPerHour: 3,
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -78,6 +78,15 @@ export const OS_LIMITS = {
 // ---------------------------------------------------------------------------
 
 export const STREAMFIT_DEFAULT_API_BASE = 'https://api.streamfit.com/api/v1';
+
+/** The hosts of the StreamFit web app. The Connect StreamFit bookmark reads the token only on these hosts. */
+export const STREAMFIT_WEB_HOSTS: readonly string[] = ['go.streamfitness.live', 'go.streamfit.com'];
+
+/** The page that the bookmark opens. The token values are in the URL fragment, which the server does not get. */
+export const GYM_CONNECT_PATH = '/app/os/connect';
+
+/** BroadcastChannel name. The connect page tells an open /app/os tab that the stored token changed. The message has no token. */
+export const GYM_TOKEN_CHANNEL = 'os-gym-token';
 
 export const GYM_SYNC = {
   perPage: 50,
@@ -191,9 +200,14 @@ export interface GymAuthCache {
   savedAt: string;
 }
 
+/**
+ * signin_unsupported: only the email sign-in values are set. StreamFit's sign-in needs a captcha, so the app has no sign-in.
+ * signin_failed, signin_limited and signin_shape are old codes. No code writes them now; stored state can still hold them.
+ */
 export type StreamfitErrorCode =
   | 'not_configured'
   | 'auth_expired'
+  | 'signin_unsupported'
   | 'signin_failed'
   | 'signin_limited'
   | 'signin_shape'
@@ -223,6 +237,10 @@ export interface GymSyncState {
   usualStart?: string;
   /** First 8 hex chars of the SHA-256 of an env access token that got a 401, so it is not tried again. */
   envTokenDead?: string;
+  /** ISO time when the token in use stops working, from the 'expiry' response header. Absent: not known. */
+  tokenExpiresAt?: string;
+  /** The mark (as envTokenDead) of the token that tokenExpiresAt is for. */
+  tokenExpiresMark?: string;
   lastError?: { code: StreamfitErrorCode; message: string; at: string };
 }
 
@@ -254,7 +272,7 @@ export interface GymSyncResult {
   upcoming: number;
   /** backfillDone and pendingDetails is 0. The history import loop stops when this is true. */
   done: boolean;
-  auth: 'token' | 'password';
+  auth: 'token';
   /** Set when the call stopped early (429, 5xx, timeout). Progress is saved. */
   warning?: string;
 }
@@ -309,6 +327,8 @@ export interface OsStravaAuth {
   sealed: string;
   /** Epoch seconds. */
   expiresAt: number;
+  /** A short hash of the STRAVA_REFRESH_TOKEN value that made these tokens. Absent in a cache from before this field. */
+  envMark?: string;
 }
 
 export interface OsStravaState {
@@ -320,6 +340,15 @@ export interface OsStravaState {
   source?: 'plan' | 'env';
   lastError?: string;
 }
+
+/**
+ * The text for a 401 or 403 on the Strava activities list, by the source of the token.
+ * env: the refresh token from Strava's API settings page has the scope 'read' only.
+ */
+export const STRAVA_DENIED_TEXT: Record<'plan' | 'env', string> = {
+  env: 'The Strava token can read your profile but not your activities. Link a plan that has Strava connected (OS_PLAN_ID), or create a refresh token with the activity:read_all scope.',
+  plan: 'The Strava connection of the linked plan has expired. Open the plan and connect Strava again.',
+};
 
 export interface StravaSyncResult {
   source: 'plan' | 'env';
@@ -530,7 +559,14 @@ export interface OsStatus {
   /** GEMINI_API_KEY is set. */
   aiEnabled: boolean;
   gym: {
-    configured: 'token' | 'password' | 'both' | null;
+    /** 'token': the three token values are set, or a stored token is live. */
+    configured: 'token' | null;
+    /** A live token is stored in Redis (the bookmark). It is used before the env values. Disconnect removes it. */
+    saved?: boolean;
+    /** Only the old email sign-in values are set. That sign-in needs a captcha, so the gym is not connected. */
+    signInOnly?: boolean;
+    /** ISO time when the gym token stops working. Absent: not known. */
+    tokenExpiresAt?: string;
     /** STREAMFIT_CHANNEL_ID is set (needed for the schedule). */
     channel: boolean;
     lastSyncAt?: string;
@@ -587,7 +623,23 @@ export interface OsSnapshot {
 /** Body of each error response. The HTTP status carries the class of the error. */
 export interface OsApiError {
   error: string;
-  code?: StreamfitErrorCode | 'locked' | 'no_store' | 'no_strava' | 'no_ai' | 'limit';
+  code?: StreamfitErrorCode | 'locked' | 'no_store' | 'no_strava' | 'no_ai' | 'limit' | 'token_rejected' | 'bad_request' | 'forbidden';
+}
+
+/** POST /api/os/gym/token. The token values of the owner's StreamFit browser session. */
+export interface GymTokenRequest {
+  accessToken: string;
+  client: string;
+  uid: string;
+  /** Epoch seconds, digits. The 'expiry' value of the StreamFit web app. */
+  expiry?: string;
+}
+/** The answer never has a token value. */
+export interface GymTokenResponse {
+  ok: true;
+  /** ISO time. Absent when StreamFit gave no end date. */
+  tokenExpiresAt?: string;
+  userId?: number;
 }
 
 /** POST /api/os/gym/sync */
