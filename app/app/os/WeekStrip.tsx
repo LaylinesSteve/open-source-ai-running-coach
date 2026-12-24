@@ -1,6 +1,7 @@
 'use client';
 
-import type { OsPlanInfo, OsWeekDay, WeekLoad } from '@/lib/os-types';
+import { classPlan } from '@/lib/gym';
+import type { GymIntents, OsPlanInfo, OsWeekDay, WeekLoad } from '@/lib/os-types';
 
 const DISPLAY_FONT = '"Bebas Neue", sans-serif';
 const NUMS = 'lining-nums tabular-nums';
@@ -30,7 +31,7 @@ function Dot({ color, filled, label }: { color: string; filled: boolean; label?:
   );
 }
 
-function DayCell({ day, isToday }: { day: OsWeekDay; isToday: boolean }) {
+function DayCell({ day, isToday, intents }: { day: OsWeekDay; isToday: boolean; intents?: GymIntents }) {
   const runs = day.entries.filter((e) => e.kind === 'run');
   const ran = runs.length > 0;
   const loggedMi = runs.reduce((sum, e) => sum + (e.distanceMi ?? 0), 0);
@@ -45,6 +46,8 @@ function DayCell({ day, isToday }: { day: OsWeekDay; isToday: boolean }) {
   const isMiles = runText !== '' && runText !== 'Rest' && runText !== 'Run';
 
   const gymDone = day.entries.some((e) => e.kind === 'gym');
+  // A class on the schedule gets a ring only when it is planned: the owner said yes, or has a place in StreamFit.
+  const gymPlanned = !!day.gym && (intents ? classPlan(day.gym, intents[day.date], !!day.planGym) : day.gymPlan) === 'planned';
   const strengthDone = day.entries.some((e) => e.kind === 'strength');
   const otherDone = day.entries.some((e) => e.kind === 'ride' || e.kind === 'walk' || e.kind === 'other');
 
@@ -89,7 +92,7 @@ function DayCell({ day, isToday }: { day: OsWeekDay; isToday: boolean }) {
         {gymDone ? (
           <Dot color="#3987e5" filled label="Gym class done" />
         ) : (
-          day.gym && <Dot color="#3987e5" filled={false} label="Gym class on the schedule" />
+          gymPlanned && <Dot color="#3987e5" filled={false} label="Gym class planned" />
         )}
         {strengthDone && <Dot color="#22c55e" filled label="Strength session done" />}
         {otherDone && <Dot color="#737373" filled label="Other activity" />}
@@ -115,11 +118,14 @@ export default function WeekStrip({
   load,
   today,
   plan,
+  intents,
 }: {
   week: OsWeekDay[];
   load: WeekLoad | undefined;
   today: string;
   plan: OsPlanInfo | null;
+  /** The owner's choices by date, with a click that is not saved yet. Absent: the plan state of the snapshot is used. */
+  intents?: GymIntents;
 }) {
   const runMi = load?.runMi ?? 0;
   return (
@@ -131,7 +137,7 @@ export default function WeekStrip({
       {week.length > 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 4 }}>
           {week.map((day) => (
-            <DayCell key={day.date} day={day} isToday={day.date === today} />
+            <DayCell key={day.date} day={day} isToday={day.date === today} intents={intents} />
           ))}
         </div>
       )}
@@ -140,7 +146,7 @@ export default function WeekStrip({
           <Dot color="#3987e5" filled /> Gym done
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <Dot color="#3987e5" filled={false} /> Class scheduled
+          <Dot color="#3987e5" filled={false} /> Class planned
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
           <Dot color="#22c55e" filled /> Strength

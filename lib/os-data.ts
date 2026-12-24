@@ -1,13 +1,14 @@
 import 'server-only';
 
 import { isPrivatePlan } from '@/lib/auth';
-import { parseGymLevel } from '@/lib/gym';
+import { classPlan, cleanGymIntents, parseGymLevel, planNamesGym } from '@/lib/gym';
 import type { LoadSnapshot } from '@/lib/load-types';
 import { notesSignature, rulesNotes } from '@/lib/os-coach';
 import { loadTrainingSnapshot } from '@/lib/os-load';
 import { loadRecoverySnapshot } from '@/lib/os-recovery';
 import {
   getGymClassesBetween,
+  getGymIntents,
   getGymState,
   getGymUpcoming,
   getOsChat,
@@ -24,6 +25,7 @@ import {
   OS_TTL_SEC,
   OS_VIEW,
   type GymClass,
+  type GymIntents,
   type GymSyncState,
   type GymUpcoming,
   type OsChatMessage,
@@ -193,10 +195,15 @@ export function setStoredNotes(notes: TodayNotes): Promise<void> {
 const NO_RECOVERY: RecoverySnapshot = { configured: false, recent: [] };
 
 /** Plan info and the planned runs by date: the plan week of today, and the weeks next to it for yesterday and tomorrow. */
-function planView(plan: PlanRecord | null, today: string): { info: OsPlanInfo | null; planned: Map<string, OsPlannedDay> } {
+function planView(
+  plan: PlanRecord | null,
+  today: string
+): { info: OsPlanInfo | null; planned: Map<string, OsPlannedDay>; gymDates: Set<string> } {
   const planned = new Map<string, OsPlannedDay>();
+  // Every row of a day is read for the gym sign: a day can have a run row and a gym row.
+  const gymDates = new Set<string>();
   const weeks = plan?.weeksData;
-  if (!plan || !Array.isArray(weeks) || weeks.length === 0) return { info: null, planned };
+  if (!plan || !Array.isArray(weeks) || weeks.length === 0) return { info: null, planned, gymDates };
 
   const planStart = getPlanWeek1Monday(plan.raceDate, weeks.length);
   const weekNum = isNaN(planStart.getTime()) ? 0 : weekNumberFromPlanStart(today, planStart);
@@ -210,6 +217,7 @@ function planView(plan: PlanRecord | null, today: string): { info: OsPlanInfo | 
       const date = plannedDayDate(run.day, weekMonday);
       if (!date) continue;
       const ymd = toLocalYmd(date);
+      if (planNamesGym(`${run.dist ?? ''} ${run.notes ?? ''}`)) gymDates.add(ymd);
       if (planned.has(ymd)) continue;
       // From the weeks next to this one, only the rows of yesterday and tomorrow are used.
       if (num !== weekNum && ymd !== addDaysYmd(today, -1) && ymd !== addDaysYmd(today, 1)) continue;
@@ -230,17 +238,28 @@ function planView(plan: PlanRecord | null, today: string): { info: OsPlanInfo | 
   if (plan.distance) info.distance = plan.distance;
   if (week?.miles) info.weekMiles = week.miles;
   if (week?.phase) info.weekPhase = week.phase;
-  return { info, planned };
+  return { info, planned, gymDates };
+}
+
+/** Dates near today on which the plan names the gym. For the coach context of the linked plan. */
+export function planGymDates(plan: PlanRecord | null, today: string): string[] {
+  try {
+    return [...planView(plan, today).gymDates];
+  } catch {
+    return [];
+  }
 }
 
 /** All that the /app/os page shows. Holds no token. */
 export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot> {
-  const [gymStateRaw, upcoming, stravaState, storedNotes, chat] = await Promise.all([
+  const [gymStateRaw, upcoming, stravaState, storedNotes, chat, intentsRaw] = await Promise.all([
     soft<GymSyncState>(() => getGymState(), EMPTY_GYM_STATE),
     soft<GymUpcoming | null>(() => getGymUpcoming(), null),
     soft<OsStravaState>(() => getOsStravaState(), {}),
     soft<TodayNotes | null>(() => getStoredNotes(), null),
     soft<OsChatMessage[]>(() => getOsChat(), []),
+    // No choices read: a class is then planned only with a place in StreamFit.
+    soft<GymIntents>(() => getGymIntents(), {}),
   ]);
   const gymState = gymStateRaw ?? EMPTY_GYM_STATE;
 
@@ -270,27 +289,36 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
   const entriesFromYmd = addDaysYmd(today, -(OS_VIEW.entryDays - 1));
   const entries = all.filter((e) => e.date >= entriesFromYmd && e.date <= today);
 
-  const { info, planned } = await soft(() => planView(sources.plan, today), {
+  const { info, planned, gymDates } = await soft(() => planView(sources.plan, today), {
     info: null,
     planned: new Map<string, OsPlannedDay>(),
+    gymDates: new Set<string>(),
   });
 
   const upcomingByDate = new Map<string, GymClass>();
   for (const c of upcoming?.classes ?? []) if (c && !upcomingByDate.has(c.date)) upcomingByDate.set(c.date, c);
 
+  // Only the choices for the dates near today are used and sent to the page.
+  const gymIntent = cleanGymIntents(intentsRaw, today);
+
   const week: OsWeekDay[] = WEEK_DAYS.map((day, i) => {
     const date = addDaysYmd(monday, i);
+    // The schedule shows what is programmed. A past day shows what was done.
+    const gym = date >= today ? upcomingByDate.get(date) ?? null : null;
     return {
       date,
       day,
       planned: planned.get(date) ?? null,
-      // The schedule shows what is programmed. A past day shows what was done.
-      gym: date >= today ? upcomingByDate.get(date) ?? null : null,
+      gym,
+      // A class on the schedule is a session to come only when its state is 'planned'.
+      ...(gym ? { gymPlan: classPlan(gym, gymIntent[date], gymDates.has(date)) } : {}),
+      ...(gymDates.has(date) ? { planGym: true } : {}),
       entries: all.filter((e) => e.date === date),
     };
   });
 
   const attendedToday = all.find((e) => e.date === today && e.kind === 'gym' && e.gym)?.gym;
+  const gymToday = attendedToday ?? upcomingByDate.get(today) ?? null;
 
   // 'saved': the token that the bookmark stored. It is used before the env values.
   const authSource = await soft(() => streamfitAuthSource(), null);
@@ -313,7 +341,11 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
     plannedToday: planned.get(today) ?? null,
     plannedYesterday: planned.get(addDaysYmd(today, -1)) ?? null,
     plannedTomorrow: planned.get(addDaysYmd(today, 1)) ?? null,
-    gymToday: attendedToday ?? upcomingByDate.get(today) ?? null,
+    gymToday,
+    // A class in today's log is done, whatever the owner's choice says.
+    gymTodayPlan: gymToday ? (attendedToday ? 'done' : classPlan(gymToday, gymIntent[today], gymDates.has(today))) : null,
+    gymIntent,
+    gymPlanDates: [...gymDates].sort(),
     week,
     load: weeklyLoad(all, today),
     entries,

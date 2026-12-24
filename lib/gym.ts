@@ -6,12 +6,16 @@ import {
   DEFAULT_GYM_LEVEL,
   GYM_LEVELS,
   GYM_CONNECT_PATH,
+  GYM_INTENT_DAYS,
   GYM_LIMITS,
   GYM_SYNC,
   OS_DATE_RE,
   STREAMFIT_WEB_HOSTS,
   type GymClass,
+  type GymIntent,
+  type GymIntents,
   type GymLevel,
+  type GymPlan,
   type GymScoreType,
   type GymSection,
   type GymTokenRequest,
@@ -289,6 +293,18 @@ function localDate(isoUtc: string, timeZone: string): string {
   return OS_DATE_RE.test(date) ? date : isoUtc.slice(0, 10);
 }
 
+/**
+ * The owner's place in a class, from the booleans that StreamFit gives for the signed-in user.
+ * Seen on real data: registered true / false, checked_in true / null. Only real booleans count.
+ * A check-in is a place. A waitlist place is not. undefined when the row does not say.
+ */
+export function parseRegistered(raw: unknown): boolean | undefined {
+  if (!isObj(raw)) return undefined;
+  if (raw.checked_in === true) return true;
+  if (raw.is_in_waitlist === true) return false;
+  return typeof raw.registered === 'boolean' ? raw.registered : undefined;
+}
+
 /** One row of the attended list or of the schedule. null for a row that is canceled or not usable. */
 export function parseListWorkout(raw: unknown, attended: boolean): GymClass | null {
   try {
@@ -333,6 +349,8 @@ export function parseListWorkout(raw: unknown, attended: boolean): GymClass | nu
     const classType = htmlToText(raw.class_type_name, GYM_LIMITS.name);
     if (classType) result.classType = classType;
     if (typeof raw.in_person === 'boolean') result.inPerson = raw.in_person;
+    const registered = parseRegistered(raw);
+    if (registered !== undefined) result.registered = registered;
 
     // Schedule rows can include the programmed sections.
     const sections = parseSections(raw.sections);
@@ -351,6 +369,9 @@ export function parseDetailWorkout(raw: unknown, base: GymClass, nowIso: string)
   const tried: GymClass = { ...base, detailTries: (base.detailTries || 0) + 1, detailAt: nowIso };
   try {
     if (!isObj(raw)) return tried;
+    // The detail is newer than the list row, so its answer on the owner's place wins.
+    const registered = parseRegistered(raw);
+    if (registered !== undefined) tried.registered = registered;
     const sections = parseSections(raw.sections);
     if (sections.length > 0) return { ...tried, sections, detail: 'full' };
     const future = Date.parse(base.startAt) > Date.parse(nowIso);
@@ -381,6 +402,8 @@ export function mergeGymClasses(stored: GymClass[], incoming: GymClass[]): GymCl
     }
     const keepDetail = next.detail === 'none' || (prev.detail === 'full' && next.detail !== 'full');
     const merged: GymClass = { ...next, attended: prev.attended || next.attended };
+    // A row that does not say if the owner has a place keeps the stored answer.
+    if (next.registered === undefined && prev.registered !== undefined) merged.registered = prev.registered;
     if (keepDetail) {
       merged.sections = prev.sections;
       merged.detail = prev.detail;
@@ -391,6 +414,56 @@ export function mergeGymClasses(stored: GymClass[], incoming: GymClass[]): GymCl
     byId.set(next.id, merged);
   }
   return [...byId.values()].sort((a, b) => b.startAt.localeCompare(a.startAt));
+}
+
+// ---- Planned or only on the schedule ----
+
+/**
+ * What a class is for the owner on its day. A class on the schedule is not a planned session without a sign:
+ * the owner's own choice for the date comes first, then the place in StreamFit.
+ */
+export function classPlan(c: GymClass | null, intent: GymIntent | undefined, planSaysGym = false): GymPlan {
+  if (c?.attended) return 'done';
+  if (intent === 'no') return 'declined';
+  // Signs in order: the owner's choice, a place in StreamFit, then a training plan row that names the gym.
+  if (intent === 'yes' || c?.registered === true || planSaysGym) return 'planned';
+  return 'available';
+}
+
+const PLAN_GYM_RE = /\b(cross\s?fit|cxfit|gym|wod)\b/i;
+const PLAN_NO_GYM_RE = /\b(no|skip|not?|without)\s+(the\s+)?(cross\s?fit|cxfit|gym|wod)\b/i;
+
+/** True when the text of a training plan row calls for the gym ("CrossFit", "gym", "WOD"), and does not say to skip it. */
+export function planNamesGym(text: unknown): boolean {
+  if (typeof text !== 'string' || !text) return false;
+  return PLAN_GYM_RE.test(text) && !PLAN_NO_GYM_RE.test(text);
+}
+
+function shiftYmd(ymd: string, days: number): string {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** true for a date that a choice can be stored for: from GYM_INTENT_DAYS.back days before today to .ahead days after. */
+export function intentDateOk(date: unknown, today: string): date is string {
+  if (typeof date !== 'string' || !OS_DATE_RE.test(date) || !OS_DATE_RE.test(today)) return false;
+  // A date that is not on the calendar ('2026-02-31') does not stay.
+  if (Number.isNaN(Date.parse(`${date}T00:00:00Z`)) || shiftYmd(date, 0) !== date) return false;
+  return date >= shiftYmd(today, -GYM_INTENT_DAYS.back) && date <= shiftYmd(today, GYM_INTENT_DAYS.ahead);
+}
+
+/** The stored choices, checked field by field. With `today`, only the dates near today stay. */
+export function cleanGymIntents(value: unknown, today?: string): GymIntents {
+  const out: GymIntents = {};
+  if (!isObj(value)) return out;
+  for (const date of Object.keys(value).sort()) {
+    const intent = value[date];
+    if (!OS_DATE_RE.test(date) || (intent !== 'yes' && intent !== 'no')) continue;
+    if (today !== undefined && !intentDateOk(date, today)) continue;
+    out[date] = intent;
+  }
+  return out;
 }
 
 // ---- Read side ----

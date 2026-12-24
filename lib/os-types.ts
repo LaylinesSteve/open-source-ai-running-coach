@@ -21,6 +21,8 @@ export const OS_KEYS = {
   gymState: 'os:gym:state',
   /** GymUpcoming. One programmed class for each of the next days. */
   gymUpcoming: 'os:gym:upcoming',
+  /** GymIntents. The owner's own choice for a class day: 'yes' or 'no'. */
+  gymIntent: 'os:gym:intent',
   /** Prefix. Add 'YYYY-MM' (the month of GymClass.date). Value: GymClass[] of attended classes. */
   gymMonth: 'os:gym:',
   /** OsStravaAuth. Used only when the Strava token comes from STRAVA_REFRESH_TOKEN. */
@@ -37,7 +39,7 @@ export const OS_KEYS = {
   chat: 'os:chat',
 } as const;
 
-/** A month shard key ends with this shape, so it cannot collide with 'auth', 'state' or 'upcoming'. */
+/** A month shard key ends with this shape, so it cannot collide with 'auth', 'state', 'upcoming' or 'intent'. */
 export const OS_MONTH_RE = /^\d{4}-\d{2}$/;
 export const OS_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -48,6 +50,7 @@ export const OS_TTL_SEC = {
   log: 5 * 365 * DAY,
   gymAuth: 60 * DAY,
   gymUpcoming: 14 * DAY,
+  gymIntent: 30 * DAY,
   stravaAuth: 365 * DAY,
   brief: 7 * DAY,
   chat: 365 * DAY,
@@ -103,7 +106,7 @@ export const GYM_SYNC = {
   recentDays: 14,
   /** The schedule covers today to today plus this number of days. */
   upcomingDays: 6,
-  /** A light sync does not fetch the schedule again inside this time. */
+  /** A light sync does not fetch the details of the schedule again inside this time. The list is read each time. */
   upcomingFreshMs: 30 * 60 * 1000,
 } as const;
 
@@ -175,6 +178,8 @@ export interface GymClass {
   inPerson?: boolean;
   /** true: from the attended list. false: a schedule row (a programmed class). */
   attended: boolean;
+  /** The owner has a place in this class in StreamFit. A waitlist place is false. Absent: StreamFit did not say. */
+  registered?: boolean;
   /** Max GYM_LIMITS.sections. Never sections with is_coach_only. */
   sections: GymSection[];
   detail: GymDetailState;
@@ -184,6 +189,20 @@ export interface GymClass {
 }
 
 export type LegLoad = 'heavy' | 'moderate' | 'light';
+
+/** The owner's own choice for the class of one day. It comes before the StreamFit registration. */
+export type GymIntent = 'yes' | 'no';
+/** Date 'YYYY-MM-DD' to the choice. Only dates near today stay (GYM_INTENT_DAYS). */
+export type GymIntents = Record<string, GymIntent>;
+/** A choice stays from this number of days before today to this number of days after today. */
+export const GYM_INTENT_DAYS = { back: 2, ahead: 14 } as const;
+
+/**
+ * What a class is for the owner on its day (classPlan in lib/gym.ts).
+ * done: attended. planned: the owner said yes, or has a place in StreamFit. declined: the owner said no.
+ * available: on the gym's schedule only. An available class is not a session of the day.
+ */
+export type GymPlan = 'done' | 'planned' | 'declined' | 'available';
 
 /** The three token values of devise_token_auth. This object is what GymAuthCache.sealed holds as JSON. */
 export interface StreamfitTokens {
@@ -253,6 +272,8 @@ export const EMPTY_GYM_STATE: GymSyncState = {
 
 export interface GymUpcoming {
   fetchedAt: string;
+  /** Time of the last detail pass. A light sync reads the list more often than the details. */
+  detailAt?: string;
   from: string;
   to: string;
   /** One class for each day at most (the picked class), oldest first. attended is false. */
@@ -504,6 +525,10 @@ export interface OsWeekDay {
   planned: OsPlannedDay | null;
   /** The programmed class of today or a later day, from the schedule. null for past days. */
   gym: GymClass | null;
+  /** The plan state of 'gym'. Absent when 'gym' is null. Only 'planned' is a session to come. */
+  gymPlan?: GymPlan;
+  /** A row of the training plan names the gym for this day. */
+  planGym?: boolean;
   entries: TrainingEntry[];
 }
 
@@ -597,6 +622,12 @@ export interface OsSnapshot {
   plannedTomorrow?: OsPlannedDay | null;
   /** The class attended today, else the programmed class for today. */
   gymToday: GymClass | null;
+  /** The plan state of gymToday. null when there is no class today. */
+  gymTodayPlan?: GymPlan | null;
+  /** The owner's choices for the class days near today. */
+  gymIntent: GymIntents;
+  /** Dates (YYYY-MM-DD) on which a row of the linked training plan names the gym. Such a class counts as planned. */
+  gymPlanDates?: string[];
   /** Monday to Sunday of the current week, 7 items. */
   week: OsWeekDay[];
   /** OS_VIEW.loadWeeks items, oldest first. The last item is the current week. */
@@ -682,6 +713,18 @@ export interface OsLinksRequest {
 export interface OsLinksResponse {
   ok: true;
   links: OsLinks;
+}
+
+/** POST /api/os/gym/intent. intent null removes the choice of that date. */
+export interface OsGymIntentRequest {
+  date: string;
+  intent: GymIntent | null;
+  today?: string;
+}
+export interface OsGymIntentResponse {
+  ok: true;
+  /** The new map of choices. */
+  intents: GymIntents;
 }
 
 /** POST /api/os/brief */

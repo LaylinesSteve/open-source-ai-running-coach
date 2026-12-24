@@ -78,6 +78,8 @@ Runs are read only when you click that button. Only the per-run averages shown o
 
 A gym class that your watch also saved to Strava shows as one entry, not two. The page matches them by time, or by day when the times are not available. If a match is wrong, open the entry and select **Not the same session**.
 
+A class on the gym's schedule is not a planned session only because it is there. A class becomes **planned** in three ways: you select **I'm going** on the Today card, you are registered for the class in StreamFit (a waitlist place does not count), or a row of your training plan names the gym for that day ("CrossFit", "gym" or "WOD"). Your own choice comes first, so **Not going** removes a class from the day even when you are registered. Until then the card shows the class as optional under **At the gym today**: the notes give it one neutral line, the week strip shows no ring for it, and the coach does not plan your runs around it. A class that you attended always counts.
+
 The page also shows [Today's notes](#todays-notes), 8 weeks of training hours, [Fitness and form](#fitness-and-form) and a chat. The chat needs `GEMINI_API_KEY`. When the linked plan is in `GARMIN_PLAN_IDS`, the plan coach also sees your gym classes, your lift records and your [Garmin recovery](#garmin-recovery) data and your [training load](#fitness-and-form), and plans the runs around them.
 
 ### Today's notes
@@ -95,7 +97,7 @@ The rules are:
 - Recovery **amber**: keep the session and cap the intensity (RPE 6 for the run, sub-maximal lifts).
 - Recovery **green**: train as planned.
 - **No watch data**: the watch data does not change the day. The notes give no rest or easy day because of it, and the coach gets no watch numbers for that day.
-- A class with heavy leg work today: run easy and after the class, or move the quality run. This rule also applies on an amber day.
+- A planned class with heavy leg work today: run easy and after the class, or move the quality run. This rule also applies on an amber day. A class that is only on the schedule changes no line.
 - A long run tomorrow: no heavy leg work today. This rule also applies on a red or amber day.
 - [Form](#fitness-and-form) below -25, or the reading "overreaching": the notes ask for an easier day (an easy run, a scaled class) on a green day too, and give the form number as the reason. Form below -10: the session stays, with a caution to add no extra work. Recovery and race day come first: the training load never makes a red day or a race day harder.
 - A race day: the recovery reading does not change the race. The notes tell you to run your race plan and to skip the class.
@@ -105,7 +107,7 @@ The coach has the instruction to make the day easier than the rules, but not har
 - On a red day, on a race day and on a day when the training load asks for an easier day, the headline, the **Run** line and the **Gym** line come from the rules.
 - On an amber day, the headline comes from the rules.
 
-The app asks the coach one time for each set of inputs. The notes refresh when the planned run or the class changes, when your watch syncs new recovery data, when you log a session, or when your form or its reading changes. **Refresh** asks for new notes immediately.
+The app asks the coach one time for each set of inputs. The notes refresh when the planned run or the class changes, when you select **I'm going** or **Not going** for the class, when your watch syncs new recovery data, when you log a session, or when your form or its reading changes. **Refresh** asks for new notes immediately.
 
 The notes are training guidance from your own data. They are not medical advice.
 
