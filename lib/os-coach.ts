@@ -5,14 +5,14 @@ import { geminiGenerate } from '@/lib/gemini';
 import { classPlan, gymClassLine, legLoadOf, parseGymLevel, sectionsForLevel } from '@/lib/gym';
 import { loadLines } from '@/lib/load-model';
 import type { LoadSnapshot } from '@/lib/load-types';
-import { liftRecords, loadLogEntries, osToday, planGymDates } from '@/lib/os-data';
+import { liftRecords, loadLogEntries, osToday } from '@/lib/os-data';
 import { loadTrainingSnapshot } from '@/lib/os-load';
 import { loadRecoverySnapshot, recoveryConfigured } from '@/lib/os-recovery';
 import { getGymIntents, getGymUpcoming } from '@/lib/os-store';
 import { ownerPlanId } from '@/lib/os-strava';
 import { NO_NIGHT_SUMMARY, daytimeLines, recoveryLines } from '@/lib/recovery';
 import type { RecoveryLevel, RecoverySignal, RecoverySnapshot } from '@/lib/recovery-types';
-import { getPlan, hasStore } from '@/lib/store';
+import { hasStore } from '@/lib/store';
 import {
   GYM_LEVELS,
   GYM_LEVEL_LABELS,
@@ -108,7 +108,7 @@ export function gymTodayPlan(s: OsNotesInput): GymPlan | null {
   if (!c) return null;
   const entries = Array.isArray(s.entries) ? s.entries : [];
   if (entries.some((e) => e.date === s.today && e.gym?.id === c.id)) return 'done';
-  return classPlan(c, s.gymIntent?.[s.today], !!s.gymPlanDates?.includes(s.today));
+  return classPlan(c, s.gymIntent?.[s.today]);
 }
 
 /** Today's class when it is a session of the day: done or planned. An available or declined class gives null. */
@@ -225,11 +225,9 @@ export async function coachContextForPlan(
         const attended = new Set(entries.map((e) => e.gym.id));
         const programmed: GymClass[] = (await getGymUpcoming())?.classes ?? [];
         const upcoming = programmed.filter((c) => c.date >= day && c.date <= sunday && !attended.has(c.id));
-        // With no choices read, a class counts as planned only with a place in StreamFit.
+        // With no choices read, no class counts as planned.
         const intents = await getGymIntents().catch((): GymIntents => ({}));
-        // The plan itself can name the gym for a day: that class is planned too.
-        const planDates = planGymDates(await getPlan(planId).catch(() => null), day);
-        const text = buildGymBlock(entries, upcoming, day, parseGymLevel(process.env.STREAMFIT_LEVEL), intents, planDates);
+        const text = buildGymBlock(entries, upcoming, day, parseGymLevel(process.env.STREAMFIT_LEVEL), intents);
         if (text) {
           parts.push(text);
           gymAware = true;
@@ -301,7 +299,7 @@ function upcomingLine(c: GymClass, level: GymLevel): string {
 
 /**
  * Pure. Text block of attended and programmed gym classes for a coach prompt. Empty when there are no classes.
- * `intents` holds the owner's choices by date. A programmed class is "planned" only with a yes or a place in StreamFit;
+ * `intents` holds the owner's choices by date. A programmed class is "planned" only with the owner's yes;
  * the other classes go in a short second list, and a declined class is left out.
  */
 export function buildGymBlock(
@@ -309,13 +307,11 @@ export function buildGymBlock(
   upcoming: GymClass[],
   today: string,
   level: GymLevel,
-  intents: GymIntents = {},
-  /** Dates on which the training plan names the gym. */
-  planDates: string[] = []
+  intents: GymIntents = {}
 ): string {
   const classes = entries.filter(isGymEntry).filter((e) => e.date <= today);
   const sorted = upcoming.slice().sort((a, b) => a.startAt.localeCompare(b.startAt));
-  const stateOf = (c: GymClass) => classPlan(c, intents?.[c.date], planDates.includes(c.date));
+  const stateOf = (c: GymClass) => classPlan(c, intents?.[c.date]);
   const planned = sorted.filter((c) => stateOf(c) === 'planned');
   const available = sorted.filter((c) => stateOf(c) === 'available');
   if (classes.length === 0 && planned.length === 0 && available.length === 0) return '';
@@ -471,7 +467,7 @@ export function buildOsContext(s: OsNotesInput): string {
     const c = d.gym as GymClass;
     return `${d.date} ${d.day} ${c.startLocal}: ${gymClassData(c, level, 300)}`;
   };
-  const stateOf = (d: OsWeekDay) => classPlan(d.gym, s.gymIntent?.[d.date], !!d.planGym);
+  const stateOf = (d: OsWeekDay) => classPlan(d.gym, s.gymIntent?.[d.date]);
   const plannedDays = coming.filter((d) => stateOf(d) === 'planned');
   const availableDays = coming.filter((d) => stateOf(d) === 'available').slice(0, BLOCK.availableMax);
   if (plannedDays.length) lines.push('', '=== GYM, COMING UP (planned) ===', ...plannedDays.map(comingLine));
@@ -549,7 +545,7 @@ export function notesSignature(s: OsNotesInput): string {
   const restingHr = a?.signals?.some((sig) => sig.key === 'restingHr') ? num(row?.restingHr) : '';
   const comingStates = (Array.isArray(s.week) ? s.week : [])
     .filter((d) => d.date > s.today && d.gym)
-    .map((d) => `${d.date.slice(8)}${classPlan(d.gym, s.gymIntent?.[d.date], !!d.planGym).slice(0, 2)}`)
+    .map((d) => `${d.date.slice(8)}${classPlan(d.gym, s.gymIntent?.[d.date]).slice(0, 2)}`)
     .join('');
   return [
     s.today,

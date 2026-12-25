@@ -25,6 +25,7 @@ import NotesCard from './NotesCard';
 import OsChat from './OsChat';
 import Tabs, { TABS_CSS, panelDomId, tabDomId, useHashView, type OsView, type TabId } from './Tabs';
 import TodayCard from './TodayCard';
+import PlanEdit from './PlanEdit';
 import WeekStrip, { WeekPlan } from './WeekStrip';
 import { postJson, runGymImport } from './gym-import';
 import { T, buttonPrimary, card } from './theme';
@@ -33,6 +34,14 @@ import { T, buttonPrimary, card } from './theme';
 interface SyncNote {
   text: string;
   warn?: boolean;
+  /** A change that the sync made, not a problem. */
+  good?: boolean;
+}
+
+/** The answer of the plan's own sync route. Only the parts that this page shows. */
+interface PlanSyncResponse {
+  error?: string;
+  rebalance?: { status: 'updated'; weekNum: number; note: string } | { status: 'skipped'; reason: string } | { status: 'failed'; error: string };
 }
 
 /** A small text control: the Home link, Connections and Back. */
@@ -96,6 +105,8 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
   const [now, setNow] = useState<number | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncErrors, setSyncErrors] = useState<SyncNote[]>([]);
+  const [planSyncing, setPlanSyncing] = useState(false);
+  const planId = initial.plan?.id;
   const [importing, setImporting] = useState(false);
   const [importProgress, setImportProgress] = useState('');
   const [notes, setNotes] = useState<TodayNotes>(initial.notes);
@@ -204,7 +215,26 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
       if (alive.current) setSyncErrors([{ text: 'Sync did not finish. Check your connection and try again.' }]);
     }
     if (alive.current) setSyncing(false);
-  }, [router, recoveryConfigured, today]);
+    // Then the linked plan's own sync: it logs the runs on the plan and adjusts the rest of this week to the weekly
+    // mileage goal. It runs after the sources, so the coach has the new data, and the page is usable while it runs.
+    if (!planId || !alive.current) return;
+    setPlanSyncing(true);
+    try {
+      const { ok, status: httpStatus, data } = await postJson<PlanSyncResponse>(`/api/plan/${planId}/sync`, { today });
+      if (!alive.current) return;
+      const add = (note: SyncNote) => setSyncErrors((notes) => [...notes, note]);
+      // 400: the plan has no Strava link or no week data yet. That is a setup state, not a failed sync.
+      if (!ok) {
+        if (httpStatus !== 400) add({ text: `Plan: ${data?.error || 'The plan did not update.'}`, warn: true });
+      }
+      else if (data?.rebalance?.status === 'updated') add({ text: `Week ${data.rebalance.weekNum} adjusted. ${data.rebalance.note}`.trim(), good: true });
+      else if (data?.rebalance?.status === 'failed') add({ text: `Plan: this week was not adjusted. ${data.rebalance.error}`, warn: true });
+      router.refresh();
+    } catch {
+      if (alive.current) setSyncErrors((notes) => [...notes, { text: 'Plan: the plan did not update. Try again.', warn: true }]);
+    }
+    if (alive.current) setPlanSyncing(false);
+  }, [router, recoveryConfigured, today, planId]);
 
   const loadNotes = useCallback(async (force: boolean) => {
     setNotesBusy(true);
@@ -341,7 +371,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
     className: 'os-panel',
     hidden: view !== id,
   });
-  const busy = syncing || importing;
+  const busy = syncing || importing || planSyncing;
   const week = initial.load[initial.load.length - 1];
 
   return (
@@ -373,7 +403,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
               <span style={{ fontSize: 22, letterSpacing: '0.04em', color: T.faint, fontVariantNumeric: T.nums, whiteSpace: 'nowrap' }}>{dateLabel(initial.today)}</span>
             </h1>
             <p role={syncing ? 'status' : undefined} style={{ margin: '4px 0 0', color: T.muted, fontSize: 13, fontVariantNumeric: T.nums }}>
-              {syncing ? 'Working…' : synced}
+              {syncing ? 'Working…' : planSyncing ? 'Updating your plan…' : synced}
             </p>
           </div>
           <button
@@ -392,10 +422,10 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
             {syncErrors.map((note) => (
               <p
                 key={note.text}
-                role={note.warn ? 'status' : 'alert'}
-                style={{ margin: 0, padding: '10px 14px', borderRadius: T.radiusSm, background: note.warn ? T.orangeTint : T.redTint, color: T.text, fontSize: 14, overflowWrap: 'anywhere' }}
+                role={note.warn || note.good ? 'status' : 'alert'}
+                style={{ margin: 0, padding: '10px 14px', borderRadius: T.radiusSm, background: note.good ? T.greenTint : note.warn ? T.orangeTint : T.redTint, color: T.text, fontSize: 14, overflowWrap: 'anywhere' }}
               >
-                <strong>{note.warn ? 'Note. ' : 'Error. '}</strong>
+                <strong>{note.good ? 'Plan updated. ' : note.warn ? 'Note. ' : 'Error. '}</strong>
                 {note.text}
               </p>
             ))}
@@ -432,6 +462,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
 
         <div {...panel('plan')}>
           <WeekPlan week={initial.week} today={initial.today} plan={initial.plan} intents={intents} />
+          {initial.plan && <PlanEdit planId={initial.plan.id} today={today} busy={syncing || planSyncing} />}
         </div>
 
         <div {...panel('trends')}>
