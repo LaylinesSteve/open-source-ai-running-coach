@@ -367,9 +367,14 @@ export default function Connections({
                   {recovery.lastError}
                 </p>
               )}
+              {recovery.assessment?.noNightData && (
+                <p style={muted}>
+                  Garmin sends daytime data only. Sleep, HRV and Body Battery at wake need the watch worn at night with sleep tracking on.
+                </p>
+              )}
               {sourceLines.length > 0 && (
                 <>
-                  <p style={small}>What Garmin answered in the last sync (status, rows and key names, no values):</p>
+                  <p style={small}>What Garmin answered in the last sync (status, rows, key names and value types, no values):</p>
                   <ul
                     style={{
                       margin: 0,

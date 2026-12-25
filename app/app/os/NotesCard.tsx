@@ -3,7 +3,7 @@
 import type { LoadSnapshot } from '@/lib/load-types';
 import type { TodayNotes } from '@/lib/os-types';
 import { formatSleep } from '@/lib/recovery';
-import type { RecoveryDay, RecoveryLevel, RecoverySignal, RecoverySnapshot } from '@/lib/recovery-types';
+import type { RecoveryDay, RecoveryDaytime, RecoveryLevel, RecoverySignal, RecoverySnapshot } from '@/lib/recovery-types';
 import { formLevel, formState, loadReady } from './load-view';
 
 import { LEVEL_COLOR, T, buttonSecondary, card, cardTitle, eyebrow } from './theme';
@@ -140,7 +140,75 @@ function readRecovery(recovery: RecoverySnapshot, training: LoadSnapshot | null,
   const form = formChip(training);
   if (form) chips.push(form);
   const trend = trendOf(Array.isArray(recovery.recent) ? recovery.recent : [], today);
-  return { level, chips, trend, hasReading, staleDate: hasReading && assessment.stale ? assessment.date : null };
+  // Daytime data only (no sleep, no HRV): the card shows yesterday's values with no level.
+  const daytime = (assessment?.noNightData || !hasReading) && recovery.daytime ? recovery.daytime : null;
+  // Only the "daytime data only" state can say that the watch sends no night data. With no reading for another reason
+  // (no sync, a failed sync), the strip shows the last complete day and the sync hint stays.
+  const noNight = !!assessment?.noNightData && !!daytime;
+  return { level, chips, trend, hasReading, daytime, noNight, staleDate: hasReading && assessment.stale ? assessment.date : null };
+}
+
+interface Tile {
+  key: string;
+  label: string;
+  value: string;
+  compare?: string;
+}
+
+function daytimeTiles(d: RecoveryDaytime): Tile[] {
+  const tiles: Tile[] = [];
+  if (d.restingHr !== undefined) tiles.push({ key: 'restingHr', label: 'Resting HR', value: `${d.restingHr} bpm`, compare: d.restingHrCompare });
+  if (d.stressAvg !== undefined) tiles.push({ key: 'stress', label: 'Stress', value: String(d.stressAvg), compare: 'day average, 0-100' });
+  const { bodyBatteryHigh: high, bodyBatteryLow: low } = d;
+  if (high !== undefined && low !== undefined) tiles.push({ key: 'battery', label: 'Body Battery', value: `${low}–${high}`, compare: 'low to high' });
+  else if (high !== undefined) tiles.push({ key: 'battery', label: 'Body Battery', value: String(high), compare: 'high of the day' });
+  else if (low !== undefined) tiles.push({ key: 'battery', label: 'Body Battery', value: String(low), compare: 'low of the day' });
+  return tiles;
+}
+
+/** Resting heart rate of the 7 days that end on the daytime day. null when fewer than two days have a value. */
+function restingTrend(d: RecoveryDaytime): Trend | null {
+  const byDate = new Map((Array.isArray(d.restingHrTrend) ? d.restingHrTrend : []).map((p) => [p.date, p.value]));
+  const slots = Array.from({ length: TREND_DAYS }, (_, i) => {
+    const date = addDays(d.date, i - (TREND_DAYS - 1));
+    const raw = byDate.get(date);
+    const value = typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : null;
+    return { date, value, text: value === null ? 'no data' : `${Math.round(value)} bpm` };
+  });
+  const values = slots.map((slot) => slot.value).filter((v): v is number => v !== null);
+  return values.length >= 2 ? { title: 'Resting HR, 7 days', slots, max: Math.max(...values) } : null;
+}
+
+/**
+ * The daytime values of the newest complete day, with no level: the tiles have a neutral top border and no level word.
+ * noNight: the watch sends no sleep or HRV data, so the strip says why there is no level.
+ */
+function DaytimeStrip({ daytime, today, noNight }: { daytime: RecoveryDaytime; today: string; noNight: boolean }) {
+  const tiles = daytimeTiles(daytime);
+  const trend = restingTrend(daytime);
+  const title = daytime.date === addDays(today, -1) ? 'Yesterday, from your watch' : `${dayLabel(daytime.date, true)}, from your watch`;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <span style={eyebrow}>{title}</span>
+      {tiles.length > 0 && (
+        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(128px, 1fr))', gap: '14px 12px' }}>
+          {tiles.map(({ key, label, value, compare }) => (
+            <li key={key} style={{ display: 'flex', flexDirection: 'column', minWidth: 0, borderTop: `3px solid ${T.line}`, paddingTop: 8 }}>
+              <span style={{ color: T.muted, fontSize: 12, overflowWrap: 'anywhere' }}>{label}</span>
+              <span style={{ fontWeight: 700, fontSize: 17, lineHeight: 1.3, overflowWrap: 'anywhere', ...numeric }}>{value}</span>
+              {compare && <span style={{ color: T.muted, fontSize: 12, lineHeight: 1.35, overflowWrap: 'anywhere', ...numeric }}>{compare}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {trend && <TrendBars trend={trend} today={daytime.date} />}
+      {noNight && (
+        <p style={{ margin: 0, color: T.muted, fontSize: 14 }}>
+          No sleep or HRV data from your watch, so there is no recovery level. Wear it at night to get one.
+        </p>
+      )}
+    </div>
+  );
 }
 
 function LevelPill({ level }: { level: RecoveryLevel }) {
@@ -212,7 +280,8 @@ export default function NotesCard({
     <section style={{ ...card, display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px 12px' }}>
         <h2 style={cardTitle}>TODAY&apos;S NOTES</h2>
-        {watch && <LevelPill level={watch.level} />}
+        {/* Daytime data only: there is no level, so there is no level pill. */}
+        {watch && !watch.daytime && <LevelPill level={watch.level} />}
       </div>
 
       {watch?.staleDate && (
@@ -226,9 +295,11 @@ export default function NotesCard({
         <p style={{ margin: 0, fontWeight: 700, fontSize: 19, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{notes.headline}</p>
       </div>
 
+      {watch?.daytime && <DaytimeStrip daytime={watch.daytime} today={today} noNight={watch.noNight} />}
+
       {chips.length > 0 && <ChipList chips={chips} />}
 
-      {watch && !watch.hasReading && (
+      {watch && !watch.hasReading && !watch.noNight && (
         <p style={{ margin: 0, color: T.muted, fontSize: 14 }}>
           {recovery.lastError
             ? 'The last Garmin sync did not finish. See Connections.'
@@ -249,7 +320,7 @@ export default function NotesCard({
         </dl>
       )}
 
-      {watch?.trend && <TrendBars trend={watch.trend} today={today} />}
+      {watch?.trend && !watch.noNight && <TrendBars trend={watch.trend} today={today} />}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px 12px', paddingTop: 14, borderTop: `1px solid ${T.line}` }}>
         <span

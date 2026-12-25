@@ -201,16 +201,81 @@ function reading(value: unknown, min: number, max: number): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? value : undefined;
 }
 
-function ymdOf(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const ymd = value.slice(0, 10);
-  return YMD_RE.test(ymd) ? ymd : undefined;
-}
-
 type Row = Record<string, unknown>;
 
 function isRow(value: unknown): value is Row {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+const STAMP_MIN_MS = Date.UTC(2000, 0, 1);
+const STAMP_MAX_MS = Date.UTC(2100, 0, 1);
+
+/** The UTC day of an epoch number, in seconds or milliseconds. */
+function epochDay(value: number): string | undefined {
+  if (!Number.isFinite(value)) return undefined;
+  // A value this small is in seconds.
+  const ms = value < 1e11 ? value * 1000 : value;
+  return ms < STAMP_MIN_MS || ms > STAMP_MAX_MS ? undefined : new Date(ms).toISOString().slice(0, 10);
+}
+
+/** A day from its parts. undefined when the parts are not a real date. */
+function partsDay(year: unknown, month: unknown, day: unknown): string | undefined {
+  if (typeof year !== 'number' || typeof month !== 'number' || typeof day !== 'number') return undefined;
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return undefined;
+  if (year < 2000 || year >= 2100 || month < 1 || month > 12 || day < 1 || day > 31) return undefined;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  // The 31st of a short month moves to the next month: that is not a date.
+  return date.getUTCMonth() === month - 1 ? date.toISOString().slice(0, 10) : undefined;
+}
+
+/**
+ * A calendar day in one of the shapes that Garmin can send: 'YYYY-MM-DD' text (a time after it is ignored),
+ * an epoch number or its text (seconds or milliseconds, read in UTC), a [year, month, day] list,
+ * or an object { year, month | monthValue, day | dayOfMonth }.
+ */
+function ymdOf(value: unknown): string | undefined {
+  if (typeof value === 'string') {
+    const text = value.trim();
+    const ymd = text.slice(0, 10);
+    if (YMD_RE.test(ymd)) return ymd;
+    return /^\d{10,13}$/.test(text) ? epochDay(Number(text)) : undefined;
+  }
+  if (typeof value === 'number') return epochDay(value);
+  if (Array.isArray(value)) return partsDay(value[0], value[1], value[2]);
+  if (isRow(value)) {
+    // A serialized Java date has the month as a word under 'month' and as a number under 'monthValue'.
+    const month = typeof value.monthValue === 'number' ? value.monthValue : value.month;
+    return partsDay(value.year, month, value.dayOfMonth ?? value.day);
+  }
+  return undefined;
+}
+
+/** The type of a value for the diagnostics. Never the value. */
+function kindOf(value: unknown): string {
+  if (value === undefined) return 'missing';
+  if (value === null) return 'null';
+  return Array.isArray(value) ? 'array' : typeof value;
+}
+
+/** The type of a field that gave no reading. A number here did not pass the range check. */
+function noReadingKind(value: unknown): string {
+  return typeof value === 'number' ? 'number out of range' : kindOf(value);
+}
+
+/** Reasons why rows of one source gave no value, with a count for each. */
+type Drops = Map<string, number>;
+
+function noteDrop(drops: Drops, reason: string): void {
+  drops.set(reason, (drops.get(reason) ?? 0) + 1);
+}
+
+/** "3 dropped: no sleep time (sleepTimeSeconds: null)". With two or more reasons each has its count. */
+function droppedText(drops: Drops): string | undefined {
+  let total = 0;
+  for (const count of drops.values()) total += count;
+  if (!total) return undefined;
+  const reasons = [...drops].map(([reason, count]) => (drops.size === 1 ? reason : `${count} ${reason}`));
+  return `${total} dropped: ${reasons.join('; ')}`.slice(0, RECOVERY_LIMITS.diagnosticDropped);
 }
 
 /**
@@ -227,9 +292,6 @@ function rowsOf(body: unknown, listKeys: string[]): Row[] {
   }
   return [body];
 }
-
-const STAMP_MIN_MS = Date.UTC(2000, 0, 1);
-const STAMP_MAX_MS = Date.UTC(2100, 0, 1);
 
 /**
  * The calendar day of a Garmin timestamp: epoch milliseconds, or ISO text with no zone.
@@ -340,15 +402,19 @@ function sleepNeedSec(need: unknown): number | undefined {
   return value <= 1440 ? value * 60 : value;
 }
 
+/**
+ * The sleep of one row. undefined when the row has no sleep time: Garmin sends a row with only a sleep need
+ * for a night that the watch did not record, and that is not a night of sleep.
+ */
 function sleepOf(row: Record<string, unknown>): RecoveryDay['sleep'] {
   const seconds = reading(row.sleepTimeSeconds, 1, 86_400);
+  if (seconds === undefined) return undefined;
   return compact({
     seconds,
     score: sleepScoreOf(row.sleepScores),
-    // The parts have no meaning without a total.
-    deepSec: seconds === undefined ? undefined : reading(row.deepSleepSeconds, 0, 86_400),
-    remSec: seconds === undefined ? undefined : reading(row.remSleepSeconds, 0, 86_400),
-    awakeSec: seconds === undefined ? undefined : reading(row.awakeSleepSeconds, 0, 86_400),
+    deepSec: reading(row.deepSleepSeconds, 0, 86_400),
+    remSec: reading(row.remSleepSeconds, 0, 86_400),
+    awakeSec: reading(row.awakeSleepSeconds, 0, 86_400),
     needSec: sleepNeedSec(row.sleepNeed),
   });
 }
@@ -361,7 +427,8 @@ const SUMMARY_LIST_KEYS = ['data'];
 /**
  * Recovery data for each day from 'from' to 'to' (YYYY-MM-DD, the athlete's calendar days), newest first.
  * A source with no data is left out. A day with no data in any source gets no row.
- * 'report' gets what each source answered (status, rows, and the key names of an answer with no rows).
+ * 'report' gets what each source answered: status, rows, the key names of an answer with no rows,
+ * and why rows gave no value (reasons and value types, never values).
  * It is filled as the requests go, so it is of use after a throw too.
  */
 export async function fetchRecoveryDays(from: string, to: string, report: RecoverySources = {}): Promise<RecoveryDay[]> {
@@ -370,17 +437,29 @@ export async function fetchRecoveryDays(from: string, to: string, report: Recove
   await getToken();
   const fetchedAt = new Date().toISOString();
   const days = new Map<string, RecoveryDay>();
-  const dayOf = (value: unknown): RecoveryDay | null => {
+  /** The day row of a date. 'raw' is the date field of the answer: its type goes into the reason when there is no date. */
+  const dayOf = (value: unknown, drops: Drops, raw: unknown): RecoveryDay | null => {
     const date = ymdOf(value);
-    if (!date || date < from || date > to) return null;
+    if (!date) {
+      noteDrop(drops, `no date (calendarDate: ${kindOf(raw)})`);
+      return null;
+    }
+    if (date < from || date > to) {
+      noteDrop(drops, 'date not in the range');
+      return null;
+    }
     let day = days.get(date);
     if (!day) days.set(date, (day = { date }));
     return day;
   };
+  const dropsOf = new Map<RecoveryAnswerInfo, Drops>();
   const source = (key: RecoverySourceKey): RecoverySourceInfo => (report[key] ??= { status: 0, rows: 0 });
 
-  /** One request. 'parse' reads the body into 'days' and returns the number of rows that gave a value. */
-  const ask = async (info: RecoveryAnswerInfo, path: string, parse: (body: unknown) => number): Promise<void> => {
+  /**
+   * One request. 'parse' reads the body into 'days' and returns the number of rows that gave a value.
+   * It notes in 'drops' why each other row gave none.
+   */
+  const ask = async (info: RecoveryAnswerInfo, path: string, parse: (body: unknown, drops: Drops) => number): Promise<void> => {
     // 0 stays when the request gets no answer.
     info.status = 0;
     const answer = await recoveryGet(path);
@@ -388,7 +467,11 @@ export async function fetchRecoveryDays(from: string, to: string, report: Recove
     const stop = stopError(answer.status);
     if (stop) throw stop;
     if (!answer.hasBody) return;
-    info.rows += parse(answer.body);
+    let drops = dropsOf.get(info);
+    if (!drops) dropsOf.set(info, (drops = new Map()));
+    info.rows += parse(answer.body, drops);
+    const dropped = droppedText(drops);
+    if (dropped) info.dropped = dropped;
     // The key names are for an answer with no rows only.
     delete info.keys;
     delete info.rowKeys;
@@ -396,12 +479,16 @@ export async function fetchRecoveryDays(from: string, to: string, report: Recove
   };
 
   /** HRV rows are flat, or have the values under hrvSummary (the one-day path). */
-  const readHrv = (body: unknown, requested?: string): number => {
+  const readHrv = (body: unknown, drops: Drops, requested?: string): number => {
     let count = 0;
     for (const row of rowsOf(body, HRV_LIST_KEYS)) {
       const flat = isRow(row.hrvSummary) ? row.hrvSummary : row;
       const hrv = hrvOf(flat);
-      const day = hrv && dayOf(ymdOf(flat.calendarDate) ?? ymdOf(row.calendarDate) ?? requested);
+      if (!hrv) {
+        noteDrop(drops, `no HRV value (lastNightAvg: ${noReadingKind(flat.lastNightAvg)}, status: ${kindOf(flat.status)})`);
+        continue;
+      }
+      const day = dayOf(ymdOf(flat.calendarDate) ?? ymdOf(row.calendarDate) ?? requested, drops, flat.calendarDate ?? row.calendarDate);
       if (!day) continue;
       day.hrv = hrv;
       count += 1;
@@ -410,12 +497,16 @@ export async function fetchRecoveryDays(from: string, to: string, report: Recove
   };
 
   /** Sleep rows are flat, or have the values under dailySleepDTO. */
-  const readSleep = (body: unknown, requested?: string): number => {
+  const readSleep = (body: unknown, drops: Drops, requested?: string): number => {
     let count = 0;
     for (const row of rowsOf(body, SLEEP_LIST_KEYS)) {
       const flat = isRow(row.dailySleepDTO) ? row.dailySleepDTO : row;
       const sleep = sleepOf(flat);
-      const day = sleep && dayOf(sleepDayOf(flat) ?? sleepDayOf(row) ?? requested);
+      if (!sleep) {
+        noteDrop(drops, `no sleep time (sleepTimeSeconds: ${noReadingKind(flat.sleepTimeSeconds)})`);
+        continue;
+      }
+      const day = dayOf(sleepDayOf(flat) ?? sleepDayOf(row) ?? requested, drops, flat.calendarDate ?? row.calendarDate);
       if (!day) continue;
       day.sleep = sleep;
       count += 1;
@@ -424,17 +515,17 @@ export async function fetchRecoveryDays(from: string, to: string, report: Recove
   };
 
   for (const [start, end] of dateBlocks(from, to, RECOVERY_BLOCK_DAYS)) {
-    await ask(source('hrv'), `/hrv-service/hrv/daily/${start}/${end}`, (body) => readHrv(body));
+    await ask(source('hrv'), `/hrv-service/hrv/daily/${start}/${end}`, (body, drops) => readHrv(body, drops));
   }
 
   for (const [start, end] of dateBlocks(from, to, RECOVERY_BLOCK_DAYS)) {
     const params = new URLSearchParams({ startDate: start, endDate: end });
-    await ask(source('sleep'), `/sleep-service/sleep/dailySleepSummariesByDate?${params}`, (body) => readSleep(body));
+    await ask(source('sleep'), `/sleep-service/sleep/dailySleepSummariesByDate?${params}`, (body, drops) => readSleep(body, drops));
   }
 
   for (const [start, end] of dateBlocks(from, to, SUMMARY_BLOCK_DAYS)) {
     const params = new URLSearchParams({ startDate: start, endDate: end });
-    await ask(source('summaryRange'), `/usersummary-service/v2/dailysummaries?${params}`, (body) => {
+    await ask(source('summaryRange'), `/usersummary-service/v2/dailysummaries?${params}`, (body, drops) => {
       let count = 0;
       // The spec gives { data: [...] }. A plain list is read too.
       for (const row of rowsOf(body, SUMMARY_LIST_KEYS)) {
@@ -447,8 +538,16 @@ export async function fetchRecoveryDays(from: string, to: string, report: Recove
         });
         const restingHr = reading(obj(row.heartRate).restingValue, 20, 150);
         const stressAvg = reading(obj(row.stress).avgLevel, 1, 100);
-        if (!bodyBattery && restingHr === undefined && stressAvg === undefined) continue;
-        const day = dayOf(row.calendarDate);
+        if (!bodyBattery && restingHr === undefined && stressAvg === undefined) {
+          const kinds = [
+            `bodyBattery.maxValue: ${noReadingKind(battery.maxValue)}`,
+            `heartRate.restingValue: ${noReadingKind(obj(row.heartRate).restingValue)}`,
+            `stress.avgLevel: ${noReadingKind(obj(row.stress).avgLevel)}`,
+          ];
+          noteDrop(drops, `no values (${kinds.join(', ')})`);
+          continue;
+        }
+        const day = dayOf(row.calendarDate, drops, row.calendarDate);
         if (!day) continue;
         if (bodyBattery) day.bodyBattery = bodyBattery;
         if (restingHr !== undefined) day.restingHr = restingHr;
@@ -464,7 +563,7 @@ export async function fetchRecoveryDays(from: string, to: string, report: Recove
   for (const date of [to, yesterday]) {
     if (date < from) continue;
     const params = new URLSearchParams({ calendarDate: date });
-    await ask(source('summaryDay'), `/usersummary-service/usersummary/daily?${params}`, (body) => {
+    await ask(source('summaryDay'), `/usersummary-service/usersummary/daily?${params}`, (body, drops) => {
       const row = obj(body);
       const one = compact({
         atWake: reading(row.bodyBatteryAtWakeTime, 1, 100),
@@ -476,9 +575,17 @@ export async function fetchRecoveryDays(from: string, to: string, report: Recove
       const restingHr = reading(row.restingHeartRate, 20, 150);
       const restingHr7d = reading(row.lastSevenDaysAvgRestingHeartRate, 20, 150);
       const stressAvg = reading(row.averageStressLevel, 1, 100);
-      if (!one && restingHr === undefined && restingHr7d === undefined && stressAvg === undefined) return 0;
+      if (!one && restingHr === undefined && restingHr7d === undefined && stressAvg === undefined) {
+        const kinds = [
+          `restingHeartRate: ${noReadingKind(row.restingHeartRate)}`,
+          `averageStressLevel: ${noReadingKind(row.averageStressLevel)}`,
+          `bodyBatteryHighestValue: ${noReadingKind(row.bodyBatteryHighestValue)}`,
+        ];
+        noteDrop(drops, `no values (${kinds.join(', ')})`);
+        return 0;
+      }
       // The request names the day, so a missing calendarDate in the answer is not a reason to drop it.
-      const day = dayOf(ymdOf(row.calendarDate) ?? date);
+      const day = dayOf(ymdOf(row.calendarDate) ?? date, drops, row.calendarDate);
       if (!day) return 0;
       if (one) day.bodyBattery = { ...day.bodyBattery, ...one };
       if (restingHr !== undefined) day.restingHr = restingHr;
@@ -494,7 +601,7 @@ export async function fetchRecoveryDays(from: string, to: string, report: Recove
     key: 'hrv' | 'sleep',
     has: (day: RecoveryDay) => boolean,
     path: (date: string) => string,
-    read: (body: unknown, requested: string) => number
+    read: (body: unknown, drops: Drops, requested: string) => number
   ) => {
     const info = source(key);
     const dates = (info.rows === 0 ? [to, yesterday] : [to]).filter((date) => {
@@ -504,7 +611,7 @@ export async function fetchRecoveryDays(from: string, to: string, report: Recove
     for (const date of dates) {
       const one = (info.oneDay ??= { status: 0, rows: 0 });
       try {
-        await ask(one, path(date), (body) => read(body, date));
+        await ask(one, path(date), (body, drops) => read(body, drops, date));
       } catch {
         // The fallback is extra. Its error is in 'report' and does not fail the sync. No more fallback requests go out.
         return false;
