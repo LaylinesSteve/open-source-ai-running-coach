@@ -419,14 +419,14 @@ export function mergeGymClasses(stored: GymClass[], incoming: GymClass[]): GymCl
 // ---- Planned or only on the schedule ----
 
 /**
- * What a class is for the owner on its day. A class on the schedule is not a planned session without a sign:
- * the owner's own choice for the date comes first, then the place in StreamFit.
+ * What a class is for the owner on its day. A class on the schedule is not a planned session until the owner says so.
  */
-export function classPlan(c: GymClass | null, intent: GymIntent | undefined, planSaysGym = false): GymPlan {
+export function classPlan(c: GymClass | null, intent: GymIntent | undefined): GymPlan {
   if (c?.attended) return 'done';
   if (intent === 'no') return 'declined';
-  // Signs in order: the owner's choice, a place in StreamFit, then a training plan row that names the gym.
-  if (intent === 'yes' || c?.registered === true || planSaysGym) return 'planned';
+  // Only the owner's own "I'm going" makes a class a planned session. A place in StreamFit and a training plan row
+  // that names the gym are not a decision to go, so the app does not treat them as one.
+  if (intent === 'yes') return 'planned';
   return 'available';
 }
 

@@ -70,9 +70,9 @@ export default function TodayCard({
   onOpenConnections?: () => void;
 }) {
   const { plan, plannedToday, gymToday, status } = snapshot;
-  // A class in today's log is done. Else the owner's choice, then the place in StreamFit, decide.
+  // A class in today's log is done. Else only the owner's choice decides.
   const logged = !!gymToday && snapshot.entries.some((e) => e.date === snapshot.today && e.gym?.id === gymToday.id);
-  const gymPlan = gymToday ? (logged ? 'done' : classPlan(gymToday, intent, !!snapshot.gymPlanDates?.includes(snapshot.today))) : null;
+  const gymPlan = gymToday ? (logged ? 'done' : classPlan(gymToday, intent)) : null;
   const choose = (next: GymIntent | null) => onIntent?.(next);
   const runsToday = snapshot.entries.filter((e) => e.date === snapshot.today && e.kind === 'run');
   const runMiles = runsToday.reduce((sum, e) => sum + (e.distanceMi ?? 0), 0);

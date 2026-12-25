@@ -199,7 +199,7 @@ export const GYM_INTENT_DAYS = { back: 2, ahead: 14 } as const;
 
 /**
  * What a class is for the owner on its day (classPlan in lib/gym.ts).
- * done: attended. planned: the owner said yes, or has a place in StreamFit. declined: the owner said no.
+ * done: attended. planned: the owner said yes. declined: the owner said no.
  * available: on the gym's schedule only. An available class is not a session of the day.
  */
 export type GymPlan = 'done' | 'planned' | 'declined' | 'available';
@@ -626,7 +626,7 @@ export interface OsSnapshot {
   gymTodayPlan?: GymPlan | null;
   /** The owner's choices for the class days near today. */
   gymIntent: GymIntents;
-  /** Dates (YYYY-MM-DD) on which a row of the linked training plan names the gym. Such a class counts as planned. */
+  /** Dates (YYYY-MM-DD) on which a row of the linked training plan names the gym. Information only: it does not make a class planned. */
   gymPlanDates?: string[];
   /** Monday to Sunday of the current week, 7 items. */
   week: OsWeekDay[];

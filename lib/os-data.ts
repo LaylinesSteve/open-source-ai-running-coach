@@ -311,7 +311,7 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
       planned: planned.get(date) ?? null,
       gym,
       // A class on the schedule is a session to come only when its state is 'planned'.
-      ...(gym ? { gymPlan: classPlan(gym, gymIntent[date], gymDates.has(date)) } : {}),
+      ...(gym ? { gymPlan: classPlan(gym, gymIntent[date]) } : {}),
       ...(gymDates.has(date) ? { planGym: true } : {}),
       entries: all.filter((e) => e.date === date),
     };
@@ -343,7 +343,7 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
     plannedTomorrow: planned.get(addDaysYmd(today, 1)) ?? null,
     gymToday,
     // A class in today's log is done, whatever the owner's choice says.
-    gymTodayPlan: gymToday ? (attendedToday ? 'done' : classPlan(gymToday, gymIntent[today], gymDates.has(today))) : null,
+    gymTodayPlan: gymToday ? (attendedToday ? 'done' : classPlan(gymToday, gymIntent[today])) : null,
     gymIntent,
     gymPlanDates: [...gymDates].sort(),
     week,

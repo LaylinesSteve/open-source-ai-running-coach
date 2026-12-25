@@ -17,7 +17,7 @@ function hoursMinutes(sec: number): string {
 /** The plan state of the class on the schedule of a day. null: no class to come on that day. */
 function gymPlanOf(day: OsWeekDay, intents?: GymIntents): GymPlan | null {
   if (!day.gym) return null;
-  return intents ? classPlan(day.gym, intents[day.date], !!day.planGym) : (day.gymPlan ?? 'available');
+  return intents ? classPlan(day.gym, intents[day.date]) : (day.gymPlan ?? 'available');
 }
 
 /**
@@ -64,7 +64,7 @@ function DayCell({ day, isToday, intents }: { day: OsWeekDay; isToday: boolean; 
   const isMiles = runText !== '' && runText !== 'Rest' && runText !== 'Run';
 
   const gymDone = day.entries.some((e) => e.kind === 'gym');
-  // A class on the schedule gets a ring only when it is planned: the owner said yes, or has a place in StreamFit.
+  // A class on the schedule gets a ring only when it is planned: the owner said yes.
   const gymPlanned = gymPlanOf(day, intents) === 'planned';
   const strengthDone = day.entries.some((e) => e.kind === 'strength');
   const otherDone = day.entries.some((e) => e.kind === 'ride' || e.kind === 'walk' || e.kind === 'other');
