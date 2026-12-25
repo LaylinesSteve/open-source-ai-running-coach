@@ -75,8 +75,23 @@ const SHELL_CSS = `
   .os-panel[hidden] { display: none; }
   .os-btn:hover:not(:disabled) { filter: brightness(0.94); }
   .os-text-btn:hover { color: ${T.text}; }
+  .os-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
   .os-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   ${TABS_CSS}
+  /* Desktop: a wide page. Two columns for Today, Plan and Trends; one reading column for the rest. */
+  @media (min-width: 1024px) {
+    .os-head, .os-main, .os-tabs { max-width: ${T.wide}px; padding-left: 32px; padding-right: 32px; }
+    .os-head { padding-top: 16px; }
+    .os-main { padding-top: 28px; padding-bottom: 56px; }
+    .os-notes { max-width: ${T.reading}px; }
+    .os-panel--split, .os-panel--even { display: grid; gap: 24px; align-items: start; }
+    .os-panel--split { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+    .os-panel--even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .os-panel--narrow { max-width: ${T.reading}px; }
+    .os-col { gap: 24px; }
+    .os-side { position: sticky; top: 24px; }
+    .os-side-card { border: 1px solid ${T.line}; border-radius: ${T.radius}px; padding: 18px; }
+  }
   @media (prefers-reduced-motion: reduce) {
     .os-shell *, .os-shell *::before, .os-shell *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
   }
@@ -364,11 +379,12 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
   }
 
   /** The props of a tab's panel. Every panel stays mounted: a hidden one keeps its state and its requests. */
+  const PANEL_LAYOUT: Record<TabId, string> = { today: 'split', plan: 'split', trends: 'even', log: 'narrow', coach: 'narrow' };
   const panel = (id: TabId) => ({
     role: 'tabpanel',
     id: panelDomId(id),
     'aria-labelledby': tabDomId(id),
-    className: 'os-panel',
+    className: `os-panel os-panel--${PANEL_LAYOUT[id]}`,
     hidden: view !== id,
   });
   const busy = syncing || importing || planSyncing;
@@ -418,7 +434,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
         </header>
 
         {syncErrors.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
+          <div className="os-notes" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
             {syncErrors.map((note) => (
               <p
                 key={note.text}
@@ -437,6 +453,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
 
       <div className="os-main">
         <div {...panel('today')}>
+          <div className="os-col">
           <NotesCard
             notes={notes}
             recovery={initial.recovery}
@@ -457,12 +474,19 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
             intentError={intentError}
             onOpenConnections={openConnections}
           />
-          <WeekStrip week={initial.week} load={week} today={initial.today} plan={initial.plan} intents={intents} />
+          </div>
+          <div className="os-col os-side os-side-card">
+            <WeekStrip week={initial.week} load={week} today={initial.today} plan={initial.plan} intents={intents} />
+          </div>
         </div>
 
         <div {...panel('plan')}>
           <WeekPlan week={initial.week} today={initial.today} plan={initial.plan} intents={intents} />
-          {initial.plan && <PlanEdit planId={initial.plan.id} today={today} busy={syncing || planSyncing} />}
+          {initial.plan && (
+            <div className="os-col os-side">
+              <PlanEdit planId={initial.plan.id} today={today} busy={syncing || planSyncing} />
+            </div>
+          )}
         </div>
 
         <div {...panel('trends')}>
@@ -484,7 +508,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
           )}
         </div>
 
-        <section id={panelDomId('connections')} aria-label="Connections" className="os-panel" hidden={view !== 'connections'}>
+        <section id={panelDomId('connections')} aria-label="Connections" className="os-panel os-panel--narrow" hidden={view !== 'connections'}>
           <button ref={backButton} type="button" className="os-text-btn" onClick={closeConnections} style={{ ...textControl, alignSelf: 'flex-start' }}>
             <span aria-hidden="true">←&nbsp;</span>Back
           </button>

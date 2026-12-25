@@ -60,6 +60,10 @@ export const T = {
   tap: 46,
   /** The width of the page column on a large screen. */
   column: 560,
+  /** The width of the page on a desktop screen (two columns). */
+  wide: 1120,
+  /** The width of one reading column on a desktop screen (Log, Coach, Connections). */
+  reading: 760,
 } as const;
 
 /**

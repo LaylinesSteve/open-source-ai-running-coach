@@ -76,6 +76,13 @@ export const TABS_CSS = `
     .os-tabs { order: 1; position: static; border-top: 0; padding: 12px 20px 0; width: 100%; max-width: ${T.column}px; margin: 0 auto; }
     .os-tabs-row { border-bottom: 1px solid ${T.line}; }
   }
+  @media (min-width: 1024px) {
+    /* Desktop: the tabs sit at the left, each as wide as its label, with the mark on the line below. */
+    .os-tabs { padding-top: 20px; }
+    .os-tabs-row { display: flex; gap: 4px; max-width: none; }
+    .os-tab { padding: 0 20px; font-size: 15px; border-top: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+    .os-tab[aria-selected="true"] { border-bottom-color: ${T.orange}; }
+  }
 `;
 
 export default function Tabs({ view, onSelect }: { view: OsView; onSelect: (id: TabId) => void }) {
