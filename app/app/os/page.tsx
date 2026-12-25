@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { hasAccess } from '@/lib/auth';
@@ -12,7 +12,14 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'Today',
   robots: { index: false },
+  // "Add to Home Screen" on a phone installs this page as an app: its own icon, its own name, no address bar.
+  manifest: '/os/manifest.webmanifest',
+  appleWebApp: { capable: true, title: 'Fitness OS', statusBarStyle: 'default' },
+  icons: { apple: [{ url: '/os/apple-icon-180.png', sizes: '180x180' }] },
 };
+
+/** The browser bar and the app's status bar take the page's white. */
+export const viewport: Viewport = { themeColor: '#FFFFFF' };
 
 export default async function OsPage() {
   if (!(await hasAccess())) {
