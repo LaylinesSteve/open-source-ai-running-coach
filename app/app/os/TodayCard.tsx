@@ -4,93 +4,44 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { classPlan } from '@/lib/gym';
 import type { GymClass, GymIntent, GymLevel, OsSnapshot } from '@/lib/os-types';
-import GymWorkout from './GymWorkout';
+import GymWorkout, { clock, pill, summaryStyle } from './GymWorkout';
+import { T, buttonGood, buttonSecondary, card, eyebrow } from './theme';
 
-const DISPLAY_FONT = '"Bebas Neue", sans-serif';
-const muted = { margin: 0, color: '#a3a3a3', fontSize: '0.92rem' } as const;
+const muted = { margin: 0, color: T.muted, fontSize: 14 } as const;
+const nums = { fontVariantNumeric: T.nums } as const;
+/** The big line of a card: "4 mi", "5:30 AM". */
+const big = { fontFamily: T.display, fontSize: 30, lineHeight: 1.1, letterSpacing: '0.02em', ...nums } as const;
 
-/** "05:30" to "5:30 AM". */
-function clock(hm: string): string {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(hm);
-  if (!m) return hm;
-  const h = Number(m[1]);
-  return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
-}
-
-function Block({ label, tag, children }: { label: string; tag?: string; children: ReactNode }) {
+/** The small label of a card, with an optional tag beside it. */
+function Label({ children, tag, color }: { children: ReactNode; tag?: string; color?: string }) {
   return (
-    <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-        <h2 style={{ margin: 0, fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.1em', color: '#737373' }}>{label}</h2>
-        {tag && (
-          <span style={{ padding: '2px 8px', borderRadius: 999, border: '1px solid #404040', color: '#a3a3a3', fontSize: '0.7rem', fontWeight: 600, letterSpacing: '0.04em' }}>
-            {tag}
-          </span>
-        )}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-/** The time, the name and the length of a class on one line. */
-function ClassHead({ gymClass, quiet, children }: { gymClass: GymClass; quiet?: boolean; children?: ReactNode }) {
-  return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 12px' }}>
-      <span style={{ fontFamily: DISPLAY_FONT, fontSize: quiet ? '1.4rem' : '1.75rem', lineHeight: 1, letterSpacing: '0.02em', fontVariantNumeric: 'lining-nums tabular-nums', color: quiet ? '#d4d4d4' : undefined }}>
-        {clock(gymClass.startLocal)}
-      </span>
-      <span style={{ fontWeight: 600, overflowWrap: 'anywhere', color: quiet ? '#d4d4d4' : undefined }}>{gymClass.name}</span>
-      {gymClass.durationMin > 0 && (
-        <span style={{ color: '#a3a3a3', fontSize: '0.9rem', fontVariantNumeric: 'lining-nums tabular-nums' }}>{gymClass.durationMin} min</span>
-      )}
-      {children}
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+      <h2 style={{ ...eyebrow, margin: 0, color: color ?? T.muted }}>{children}</h2>
+      {tag && <span style={pill}>{tag}</span>}
     </div>
   );
 }
 
-function ChoiceButton({
-  children,
-  primary,
-  quiet,
-  disabled,
-  onClick,
-}: {
-  children: ReactNode;
-  primary?: boolean;
-  quiet?: boolean;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
+/** The time, the name and the length of a class. */
+function ClassHead({ gymClass, children }: { gymClass: GymClass; children?: ReactNode }) {
   return (
-    <button
-      type="button"
-      className="os-choice"
-      disabled={disabled}
-      onClick={onClick}
-      style={{
-        flex: quiet ? '0 0 auto' : '1 1 0',
-        minHeight: 40,
-        padding: '0 14px',
-        borderRadius: 8,
-        border: `1px solid ${primary ? '#e85d04' : '#404040'}`,
-        background: primary ? 'rgba(232, 93, 4, 0.14)' : 'transparent',
-        color: primary ? '#f5f5f5' : '#a3a3a3',
-        fontSize: '0.85rem',
-        fontWeight: 600,
-        cursor: disabled ? 'default' : 'pointer',
-        opacity: disabled ? 0.6 : 1,
-      }}
-    >
-      {children}
-    </button>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px' }}>
+        <span style={big}>{clock(gymClass.startLocal)}</span>
+        {children}
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '0 10px' }}>
+        <span style={{ fontSize: 15, fontWeight: 700, overflowWrap: 'anywhere' }}>{gymClass.name}</span>
+        {gymClass.durationMin > 0 && <span style={{ color: T.muted, fontSize: 14, ...nums }}>{gymClass.durationMin} min</span>}
+      </div>
+    </div>
   );
 }
 
 function Done({ children }: { children: ReactNode }) {
   return (
-    <span style={{ color: '#22c55e', fontSize: '0.9rem', fontWeight: 600, fontVariantNumeric: 'lining-nums tabular-nums' }}>
-      <span aria-hidden="true">✓ </span>
+    <span style={{ ...pill, background: T.greenTint, color: T.greenText, fontSize: 13, letterSpacing: 0, ...nums }}>
+      <span aria-hidden="true">✓&nbsp;</span>
       {children}
     </span>
   );
@@ -104,6 +55,7 @@ export default function TodayCard({
   onIntent,
   intentBusy,
   intentError,
+  onOpenConnections,
 }: {
   snapshot: OsSnapshot;
   level: GymLevel;
@@ -114,6 +66,8 @@ export default function TodayCard({
   onIntent?: (next: GymIntent | null) => void;
   intentBusy?: boolean;
   intentError?: string;
+  /** Opens the Connections view the same way as the header button: from the top, with the focus on Back. */
+  onOpenConnections?: () => void;
 }) {
   const { plan, plannedToday, gymToday, status } = snapshot;
   // A class in today's log is done. Else the owner's choice, then the place in StreamFit, decide.
@@ -124,113 +78,129 @@ export default function TodayCard({
   const runMiles = runsToday.reduce((sum, e) => sum + (e.distanceMi ?? 0), 0);
   const ranToday = runsToday.length > 0;
   const planLink = plan && (
-    <Link href={`/app/plan/${plan.id}`} style={{ color: '#e85d04', fontSize: '0.9rem', alignSelf: 'flex-start', padding: '8px 0' }}>
+    <Link
+      href={`/app/plan/${plan.id}`}
+      style={{ display: 'inline-flex', alignItems: 'center', alignSelf: 'flex-start', minHeight: T.tap, color: T.orangeText, fontSize: 14, fontWeight: 600, textUnderlineOffset: 3 }}
+    >
       Open plan
     </Link>
   );
+  const ranTag = ranToday && <Done>{runMiles > 0 ? `${runMiles.toFixed(1)} mi logged` : 'Run logged'}</Done>;
 
   return (
-    <div style={{ background: '#141414', border: '1px solid #262626', borderRadius: 8, padding: '1rem', display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <Block label="RUN">
-        {plannedToday ? (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {/* The run: a card with an orange bar on its left side. */}
+      <section style={{ display: 'flex', overflow: 'hidden', background: T.bg, border: `1px solid ${T.line}`, borderLeft: 0, borderRadius: T.radius }}>
+        <div aria-hidden="true" style={{ width: 6, flex: 'none', background: T.orange }} />
+        <div style={{ flex: 1, minWidth: 0, padding: 16, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <Label color={T.orangeText}>RUN</Label>
+          {plannedToday ? (
+            <>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px' }}>
+                <span style={big}>{plannedToday.dist}</span>
+                {plannedToday.long && <span style={{ ...pill, background: T.orangeTint, color: T.orangeText }}>LONG RUN</span>}
+                {ranTag}
+              </div>
+              {plannedToday.notes && <p style={{ margin: 0, color: T.text, fontSize: 15, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{plannedToday.notes}</p>}
+              {plannedToday.coachTip && <p style={{ ...muted, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{plannedToday.coachTip}</p>}
+              {planLink}
+            </>
+          ) : plan ? (
+            <>
+              <p style={muted}>No run planned today.</p>
+              {ranTag && <div>{ranTag}</div>}
+              {planLink}
+            </>
+          ) : (
+            <>
+              <p style={{ margin: 0, fontWeight: 700 }}>Link a plan to see today&apos;s run</p>
+              <p style={muted}>
+                Set <code>OS_PLAN_ID</code> to the id of your plan (the last part of its link), then redeploy.
+              </p>
+              {ranTag && <div>{ranTag}</div>}
+            </>
+          )}
+        </div>
+      </section>
+
+      {/* The gym class: on the schedule only, declined, planned or done. */}
+      <section style={{ ...card, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {gymToday && gymPlan === 'available' ? (
+          // On the schedule only: not a session of the day until the owner says so.
           <>
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 12px' }}>
-              <span style={{ fontFamily: DISPLAY_FONT, fontSize: '2.5rem', lineHeight: 1, letterSpacing: '0.02em', fontVariantNumeric: 'lining-nums tabular-nums' }}>
-                {plannedToday.dist}
-              </span>
-              {plannedToday.long && (
-                <span style={{ padding: '3px 8px', borderRadius: 999, border: '1px solid #e85d04', color: '#e85d04', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.06em' }}>
-                  LONG RUN
-                </span>
-              )}
-              {ranToday && <Done>{runMiles > 0 ? `${runMiles.toFixed(1)} mi logged` : 'Run logged'}</Done>}
-            </div>
-            {plannedToday.notes && <p style={{ margin: 0, color: '#f5f5f5', whiteSpace: 'pre-wrap' }}>{plannedToday.notes}</p>}
-            {plannedToday.coachTip && <p style={{ ...muted, whiteSpace: 'pre-wrap' }}>{plannedToday.coachTip}</p>}
-            {planLink}
+            <Label tag="optional">AT THE GYM TODAY</Label>
+            <ClassHead gymClass={gymToday} />
+            <details>
+              <summary style={summaryStyle}>Show the workout</summary>
+              <div style={{ paddingTop: 4 }}>
+                <GymWorkout gymClass={gymToday} level={level} onLevel={onLevel} />
+              </div>
+            </details>
+            {onIntent && (
+              <div role="group" aria-label="Are you going to this class?" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+                <button type="button" className="os-btn" disabled={intentBusy} onClick={() => choose('yes')} style={{ ...buttonGood, padding: '0 8px', opacity: intentBusy ? 0.6 : 1 }}>
+                  I&apos;m going
+                </button>
+                <button type="button" className="os-btn" disabled={intentBusy} onClick={() => choose('no')} style={{ ...buttonSecondary, padding: '0 8px', opacity: intentBusy ? 0.6 : 1 }}>
+                  Not going
+                </button>
+              </div>
+            )}
           </>
-        ) : plan ? (
+        ) : gymToday && gymPlan === 'declined' ? (
           <>
-            <p style={muted}>No run planned today.</p>
-            {ranToday && <Done>{runMiles > 0 ? `${runMiles.toFixed(1)} mi logged` : 'Run logged'}</Done>}
-            {planLink}
+            <Label>GYM</Label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <p style={{ ...muted, overflowWrap: 'anywhere', minWidth: 0 }}>Not going to {gymToday.name} today</p>
+              {onIntent && (
+                <button type="button" className="os-btn" disabled={intentBusy} onClick={() => choose(null)} style={{ ...buttonSecondary, opacity: intentBusy ? 0.6 : 1 }}>
+                  Undo
+                </button>
+              )}
+            </div>
           </>
         ) : (
           <>
-            <p style={{ margin: 0 }}>Link a plan to see today&apos;s run</p>
-            <p style={muted}>
-              Set <code>OS_PLAN_ID</code> to the id of your plan (the last part of its link), then redeploy.
-            </p>
-            {ranToday && <Done>{runMiles > 0 ? `${runMiles.toFixed(1)} mi logged` : 'Run logged'}</Done>}
+            <Label tag={gymToday && gymPlan === 'planned' && gymToday.registered ? 'registered' : undefined}>GYM</Label>
+            {gymToday ? (
+              <>
+                <ClassHead gymClass={gymToday}>{gymPlan === 'done' ? <Done>Done</Done> : gymPlan === 'planned' && <span style={pill}>planned</span>}</ClassHead>
+                <GymWorkout gymClass={gymToday} level={level} onLevel={onLevel} />
+                {gymPlan === 'planned' && onIntent && (
+                  <div style={{ display: 'flex' }}>
+                    <button type="button" className="os-btn" disabled={intentBusy} onClick={() => choose('no')} style={{ ...buttonSecondary, opacity: intentBusy ? 0.6 : 1 }}>
+                      Not going
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : status.gym.configured ? (
+              <p style={muted}>No class on the schedule today.</p>
+            ) : (
+              <p style={muted}>
+                Connect your gym in{' '}
+                <a
+                  href="#connections"
+                  onClick={(e) => {
+                    if (!onOpenConnections) return;
+                    e.preventDefault();
+                    onOpenConnections();
+                  }}
+                  style={{ color: T.text, fontWeight: 600, textUnderlineOffset: 3 }}
+                >
+                  Connections
+                </a>
+                .
+              </p>
+            )}
           </>
         )}
-      </Block>
-
-      <div style={{ borderTop: '1px solid #262626' }} />
-
-      <style>{`
-        .os-choice:hover:not(:disabled) { border-color: #737373; }
-        .os-gym-optional > summary { cursor: pointer; }
-        .os-gym-optional > summary:hover { color: #f5f5f5; }
-      `}</style>
-      {gymToday && gymPlan === 'available' ? (
-        // On the schedule only: not a session of the day until the owner says so.
-        <Block label="AT THE GYM TODAY" tag="optional">
-          <ClassHead gymClass={gymToday} quiet />
-          <details className="os-gym-optional">
-            <summary style={{ color: '#a3a3a3', fontSize: '0.88rem', padding: '10px 0', minHeight: 40 }}>Show the workout</summary>
-            <div style={{ paddingTop: 4 }}>
-              <GymWorkout gymClass={gymToday} level={level} onLevel={onLevel} />
-            </div>
-          </details>
-          {onIntent && (
-            <div role="group" aria-label="Are you going to this class?" style={{ display: 'flex', gap: 6 }}>
-              <ChoiceButton primary disabled={intentBusy} onClick={() => choose('yes')}>
-                I&apos;m going
-              </ChoiceButton>
-              <ChoiceButton disabled={intentBusy} onClick={() => choose('no')}>
-                Not going
-              </ChoiceButton>
-            </div>
-          )}
-        </Block>
-      ) : gymToday && gymPlan === 'declined' ? (
-        <Block label="GYM">
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <p style={{ ...muted, overflowWrap: 'anywhere', minWidth: 0 }}>Not going to {gymToday.name} today</p>
-            {onIntent && (
-              <ChoiceButton quiet disabled={intentBusy} onClick={() => choose(null)}>
-                Undo
-              </ChoiceButton>
-            )}
-          </div>
-        </Block>
-      ) : (
-        <Block label="GYM" tag={gymToday && gymPlan === 'planned' && gymToday.registered ? 'registered' : undefined}>
-          {gymToday ? (
-            <>
-              <ClassHead gymClass={gymToday}>{gymPlan === 'done' && <Done>Done</Done>}</ClassHead>
-              <GymWorkout gymClass={gymToday} level={level} onLevel={onLevel} />
-              {gymPlan === 'planned' && onIntent && (
-                <div style={{ display: 'flex' }}>
-                  <ChoiceButton quiet disabled={intentBusy} onClick={() => choose('no')}>
-                    Not going
-                  </ChoiceButton>
-                </div>
-              )}
-            </>
-          ) : status.gym.configured ? (
-            <p style={muted}>No class on the schedule today.</p>
-          ) : (
-            <p style={muted}>Connect your gym below.</p>
-          )}
-        </Block>
-      )}
-      {intentError && (
-        <p role="alert" style={{ margin: 0, color: '#f87171', fontSize: '0.9rem' }}>
-          {intentError}
-        </p>
-      )}
+        {intentError && (
+          <p role="alert" style={{ margin: 0, padding: '10px 14px', borderRadius: T.radiusSm, background: T.redTint, color: T.text, fontSize: 14 }}>
+            {intentError}
+          </p>
+        )}
+      </section>
     </div>
   );
 }

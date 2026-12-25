@@ -8,13 +8,28 @@ import { GYM_CONNECT_PATH, STRAVA_DENIED_TEXT, type OsPlanInfo, type OsStatus } 
 import { recoverySourceLines } from '@/lib/recovery';
 import type { RecoverySnapshot } from '@/lib/recovery-types';
 import ConnectBookmark from './ConnectBookmark';
+import { T, buttonSecondary, card, cardTitle } from './theme';
 
-const DISPLAY_FONT = '"Bebas Neue", sans-serif';
-const muted = { margin: 0, color: '#a3a3a3', fontSize: '0.9rem' } as const;
-const alert = { margin: 0, color: '#f87171', fontSize: '0.9rem' } as const;
-const small = { margin: 0, color: '#737373', fontSize: '0.82rem' } as const;
-const AMBER = '#f59e0b';
-const link = { color: '#e85d04', fontSize: '0.92rem' } as const;
+const muted = { margin: 0, color: T.muted, fontSize: 14 } as const;
+const alert = { margin: 0, color: T.redText, fontSize: 14 } as const;
+const small = { margin: 0, color: T.muted, fontSize: 13 } as const;
+const state = { margin: 0, color: T.text, fontSize: 15, fontWeight: 600 } as const;
+const link = { display: 'inline-flex', alignItems: 'center', alignSelf: 'flex-start', minHeight: T.tap, color: T.orangeText, fontSize: 15, fontWeight: 600 } as const;
+const inlineLink = { color: T.orangeText, fontWeight: 600 } as const;
+/** The summary stays a list item, so the browser keeps its marker. The padding gives the tap height. */
+const summary = { ...small, padding: '14px 0', cursor: 'pointer', fontWeight: 600, color: T.text } as const;
+const codeStyle = { fontSize: '0.9em', color: T.text, overflowWrap: 'anywhere' } as const;
+/** The diagnostic lines are data, so they use the mono font of the system. The theme has no mono family. */
+const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+
+type Conn = 'connected' | 'none' | 'soon' | 'error';
+/** The status of a connection: a dot and a word, so color is not the only sign. */
+const CONN: Record<Conn, { word: string; dot: string; text: string }> = {
+  connected: { word: 'connected', dot: T.green, text: T.greenText },
+  none: { word: 'not connected', dot: T.grey, text: T.muted },
+  soon: { word: 'expires soon', dot: T.orange, text: T.orangeText },
+  error: { word: 'error', dot: T.red, text: T.redText },
+};
 const README_RECOVERY = 'https://github.com/LaylinesSteve/open-source-ai-running-coach#garmin-recovery';
 
 /** "2 h ago" for an ISO time. `now` is epoch ms. */
@@ -55,23 +70,27 @@ export function stravaErrorText(message: string, source: OsStatus['strava']['sou
   return refused && source ? STRAVA_DENIED_TEXT[source] : message;
 }
 
-const steps = { margin: 0, paddingLeft: '1.2rem', display: 'flex', flexDirection: 'column', gap: 6, color: '#a3a3a3', fontSize: '0.9rem' } as const;
+const steps = { margin: 0, paddingLeft: '1.4rem', display: 'flex', flexDirection: 'column', gap: 8, color: T.text, fontSize: 14, lineHeight: 1.5, fontVariantNumeric: T.nums } as const;
+
+function Code({ children }: { children: ReactNode }) {
+  return <code style={codeStyle}>{children}</code>;
+}
 
 /** The other way to connect: the three token values as env values. It needs DevTools and the hosting settings. */
 function EnvSteps() {
   return (
     <ol style={steps}>
       <li>
-        Open <code>go.streamfitness.live</code> in your browser and sign in to your gym account.
+        Open <Code>go.streamfitness.live</Code> in your browser and sign in to your gym account.
       </li>
       <li>
-        Open DevTools &gt; Application &gt; Local Storage &gt; <code>https://go.streamfitness.live</code>.
+        Open DevTools &gt; Application &gt; Local Storage &gt; <Code>https://go.streamfitness.live</Code>.
       </li>
       <li>
-        Copy the values of <code>access-token</code>, <code>client</code> and <code>uid</code>.
+        Copy the values of <Code>access-token</Code>, <Code>client</Code> and <Code>uid</Code>.
       </li>
       <li>
-        Where your app is hosted, set <code>STREAMFIT_ACCESS_TOKEN</code>, <code>STREAMFIT_CLIENT</code> and <code>STREAMFIT_UID</code> to these values. Then redeploy.
+        Where your app is hosted, set <Code>STREAMFIT_ACCESS_TOKEN</Code>, <Code>STREAMFIT_CLIENT</Code> and <Code>STREAMFIT_UID</Code> to these values. Then redeploy.
       </li>
       <li>A token that the bookmark stored is used before these values.</li>
     </ol>
@@ -91,14 +110,14 @@ function ConnectSteps() {
         </li>
         <li>
           Open{' '}
-          <a href="https://go.streamfitness.live" target="_blank" rel="noopener noreferrer" style={{ color: '#e85d04' }}>
+          <a href="https://go.streamfitness.live" target="_blank" rel="noopener noreferrer" style={inlineLink}>
             go.streamfitness.live
           </a>{' '}
           and sign in to your gym account.
         </li>
         <li>On the StreamFit site, click the bookmark. A new tab opens and shows your StreamFit account. Select Connect this account there, and the app stores the token.</li>
         <li>
-          <strong style={{ color: '#f5f5f5' }}>Do not log out of StreamFit in that browser.</strong> A logout ends the token. You can close the tab.
+          <strong>Do not log out of StreamFit in that browser.</strong> A logout ends the token. You can close the tab.
         </li>
       </ol>
       <p style={small}>
@@ -109,13 +128,13 @@ function ConnectSteps() {
       <p style={small}>
         No bookmarks bar?{' '}
         {/* A full page load, not a router link: the Back button then loads this page again, with the new token status. */}
-        <a href={GYM_CONNECT_PATH} style={{ color: '#e85d04' }}>
+        <a href={GYM_CONNECT_PATH} style={inlineLink}>
           Enter the values by hand
         </a>
         .
       </p>
       <details>
-        <summary style={{ ...small, cursor: 'pointer' }}>Other way: environment values</summary>
+        <summary style={summary}>Other way: environment values</summary>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 8 }}>
           <EnvSteps />
         </div>
@@ -124,10 +143,19 @@ function ConnectSteps() {
   );
 }
 
-function Row({ title, children }: { title: string; children: ReactNode }) {
+function Row({ title, conn, children }: { title: string; conn?: Conn; children: ReactNode }) {
+  const status = conn ? CONN[conn] : null;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 12, borderTop: '1px solid #262626' }}>
-      <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 700 }}>{title}</h3>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 14, borderTop: `1px solid ${T.line}` }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 12px' }}>
+        <h3 style={{ margin: 0, fontFamily: T.display, fontSize: 20, fontWeight: 400, letterSpacing: '0.03em', lineHeight: 1.1, color: T.text }}>{title}</h3>
+        {status && (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, color: status.text, whiteSpace: 'nowrap' }}>
+            <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: '50%', background: status.dot }} />
+            {status.word}
+          </span>
+        )}
+      </div>
       {children}
     </div>
   );
@@ -183,24 +211,19 @@ export default function Connections({
   const gymSynced = now !== null ? timeAgo(gym.lastSyncAt, now) : '';
   const stravaSynced = now !== null ? timeAgo(strava.lastSyncAt, now) : '';
   const recoverySynced = now !== null ? timeAgo(recovery.lastSyncAt, now) : '';
+  const gymConn: Conn = !gym.configured ? 'none' : tokenExpired || gym.lastError ? 'error' : token.state === 'soon' ? 'soon' : 'connected';
+  const stravaConn: Conn = strava.source === null ? 'none' : stravaError ? 'error' : 'connected';
+  const garminConn: Conn = !recovery.configured ? 'none' : recovery.lastError ? 'error' : 'connected';
 
   return (
-    <section style={{ background: '#141414', border: '1px solid #262626', borderRadius: 8, padding: '1rem', display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <style>{`
-        .os-conn code { font-size: 0.85em; color: #f5f5f5; overflow-wrap: anywhere; }
-        .os-conn a:hover { text-decoration-thickness: 2px; }
-        .os-import:hover:not(:disabled) { border-color: #a3a3a3; }
-        .os-disconnect:hover:not(:disabled) { color: #f5f5f5; }
-      `}</style>
-      <h2 style={{ margin: 0, fontFamily: DISPLAY_FONT, fontWeight: 400, fontSize: '1.4rem', letterSpacing: '0.03em' }}>CONNECTIONS</h2>
-      <div className="os-conn" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <Row title="StreamFit (gym)">
+    <section style={{ ...card, color: T.text, fontFamily: T.body, display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <h2 style={cardTitle}>CONNECTIONS</h2>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <Row title="StreamFit (gym)" conn={gymConn}>
           {gym.configured ? (
             <>
-              <p style={{ margin: 0, fontSize: '0.92rem' }}>
-                <span style={{ color: gym.lastError || tokenExpired ? '#a3a3a3' : '#22c55e' }}>{tokenExpired ? 'Token expired' : gym.saved ? 'Connected (token of your browser)' : 'Connected (environment values)'}</span>
-              </p>
-              <p style={{ ...muted, fontVariantNumeric: 'lining-nums tabular-nums' }}>
+              <p style={state}>{tokenExpired ? 'Token expired' : gym.saved ? 'Connected (token of your browser)' : 'Connected (environment values)'}</p>
+              <p style={{ ...muted, fontVariantNumeric: T.nums }}>
                 {gym.lastSyncAt ? `Last sync ${gymSynced || '…'}` : 'Not synced yet'} · {gym.stored} {gym.stored === 1 ? 'class' : 'classes'} stored
               </p>
               {tokenExpired ? (
@@ -208,7 +231,7 @@ export default function Connections({
                   {token.state === 'expired' ? token.text : 'Gym token expired or signed out. Connect again with the bookmark.'}
                 </p>
               ) : token.text ? (
-                <p style={{ ...muted, color: token.state === 'soon' ? AMBER : muted.color, fontVariantNumeric: 'lining-nums tabular-nums' }}>
+                <p style={{ ...muted, color: token.state === 'soon' ? T.orangeText : muted.color, fontVariantNumeric: T.nums }}>
                   {token.text}
                   {token.state === 'soon' ? '. Renew before that date: sign in on the StreamFit site again, then click the bookmark.' : ''}
                 </p>
@@ -224,7 +247,7 @@ export default function Connections({
                 <ConnectSteps />
               ) : (
                 <details>
-                  <summary style={{ ...small, cursor: 'pointer' }}>Renew or connect again</summary>
+                  <summary style={summary}>Renew or connect again</summary>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 8 }}>
                     <ConnectSteps />
                   </div>
@@ -233,18 +256,19 @@ export default function Connections({
               {gym.saved && (
                 <button
                   type="button"
-                  className="os-disconnect"
                   disabled={disconnecting}
                   onClick={() => void disconnect()}
                   style={{
                     alignSelf: 'flex-start',
-                    minHeight: 44,
+                    minHeight: T.tap,
                     padding: 0,
-                    border: 'none',
-                    background: 'transparent',
-                    color: '#a3a3a3',
-                    fontSize: '0.88rem',
+                    border: 0,
+                    background: T.bg,
+                    color: T.muted,
+                    fontFamily: 'inherit',
+                    fontSize: 14,
                     textDecoration: 'underline',
+                    textUnderlineOffset: 3,
                     cursor: disconnecting ? 'default' : 'pointer',
                     opacity: disconnecting ? 0.6 : 1,
                   }}
@@ -259,34 +283,21 @@ export default function Connections({
               )}
               {!gym.channel && (
                 <p style={muted}>
-                  The class schedule needs <code>STREAMFIT_CHANNEL_ID</code>: the number in your gym&apos;s link, go.streamfitness.live/channel/view/&lt;id&gt;.
+                  The class schedule needs <Code>STREAMFIT_CHANNEL_ID</Code>: the number in your gym&apos;s link, go.streamfitness.live/channel/view/&lt;id&gt;.
                 </p>
               )}
               {needsImport && (
                 <button
                   type="button"
-                  className="os-import"
                   disabled={importing}
                   onClick={onImport}
-                  style={{
-                    alignSelf: 'flex-start',
-                    minHeight: 44,
-                    padding: '0 18px',
-                    borderRadius: 8,
-                    border: '1px solid #525252',
-                    background: 'transparent',
-                    color: '#f5f5f5',
-                    fontSize: '0.92rem',
-                    fontWeight: 600,
-                    cursor: importing ? 'default' : 'pointer',
-                    opacity: importing ? 0.6 : 1,
-                  }}
+                  style={{ ...buttonSecondary, alignSelf: 'flex-start', fontFamily: 'inherit', cursor: importing ? 'default' : 'pointer', opacity: importing ? 0.6 : 1 }}
                 >
                   {importing ? 'Working…' : 'Import gym history'}
                 </button>
               )}
               {importProgress && (
-                <p role="status" style={{ ...muted, fontVariantNumeric: 'lining-nums tabular-nums' }}>
+                <p role="status" style={{ ...muted, fontVariantNumeric: T.nums }}>
                   {importProgress}
                 </p>
               )}
@@ -294,8 +305,8 @@ export default function Connections({
           ) : (
             <>
               {gym.signInOnly && (
-                <p role="alert" style={{ ...alert, color: AMBER }}>
-                  <code>STREAMFIT_EMAIL</code> and <code>STREAMFIT_PASSWORD</code> are set, but the app cannot use them: StreamFit&apos;s sign-in needs a captcha. Remove them and use the bookmark.
+                <p role="alert" style={{ ...alert, color: T.orangeText }}>
+                  <Code>STREAMFIT_EMAIL</Code> and <Code>STREAMFIT_PASSWORD</Code> are set, but the app cannot use them: StreamFit&apos;s sign-in needs a captcha. Remove them and use the bookmark.
                 </p>
               )}
               {gym.lastError?.code === 'auth_expired' && (
@@ -306,17 +317,17 @@ export default function Connections({
               <p style={muted}>Not connected. Connect your own gym account:</p>
               <ConnectSteps />
               <p style={muted}>
-                For the class schedule, set <code>STREAMFIT_CHANNEL_ID</code> to the number in go.streamfitness.live/channel/view/&lt;id&gt;.
+                For the class schedule, set <Code>STREAMFIT_CHANNEL_ID</Code> to the number in go.streamfitness.live/channel/view/&lt;id&gt;.
               </p>
             </>
           )}
         </Row>
 
-        <Row title="Strava">
-          {strava.source === 'plan' && <p style={{ margin: 0, fontSize: '0.92rem', color: '#22c55e' }}>Using the Strava connection of your plan</p>}
+        <Row title="Strava" conn={stravaConn}>
+          {strava.source === 'plan' && <p style={state}>Using the Strava connection of your plan</p>}
           {strava.source === 'env' && (
-            <p style={{ margin: 0, fontSize: '0.92rem', color: '#22c55e' }}>
-              Using <code>STRAVA_REFRESH_TOKEN</code>
+            <p style={state}>
+              Using <Code>STRAVA_REFRESH_TOKEN</Code>
             </p>
           )}
           {strava.source === null &&
@@ -326,7 +337,7 @@ export default function Connections({
               </Link>
             ) : (
               <p style={muted}>
-                Connect Strava on your plan. Link a plan first with <code>OS_PLAN_ID</code>.
+                Connect Strava on your plan. Link a plan first with <Code>OS_PLAN_ID</Code>.
               </p>
             ))}
           {strava.source !== null && strava.lastSyncAt && <p style={muted}>Last sync {stravaSynced || '…'}</p>}
@@ -342,13 +353,13 @@ export default function Connections({
           )}
         </Row>
 
-        <Row title="Garmin recovery">
+        <Row title="Garmin recovery" conn={garminConn}>
           {recovery.configured ? (
             <>
-              <p style={{ margin: 0, fontSize: '0.92rem', color: recovery.lastError ? '#a3a3a3' : '#22c55e' }}>
-                Using <code>GARMIN_PERSONAL_API_KEY</code>
+              <p style={state}>
+                Using <Code>GARMIN_PERSONAL_API_KEY</Code>
               </p>
-              <p style={{ ...muted, fontVariantNumeric: 'lining-nums tabular-nums' }}>
+              <p style={{ ...muted, fontVariantNumeric: T.nums }}>
                 {recovery.lastSyncAt ? `Last sync ${recoverySynced || '…'}` : 'Not synced yet. Select Sync at the top of the page.'}
               </p>
               {recovery.lastError && (
@@ -359,7 +370,24 @@ export default function Connections({
               {sourceLines.length > 0 && (
                 <>
                   <p style={small}>What Garmin answered in the last sync (status, rows and key names, no values):</p>
-                  <ul style={{ ...small, color: '#a3a3a3', listStyle: 'none', padding: 0, display: 'flex', flexDirection: 'column', gap: 4, overflowWrap: 'anywhere', fontVariantNumeric: 'lining-nums tabular-nums' }}>
+                  <ul
+                    style={{
+                      margin: 0,
+                      padding: '10px 12px',
+                      listStyle: 'none',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                      background: T.subtle,
+                      borderRadius: T.radiusSm,
+                      color: T.text,
+                      fontFamily: MONO,
+                      fontSize: 12,
+                      lineHeight: 1.5,
+                      overflowWrap: 'anywhere',
+                      fontVariantNumeric: T.nums,
+                    }}
+                  >
                     {sourceLines.map((line) => (
                       <li key={line}>{line}</li>
                     ))}
@@ -371,7 +399,7 @@ export default function Connections({
             <>
               <p style={muted}>
                 Not connected. Today&apos;s notes can use your HRV, sleep, Body Battery and resting heart rate. Create a key at Garmin Connect &gt; Settings &gt; Personal API tokens, set{' '}
-                <code>GARMIN_PERSONAL_API_KEY</code> to that key where your app is hosted, then redeploy.
+                <Code>GARMIN_PERSONAL_API_KEY</Code> to that key where your app is hosted, then redeploy.
               </p>
               <a href={README_RECOVERY} target="_blank" rel="noopener noreferrer" style={link}>
                 Setup steps and what is read
@@ -388,7 +416,7 @@ export default function Connections({
             </p>
             {!plan.private && (
               <p style={muted}>
-                Add this plan id to <code>GARMIN_PLAN_IDS</code> so the plan coach can see your gym classes.
+                Add this plan id to <Code>GARMIN_PLAN_IDS</Code> so the plan coach can see your gym classes.
               </p>
             )}
             <Link href={`/app/plan/${plan.id}/sync`} style={link}>
@@ -397,7 +425,7 @@ export default function Connections({
           </Row>
         )}
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 20px', paddingTop: 12, borderTop: '1px solid #262626' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 20px', paddingTop: 8, borderTop: `1px solid ${T.line}` }}>
           <Link href="/app/strength" style={link}>
             Strength session
           </Link>

@@ -23,11 +23,55 @@ import LoadChart from './LoadChart';
 import LogList from './LogList';
 import NotesCard from './NotesCard';
 import OsChat from './OsChat';
+import Tabs, { TABS_CSS, panelDomId, tabDomId, useHashView, type OsView, type TabId } from './Tabs';
 import TodayCard from './TodayCard';
-import WeekStrip from './WeekStrip';
+import WeekStrip, { WeekPlan } from './WeekStrip';
 import { postJson, runGymImport } from './gym-import';
+import { T, buttonPrimary, card } from './theme';
 
-const DISPLAY_FONT = '"Bebas Neue", sans-serif';
+/** A line of the sync report. A warning is a sync that worked but stopped early. */
+interface SyncNote {
+  text: string;
+  warn?: boolean;
+}
+
+/** A small text control: the Home link, Connections and Back. */
+const textControl = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  minHeight: T.tap,
+  padding: '0 2px',
+  border: 0,
+  background: 'transparent',
+  color: T.muted,
+  fontSize: 14,
+  fontWeight: 600,
+  textDecoration: 'underline',
+  textUnderlineOffset: 3,
+  cursor: 'pointer',
+} as const;
+
+/** All CSS rules of the Fitness OS page. The components use inline styles for the rest. */
+const SHELL_CSS = `
+  .os-shell { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: ${T.bg}; color: ${T.text}; font-family: ${T.body}; font-size: 15px; line-height: 1.5; -webkit-text-size-adjust: 100%; }
+  .os-shell *, .os-shell *::before, .os-shell *::after { box-sizing: border-box; }
+  .os-shell button, .os-shell input, .os-shell textarea, .os-shell select { font-family: inherit; }
+  .os-shell :focus-visible { outline: 2px solid ${T.text}; outline-offset: 2px; }
+  .os-shell button:disabled { cursor: default; }
+  .os-shell summary { cursor: pointer; }
+  .os-head, .os-main { width: 100%; max-width: ${T.column}px; margin: 0 auto; }
+  .os-head { order: 0; padding: 8px 20px 0; }
+  .os-main { order: 2; flex: 1 0 auto; padding: 18px 20px 32px; overflow-x: clip; }
+  .os-panel { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .os-panel[hidden] { display: none; }
+  .os-btn:hover:not(:disabled) { filter: brightness(0.94); }
+  .os-text-btn:hover { color: ${T.text}; }
+  .os-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  ${TABS_CSS}
+  @media (prefers-reduced-motion: reduce) {
+    .os-shell *, .os-shell *::before, .os-shell *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  }
+`;
 
 /** "Thu, Dec 24". Built in UTC so the server and the browser give the same text. */
 function dateLabel(ymd: string): string {
@@ -51,7 +95,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
 
   const [now, setNow] = useState<number | null>(null);
   const [syncing, setSyncing] = useState(false);
-  const [syncErrors, setSyncErrors] = useState<string[]>([]);
+  const [syncErrors, setSyncErrors] = useState<SyncNote[]>([]);
   const [importing, setImporting] = useState(false);
   const [importProgress, setImportProgress] = useState('');
   const [notes, setNotes] = useState<TodayNotes>(initial.notes);
@@ -67,6 +111,14 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
   const intentSaving = useRef(false);
   const started = useRef(false);
   const alive = useRef(true);
+  // The view (a tab, or Connections) comes from the URL hash. It is "today" on the first render.
+  const [view, setView] = useHashView();
+  // The tab to go back to from Connections.
+  const lastTab = useRef<TabId>('today');
+  const backButton = useRef<HTMLButtonElement>(null);
+  const connectionsButton = useRef<HTMLButtonElement>(null);
+  // Where the keyboard focus goes after Connections opens or closes from its own controls.
+  const focusNext = useRef<'back' | 'connections' | null>(null);
   // The signature that the coach notes were last requested for: one request for each signature.
   const asked = useRef('');
   // The notes signature of the newest snapshot. An answer for an older signature is not shown.
@@ -132,24 +184,24 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
       const { ok, data } = await postJson<OsSyncResponse>('/api/os/sync', { today });
       if (!alive.current) return;
       if (!ok || !data || !data.strava || !data.gym) {
-        setSyncErrors([data?.error || 'Sync did not finish. Try again.']);
+        setSyncErrors([{ text: data?.error || 'Sync did not finish. Try again.' }]);
       } else {
-        const errors: string[] = [];
+        const errors: SyncNote[] = [];
         // A source that is not set up is not an error; Connections says how to set it up.
-        if (!data.strava.ok && data.strava.code !== 'no_strava') errors.push(`Strava: ${data.strava.error}`);
+        if (!data.strava.ok && data.strava.code !== 'no_strava') errors.push({ text: `Strava: ${data.strava.error}` });
         // The same for a gym with only the email sign-in values: Connections explains the captcha.
         if (!data.gym.ok && data.gym.code !== 'not_configured' && data.gym.code !== 'signin_unsupported') {
-          errors.push(`Gym: ${data.gym.code === 'locked' ? 'Another gym sync is still running. Try again in a minute.' : gymErrorText(data.gym.code, data.gym.error)}`);
+          errors.push({ text: `Gym: ${data.gym.code === 'locked' ? 'Another gym sync is still running. Try again in a minute.' : gymErrorText(data.gym.code, data.gym.error)}` });
         }
         // The gym sync stopped early (StreamFit was busy or slow). The data so far is saved.
-        if (data.gym.ok && data.gym.warning) errors.push(`Gym: ${data.gym.warning}`);
+        if (data.gym.ok && data.gym.warning) errors.push({ text: `Gym: ${data.gym.warning}`, warn: true });
         // The same call reads the watch's recovery data when Garmin is set up.
-        if (recoveryConfigured && data.recovery && !data.recovery.ok && data.recovery.error) errors.push(`Garmin: ${data.recovery.error}`);
+        if (recoveryConfigured && data.recovery && !data.recovery.ok && data.recovery.error) errors.push({ text: `Garmin: ${data.recovery.error}` });
         setSyncErrors(errors);
       }
       router.refresh();
     } catch {
-      if (alive.current) setSyncErrors(['Sync did not finish. Check your connection and try again.']);
+      if (alive.current) setSyncErrors([{ text: 'Sync did not finish. Check your connection and try again.' }]);
     }
     if (alive.current) setSyncing(false);
   }, [router, recoveryConfigured, today]);
@@ -263,86 +315,150 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
 
   const synced = lastSyncAt ? (now !== null ? `Synced ${timeAgo(lastSyncAt, now)}` : 'Synced') : 'Not synced yet';
 
-  return (
-    <div style={{ minHeight: '100vh', background: '#0a0a0a', color: '#f5f5f5' }}>
-      <style>{`
-        .os-primary:hover:not(:disabled) { background: #f06a12; }
-        .os-refresh:hover:not(:disabled) { border-color: #a3a3a3; }
-        .os-home:hover { background: #333; }
-      `}</style>
-      <div style={{ maxWidth: 560, margin: '0 auto', padding: '1rem 1rem 2rem', display: 'flex', flexDirection: 'column', gap: 16, lineHeight: 1.5 }}>
-        <Link
-          href="/"
-          className="os-home"
-          style={{ alignSelf: 'flex-start', padding: '10px 18px', background: '#262626', color: '#f5f5f5', borderRadius: 8, fontSize: '0.9rem', textDecoration: 'none', fontWeight: 500 }}
-        >
-          ← Home
-        </Link>
+  useEffect(() => {
+    if (view !== 'connections') lastTab.current = view;
+    const target = focusNext.current;
+    focusNext.current = null;
+    if (target === 'back' && view === 'connections') backButton.current?.focus();
+    if (target === 'connections' && view !== 'connections') connectionsButton.current?.focus();
+  }, [view]);
 
-        <header style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
+  function openConnections() {
+    focusNext.current = 'back';
+    setView('connections');
+  }
+
+  function closeConnections() {
+    focusNext.current = 'connections';
+    setView(lastTab.current);
+  }
+
+  /** The props of a tab's panel. Every panel stays mounted: a hidden one keeps its state and its requests. */
+  const panel = (id: TabId) => ({
+    role: 'tabpanel',
+    id: panelDomId(id),
+    'aria-labelledby': tabDomId(id),
+    className: 'os-panel',
+    hidden: view !== id,
+  });
+  const busy = syncing || importing;
+  const week = initial.load[initial.load.length - 1];
+
+  return (
+    <div className="os-shell">
+      <style>{SHELL_CSS}</style>
+
+      <div className="os-head">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <Link href="/" className="os-text-btn" style={textControl}>
+            <span aria-hidden="true">←&nbsp;</span>Home
+          </Link>
+          <button
+            ref={connectionsButton}
+            type="button"
+            className="os-text-btn"
+            aria-controls={panelDomId('connections')}
+            aria-expanded={view === 'connections'}
+            onClick={openConnections}
+            style={textControl}
+          >
+            Connections
+          </button>
+        </div>
+
+        <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <div style={{ minWidth: 0 }}>
-            <h1 style={{ margin: 0, fontFamily: DISPLAY_FONT, fontSize: 40, lineHeight: 1, letterSpacing: '0.03em', fontWeight: 400 }}>
-              TODAY{' '}
-              <span style={{ fontSize: 22, color: '#a3a3a3', fontVariantNumeric: 'lining-nums tabular-nums', whiteSpace: 'nowrap' }}>{dateLabel(initial.today)}</span>
+            <h1 style={{ margin: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '0 10px', fontFamily: T.display, fontSize: 48, lineHeight: 1, letterSpacing: '0.02em', fontWeight: 400 }}>
+              TODAY
+              <span style={{ fontSize: 22, letterSpacing: '0.04em', color: T.faint, fontVariantNumeric: T.nums, whiteSpace: 'nowrap' }}>{dateLabel(initial.today)}</span>
             </h1>
-            <p role={syncing ? 'status' : undefined} style={{ margin: '6px 0 0', color: '#737373', fontSize: '0.85rem', fontVariantNumeric: 'lining-nums tabular-nums' }}>
+            <p role={syncing ? 'status' : undefined} style={{ margin: '4px 0 0', color: T.muted, fontSize: 13, fontVariantNumeric: T.nums }}>
               {syncing ? 'Working…' : synced}
             </p>
           </div>
           <button
             type="button"
-            className="os-primary"
-            disabled={syncing || importing}
+            className="os-btn"
+            disabled={busy}
             onClick={() => void sync()}
-            style={{
-              minHeight: 44,
-              padding: '0 20px',
-              borderRadius: 8,
-              border: 'none',
-              background: '#e85d04',
-              color: '#fff',
-              fontWeight: 600,
-              fontSize: '0.95rem',
-              cursor: syncing || importing ? 'default' : 'pointer',
-              opacity: syncing || importing ? 0.6 : 1,
-            }}
+            style={{ ...buttonPrimary, flex: 'none', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }}
           >
             {syncing ? 'Working…' : 'Sync'}
           </button>
         </header>
 
-        {syncErrors.map((text) => (
-          <p key={text} role="alert" style={{ margin: 0, color: '#f87171', fontSize: '0.9rem' }}>
-            {text}
-          </p>
-        ))}
+        {syncErrors.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
+            {syncErrors.map((note) => (
+              <p
+                key={note.text}
+                role={note.warn ? 'status' : 'alert'}
+                style={{ margin: 0, padding: '10px 14px', borderRadius: T.radiusSm, background: note.warn ? T.orangeTint : T.redTint, color: T.text, fontSize: 14, overflowWrap: 'anywhere' }}
+              >
+                <strong>{note.warn ? 'Note. ' : 'Error. '}</strong>
+                {note.text}
+              </p>
+            ))}
+          </div>
+        )}
+      </div>
 
-        <NotesCard
-          notes={notes}
-          recovery={initial.recovery}
-          training={initial.training ?? null}
-          today={initial.today}
-          busy={notesBusy}
-          disabled={syncing}
-          error={notesError}
-          onRefresh={() => void loadNotes(true)}
-        />
+      <Tabs view={view} onSelect={setView} />
 
-        <TodayCard
-          snapshot={initial}
-          level={level}
-          onLevel={chooseLevel}
-          intent={intents[today]}
-          onIntent={(next) => void chooseIntent(next)}
-          intentBusy={intentBusy}
-          intentError={intentError}
-        />
-        <WeekStrip week={initial.week} load={initial.load[initial.load.length - 1]} today={initial.today} plan={initial.plan} intents={intents} />
-        <LoadChart load={initial.load} />
-        <FitnessCard training={initial.training ?? null} />
-        <LogList initial={initial.entries} today={initial.today} level={level} />
-        {status.aiEnabled && <OsChat initial={initial.chat} today={initial.today} />}
-        <Connections status={status} plan={initial.plan} recovery={initial.recovery} onImport={() => void importHistory()} importing={importing} importProgress={importProgress} />
+      <div className="os-main">
+        <div {...panel('today')}>
+          <NotesCard
+            notes={notes}
+            recovery={initial.recovery}
+            training={initial.training ?? null}
+            today={initial.today}
+            busy={notesBusy}
+            disabled={syncing}
+            error={notesError}
+            onRefresh={() => void loadNotes(true)}
+          />
+          <TodayCard
+            snapshot={initial}
+            level={level}
+            onLevel={chooseLevel}
+            intent={intents[today]}
+            onIntent={(next) => void chooseIntent(next)}
+            intentBusy={intentBusy}
+            intentError={intentError}
+            onOpenConnections={openConnections}
+          />
+          <WeekStrip week={initial.week} load={week} today={initial.today} plan={initial.plan} intents={intents} />
+        </div>
+
+        <div {...panel('plan')}>
+          <WeekPlan week={initial.week} today={initial.today} plan={initial.plan} intents={intents} />
+        </div>
+
+        <div {...panel('trends')}>
+          <LoadChart load={initial.load} />
+          <FitnessCard training={initial.training ?? null} />
+        </div>
+
+        <div {...panel('log')}>
+          <LogList initial={initial.entries} today={initial.today} level={level} />
+        </div>
+
+        <div {...panel('coach')}>
+          {status.aiEnabled ? (
+            <OsChat initial={initial.chat} today={initial.today} />
+          ) : (
+            <p style={{ ...card, margin: 0, color: T.muted }}>
+              The coach is off. Set <code>GEMINI_API_KEY</code>, then redeploy.
+            </p>
+          )}
+        </div>
+
+        <section id={panelDomId('connections')} aria-label="Connections" className="os-panel" hidden={view !== 'connections'}>
+          <button ref={backButton} type="button" className="os-text-btn" onClick={closeConnections} style={{ ...textControl, alignSelf: 'flex-start' }}>
+            <span aria-hidden="true">←&nbsp;</span>Back
+          </button>
+          <Connections status={status} plan={initial.plan} recovery={initial.recovery} onImport={() => void importHistory()} importing={importing} importProgress={importProgress} />
+        </section>
       </div>
     </div>
   );

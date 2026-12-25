@@ -5,20 +5,24 @@ import { useRouter } from 'next/navigation';
 import type { GymLevel, OsLogResponse, TrainingEntry } from '@/lib/os-types';
 import { stravaActivityLabel } from '@/lib/strava';
 import GymWorkout from './GymWorkout';
+import { T, buttonSecondary, card, cardTitle, eyebrow } from './theme';
 
-const DISPLAY_FONT = '"Bebas Neue", sans-serif';
-const NUMS = 'lining-nums tabular-nums';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-const KIND_COLORS: Record<TrainingEntry['kind'], string> = {
-  run: '#e85d04',
-  gym: '#3987e5',
-  strength: '#22c55e',
-  ride: '#a3a3a3',
-  walk: '#a3a3a3',
-  other: '#a3a3a3',
+type Pill = { background: string; color: string };
+const PILL_QUIET: Pill = { background: T.subtle, color: T.muted };
+const KIND_PILL: Record<TrainingEntry['kind'], Pill> = {
+  run: { background: T.orangeTint, color: T.orangeText },
+  gym: { background: T.greenTint, color: T.greenText },
+  strength: PILL_QUIET,
+  ride: PILL_QUIET,
+  walk: PILL_QUIET,
+  other: PILL_QUIET,
 };
+
+const mutedText = { margin: 0, color: T.muted, fontSize: 14 } as const;
+const secondary = { ...buttonSecondary, fontFamily: 'inherit' } as const;
 
 function utcDate(ymd: string): Date {
   const [y, m, d] = ymd.split('-').map(Number);
@@ -75,11 +79,15 @@ function sourceLabel(entry: TrainingEntry): string {
   return entry.sources.map((s) => names[s]).join(' + ');
 }
 
-function Badge({ children, color }: { children: string; color: string }) {
+function Badge({ children, pill }: { children: string; pill: Pill }) {
+  return <span style={{ ...pill, padding: '3px 10px', borderRadius: T.radius, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' }}>{children}</span>;
+}
+
+function Chevron({ open }: { open: boolean }) {
   return (
-    <span style={{ padding: '2px 7px', borderRadius: 999, border: `1px solid ${color}`, color, fontSize: '0.7rem', fontWeight: 600, whiteSpace: 'nowrap' }}>
-      {children}
-    </span>
+    <svg aria-hidden="true" width={16} height={16} viewBox="0 0 16 16" fill="none" stroke={T.muted} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ marginLeft: 'auto', flexShrink: 0 }}>
+      <path d={open ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4'} />
+    </svg>
   );
 }
 
@@ -93,32 +101,30 @@ function Detail({ entry, level, onSplit, splitting }: { entry: TrainingEntry; le
     if (strava.sufferScore) facts.push(`relative effort ${Math.round(strava.sufferScore)}`);
   }
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '4px 0 14px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, margin: '0 0 14px', padding: 14, background: T.subtle, borderRadius: T.radiusSm }}>
       {gym && <GymWorkout gymClass={gym} level={level} compact />}
       {strength && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {strength.rows.map((row, i) => (
-            <p key={i} style={{ margin: 0, fontSize: '0.9rem', overflowWrap: 'anywhere' }}>
-              <span style={{ fontWeight: 600 }}>{row.name}</span>
-              {row.text && <span style={{ color: '#a3a3a3', fontVariantNumeric: NUMS }}> · {row.text}</span>}
+            <p key={i} style={{ margin: 0, fontSize: 14, overflowWrap: 'anywhere' }}>
+              <span style={{ fontWeight: 700 }}>{row.name}</span>
+              {row.text && <span style={{ color: T.muted, fontVariantNumeric: T.nums }}> · {row.text}</span>}
             </p>
           ))}
           {strength.volumeLb > 0 && (
-            <p style={{ margin: 0, color: '#a3a3a3', fontSize: '0.85rem', fontVariantNumeric: NUMS }}>
-              {Math.round(strength.volumeLb).toLocaleString('en-US')} lb lifted
-            </p>
+            <p style={{ ...mutedText, fontVariantNumeric: T.nums }}>{Math.round(strength.volumeLb).toLocaleString('en-US')} lb lifted</p>
           )}
-          {strength.notes && <p style={{ margin: 0, color: '#a3a3a3', fontSize: '0.85rem', whiteSpace: 'pre-wrap' }}>{strength.notes}</p>}
+          {strength.notes && <p style={{ ...mutedText, whiteSpace: 'pre-wrap' }}>{strength.notes}</p>}
         </div>
       )}
       {strava && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {facts.length > 0 && <p style={{ margin: 0, color: '#a3a3a3', fontSize: '0.85rem', fontVariantNumeric: NUMS }}>{facts.join(' · ')}</p>}
+          {facts.length > 0 && <p style={{ ...mutedText, fontVariantNumeric: T.nums }}>{facts.join(' · ')}</p>}
           <a
             href={`https://www.strava.com/activities/${strava.id}`}
             target="_blank"
             rel="noreferrer"
-            style={{ color: '#e85d04', fontSize: '0.88rem', alignSelf: 'flex-start', padding: '8px 0' }}
+            style={{ display: 'inline-flex', alignItems: 'center', alignSelf: 'flex-start', minHeight: T.tap, color: T.orangeText, fontSize: 14, fontWeight: 600 }}
           >
             View on Strava
           </a>
@@ -126,31 +132,13 @@ function Detail({ entry, level, onSplit, splitting }: { entry: TrainingEntry; le
       )}
       {gym && strava && (
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
-          <span style={{ color: '#737373', fontSize: '0.8rem' }}>
-            Merged with Strava &ldquo;{strava.name}&rdquo;.
-          </span>
-          <button
-            type="button"
-            className="os-secondary"
-            disabled={splitting}
-            onClick={onSplit}
-            style={{
-              minHeight: 40,
-              padding: '0 14px',
-              borderRadius: 8,
-              border: '1px solid #525252',
-              background: 'transparent',
-              color: '#f5f5f5',
-              fontSize: '0.85rem',
-              cursor: splitting ? 'default' : 'pointer',
-              opacity: splitting ? 0.6 : 1,
-            }}
-          >
+          <span style={{ color: T.muted, fontSize: 13 }}>Merged with Strava &ldquo;{strava.name}&rdquo;.</span>
+          <button type="button" disabled={splitting} onClick={onSplit} style={{ ...secondary, cursor: splitting ? 'default' : 'pointer', opacity: splitting ? 0.6 : 1 }}>
             {splitting ? 'Working…' : 'Not the same session'}
           </button>
         </div>
       )}
-      {!gym && !strength && !strava && <p style={{ margin: 0, color: '#a3a3a3', fontSize: '0.85rem' }}>No more details.</p>}
+      {!gym && !strength && !strava && <p style={mutedText}>No more details.</p>}
     </div>
   );
 }
@@ -231,22 +219,12 @@ export default function LogList({ initial, today, level }: { initial: TrainingEn
   }
 
   return (
-    <section style={{ background: '#141414', border: '1px solid #262626', borderRadius: 8, padding: '1rem', display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <style>{`
-        .os-log-row:hover { background: rgba(255, 255, 255, 0.04); }
-        .os-secondary:hover:not(:disabled) { border-color: #a3a3a3; }
-      `}</style>
-      <h2 style={{ margin: 0, fontFamily: DISPLAY_FONT, fontWeight: 400, fontSize: '1.4rem', letterSpacing: '0.03em' }}>TRAINING LOG</h2>
-      {entries.length === 0 && (
-        <p style={{ margin: 0, color: '#a3a3a3', fontSize: '0.92rem' }}>
-          Nothing logged in the last four weeks. Sync to pull in your runs and classes.
-        </p>
-      )}
+    <section style={{ ...card, color: T.text, fontFamily: T.body, display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <h2 style={cardTitle}>TRAINING LOG</h2>
+      {entries.length === 0 && <p style={mutedText}>Nothing logged in the last four weeks. Sync to pull in your runs and classes.</p>}
       {groups.map((group) => (
         <div key={group.week}>
-          <h3 style={{ margin: '0 0 4px', fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', color: '#737373', textTransform: 'uppercase' }}>
-            Week of {monthDay(group.week)}
-          </h3>
+          <h3 style={{ ...eyebrow, margin: 0, paddingBottom: 6, borderBottom: `1px solid ${T.line}` }}>Week of {monthDay(group.week)}</h3>
           {group.items.map((entry) => {
             const isOpen = open === entry.id;
             const numbers: string[] = [];
@@ -255,45 +233,39 @@ export default function LogList({ initial, today, level }: { initial: TrainingEn
             if (entry.avgHr) numbers.push(`avg HR ${Math.round(entry.avgHr)}`);
             if (entry.calories) numbers.push(`${Math.round(entry.calories)} kcal`);
             return (
-              <div key={entry.id} style={{ borderTop: '1px solid #262626' }}>
+              <div key={entry.id} style={{ borderBottom: `1px solid ${T.line}` }}>
                 <button
                   type="button"
-                  className="os-log-row"
                   aria-expanded={isOpen}
                   onClick={() => setOpen(isOpen ? null : entry.id)}
                   style={{
                     width: '100%',
-                    minHeight: 44,
-                    padding: '10px 4px',
+                    minHeight: T.tap,
+                    padding: '12px 0',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 5,
-                    background: 'transparent',
-                    border: 'none',
-                    borderRadius: 6,
-                    color: '#f5f5f5',
+                    background: T.bg,
+                    border: 0,
+                    color: T.text,
                     textAlign: 'left',
                     font: 'inherit',
                     cursor: 'pointer',
                   }}
                 >
                   <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 8px' }}>
-                    <span style={{ color: '#a3a3a3', fontSize: '0.8rem', fontVariantNumeric: NUMS }}>
+                    <Badge pill={KIND_PILL[entry.kind]}>{kindLabel(entry)}</Badge>
+                    <span style={{ color: T.muted, fontSize: 13, fontVariantNumeric: T.nums }}>
                       {dayLabel(entry.date)}
                       {entry.startLocal ? ` · ${clock(entry.startLocal)}` : ''}
                     </span>
-                    <Badge color={KIND_COLORS[entry.kind]}>{kindLabel(entry)}</Badge>
+                    <Chevron open={isOpen} />
                   </span>
-                  <span style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{entry.title}</span>
-                  {numbers.length > 0 && (
-                    <span style={{ color: '#a3a3a3', fontSize: '0.85rem', fontVariantNumeric: NUMS }}>{numbers.join(' · ')}</span>
-                  )}
-                  <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 8px', color: '#737373', fontSize: '0.75rem' }}>
+                  <span style={{ fontSize: 15, fontWeight: 700, overflowWrap: 'anywhere' }}>{entry.title}</span>
+                  {numbers.length > 0 && <span style={{ color: T.muted, fontSize: 14, fontVariantNumeric: T.nums }}>{numbers.join(' · ')}</span>}
+                  <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 8px', color: T.muted, fontSize: 12 }}>
                     <span>{sourceLabel(entry)}</span>
                     {entry.match && <span>· matched by {entry.match}</span>}
-                    <span aria-hidden="true" style={{ marginLeft: 'auto' }}>
-                      {isOpen ? '▴' : '▾'}
-                    </span>
                   </span>
                 </button>
                 {isOpen && <Detail entry={entry} level={level} onSplit={() => split(entry)} splitting={splitting === entry.id} />}
@@ -303,34 +275,16 @@ export default function LogList({ initial, today, level }: { initial: TrainingEn
         </div>
       ))}
       {error && (
-        <p role="alert" style={{ margin: 0, color: '#f87171', fontSize: '0.9rem' }}>
+        <p role="alert" style={{ margin: 0, color: T.redText, fontSize: 14 }}>
           {error}
         </p>
       )}
       {nextBefore !== null && (
-        <button
-          type="button"
-          className="os-secondary"
-          disabled={loading}
-          onClick={loadMore}
-          style={{
-            minHeight: 44,
-            borderRadius: 8,
-            border: '1px solid #525252',
-            background: 'transparent',
-            color: '#f5f5f5',
-            fontSize: '0.92rem',
-            fontWeight: 600,
-            cursor: loading ? 'default' : 'pointer',
-            opacity: loading ? 0.6 : 1,
-          }}
-        >
+        <button type="button" disabled={loading} onClick={loadMore} style={{ ...secondary, cursor: loading ? 'default' : 'pointer', opacity: loading ? 0.6 : 1 }}>
           {loading ? 'Working…' : 'Load more'}
         </button>
       )}
-      {nextBefore === null && entries.length > 0 && (
-        <p style={{ margin: 0, color: '#737373', fontSize: '0.8rem', textAlign: 'center' }}>That&apos;s everything in your log.</p>
-      )}
+      {nextBefore === null && entries.length > 0 && <p style={{ margin: 0, color: T.muted, fontSize: 13, textAlign: 'center' }}>That&apos;s everything in your log.</p>}
     </section>
   );
 }

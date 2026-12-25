@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { gymBookmarkHref } from '@/lib/gym';
+import { T, buttonGood } from './theme';
 
 /**
  * The "Connect StreamFit" button. The owner drags it to the bookmarks bar, then clicks it on the StreamFit site.
@@ -37,17 +38,10 @@ export default function ConnectBookmark() {
           setClicked(true);
         }}
         style={{
+          ...buttonGood,
           display: 'inline-flex',
           alignItems: 'center',
           alignSelf: 'flex-start',
-          minHeight: 44,
-          padding: '0 18px',
-          borderRadius: 8,
-          border: '1px dashed #737373',
-          background: '#262626',
-          color: '#f5f5f5',
-          fontSize: '0.92rem',
-          fontWeight: 600,
           textDecoration: 'none',
           cursor: 'grab',
         }}
@@ -55,7 +49,7 @@ export default function ConnectBookmark() {
         Connect StreamFit
       </a>
       {clicked && (
-        <span role="status" style={{ display: 'block', color: '#f59e0b', fontSize: '0.85rem' }}>
+        <span role="status" style={{ display: 'block', color: T.orangeText, fontSize: 14, fontWeight: 600 }}>
           Do not click the button here. Drag it to the bookmarks bar, then click it on the StreamFit site.
         </span>
       )}

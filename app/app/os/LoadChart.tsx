@@ -1,24 +1,22 @@
 'use client';
 
 import type { WeekLoad } from '@/lib/os-types';
-
-const DISPLAY_FONT = '"Bebas Neue", sans-serif';
-const NUMS = 'lining-nums tabular-nums';
+import { SERIES_COLOR, T, card, cardTitle } from './theme';
 
 const SERIES = [
-  { key: 'runSec', label: 'Run', color: '#e85d04' },
-  { key: 'gymSec', label: 'Gym', color: '#3987e5' },
-  { key: 'strengthSec', label: 'Strength', color: '#22c55e' },
-  { key: 'otherSec', label: 'Other', color: '#737373' },
+  { key: 'runSec', label: 'Run', color: SERIES_COLOR.run },
+  { key: 'gymSec', label: 'Gym', color: SERIES_COLOR.gym },
+  { key: 'strengthSec', label: 'Strength', color: SERIES_COLOR.strength },
+  { key: 'otherSec', label: 'Other', color: SERIES_COLOR.other },
 ] as const;
 
-// The viewBox is near a phone's width, so the SVG text keeps a readable size there.
-const W = 340;
-const H = 184;
-const LEFT = 26;
-const RIGHT = 4;
-const TOP = 22;
-const PLOT_H = 130;
+// The viewBox is the width of the card on a 390 px phone, so the SVG text has its real size there.
+const W = 312;
+const H = 190;
+const LEFT = 28;
+const RIGHT = 2;
+const TOP = 24;
+const PLOT_H = 124;
 const BASE = TOP + PLOT_H;
 
 function stackSec(week: WeekLoad): number {
@@ -45,11 +43,11 @@ function fmtHours(sec: number): string {
 
 function Tile({ label, value, unit }: { label: string; value: string; unit?: string }) {
   return (
-    <div style={{ minWidth: 0, background: '#0f0f0f', borderRadius: 6, padding: '10px 12px' }}>
-      <dt style={{ fontSize: '0.72rem', color: '#a3a3a3' }}>{label}</dt>
-      <dd style={{ margin: '2px 0 0', fontFamily: DISPLAY_FONT, fontSize: '1.6rem', lineHeight: 1.1, fontVariantNumeric: NUMS }}>
+    <div style={{ minWidth: 0 }}>
+      <dt style={{ fontSize: 12, color: T.muted }}>{label}</dt>
+      <dd style={{ margin: '2px 0 0', fontFamily: T.display, fontSize: 30, lineHeight: 1, color: T.text, fontVariantNumeric: T.nums }}>
         {value}
-        {unit && <span style={{ fontSize: '0.9rem', color: '#a3a3a3' }}> {unit}</span>}
+        {unit && <span style={{ fontSize: 18, color: T.faint }}> {unit}</span>}
       </dd>
     </div>
   );
@@ -61,7 +59,7 @@ export default function LoadChart({ load }: { load: WeekLoad[] }) {
   const empty = totals.every((t) => t === 0);
   const maxHours = axisMax(Math.max(0, ...totals) / 3600);
   const slot = (W - LEFT - RIGHT) / Math.max(1, load.length);
-  const barW = Math.min(24, slot * 0.6);
+  const barW = Math.min(24, slot * 0.62);
   const y = (hours: number) => BASE - (hours / maxHours) * PLOT_H;
 
   const currentSec = current ? stackSec(current) : 0;
@@ -78,18 +76,13 @@ export default function LoadChart({ load }: { load: WeekLoad[] }) {
     : `Training hours for the last ${load.length} weeks, stacked by run, gym, strength and other. This week so far: ${fmtHours(currentSec)} hours, ${(current?.runMi ?? 0).toFixed(1)} run miles and ${current?.gymSessions ?? 0} gym classes.${trend}`;
 
   return (
-    <section style={{ background: '#141414', border: '1px solid #262626', borderRadius: 8, padding: '1rem', display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <h2 style={{ margin: 0, fontFamily: DISPLAY_FONT, fontWeight: 400, fontSize: '1.4rem', letterSpacing: '0.03em' }}>LOAD · 8 WEEKS</h2>
-      <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, margin: 0 }}>
-        <Tile label="Run this week" value={(current?.runMi ?? 0).toFixed(1)} unit="mi" />
-        <Tile label="Gym classes" value={String(current?.gymSessions ?? 0)} />
-        <Tile label="Total time" value={fmtHours(currentSec)} unit="hr" />
-      </dl>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={summary} style={{ width: '100%', height: 'auto', display: 'block', fontVariantNumeric: NUMS }}>
+    <section style={{ ...card, color: T.text, fontFamily: T.body, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <h2 style={cardTitle}>LOAD · 8 WEEKS</h2>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={summary} style={{ width: '100%', height: 'auto', display: 'block', fontVariantNumeric: T.nums }}>
         {[0, maxHours / 2, maxHours].map((h) => (
           <g key={h}>
-            <line x1={LEFT} x2={W - RIGHT} y1={y(h)} y2={y(h)} stroke={h === 0 ? '#525252' : '#262626'} strokeWidth={1} />
-            <text x={LEFT - 5} y={y(h) + 3} textAnchor="end" fontSize={9} fill="#737373">
+            <line x1={LEFT} x2={W - RIGHT} y1={y(h)} y2={y(h)} stroke={h === 0 ? T.lineStrong : T.line} strokeWidth={1} />
+            <text x={LEFT - 5} y={y(h) + 4} textAnchor="end" fontSize={12} fill={T.muted}>
               {h}
               {h === maxHours ? 'h' : ''}
             </text>
@@ -105,18 +98,24 @@ export default function LoadChart({ load }: { load: WeekLoad[] }) {
                 const h = (Math.max(0, week[s.key] || 0) / 3600 / maxHours) * PLOT_H;
                 if (h <= 0) return null;
                 top -= h;
-                return <rect key={s.key} x={cx - barW / 2} y={top} width={barW} height={h} fill={s.color} />;
+                // A 1 px gap between the parts of a bar, so the parts differ by more than color.
+                const partH = h > 2 ? h - 1 : h;
+                // "Other" is an outline with a white middle: gym (green) is directly below it, and the two fills look alike.
+                if (s.key === 'otherSec' && partH >= 4) {
+                  return <rect key={s.key} x={cx - barW / 2 + 0.75} y={top + 0.75} width={barW - 1.5} height={partH - 1.5} fill={T.bg} stroke={s.color} strokeWidth={1.5} />;
+                }
+                return <rect key={s.key} x={cx - barW / 2} y={top} width={barW} height={partH} fill={s.color} />;
               })}
               {week.runMi > 0 && (
-                <text x={cx} y={top - 5} textAnchor="middle" fontSize={9.5} fill="#f5f5f5">
+                <text x={cx} y={top - 5} textAnchor="middle" fontSize={12} fontWeight={600} fill={T.text}>
                   {Math.round(week.runMi)}
                 </text>
               )}
-              <text x={cx} y={BASE + 14} textAnchor="middle" fontSize={9} fill={isCurrent ? '#f5f5f5' : '#a3a3a3'}>
+              <text x={cx} y={BASE + 15} textAnchor="middle" fontSize={12} fontWeight={isCurrent ? 700 : 400} fill={isCurrent ? T.text : T.muted}>
                 {monthDay(week.weekStart)}
               </text>
               {week.gymSessions > 0 && (
-                <text x={cx} y={BASE + 27} textAnchor="middle" fontSize={8.5} fill="#3987e5">
+                <text x={cx} y={BASE + 30} textAnchor="middle" fontSize={12} fill={T.greenText}>
                   {week.gymSessions} gym
                 </text>
               )}
@@ -124,20 +123,29 @@ export default function LoadChart({ load }: { load: WeekLoad[] }) {
           );
         })}
         {empty && (
-          <text x={LEFT + (W - LEFT - RIGHT) / 2} y={TOP + PLOT_H / 2} textAnchor="middle" fontSize={11} fill="#a3a3a3">
+          <text x={LEFT + (W - LEFT - RIGHT) / 2} y={TOP + PLOT_H / 2} textAnchor="middle" fontSize={13} fill={T.muted}>
             No training logged yet
           </text>
         )}
       </svg>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', fontSize: '0.78rem', color: '#a3a3a3' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', fontSize: 13, color: T.muted }}>
         {SERIES.map((s) => (
           <span key={s.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 2, background: s.color }} />
+            <span
+              aria-hidden="true"
+              style={{ width: 10, height: 10, boxSizing: 'border-box', background: s.key === 'otherSec' ? T.bg : s.color, border: s.key === 'otherSec' ? `2px solid ${s.color}` : undefined }}
+            />
             {s.label}
+            {s.key === 'otherSec' && ' (outline)'}
           </span>
         ))}
       </div>
-      <p style={{ margin: 0, fontSize: '0.75rem', color: '#737373' }}>
+      <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, margin: 0, paddingTop: 4 }}>
+        <Tile label="Run this week" value={(current?.runMi ?? 0).toFixed(1)} unit="mi" />
+        <Tile label="Gym classes" value={String(current?.gymSessions ?? 0)} />
+        <Tile label="Total time" value={fmtHours(currentSec)} unit="hr" />
+      </dl>
+      <p style={{ margin: 0, fontSize: 12, color: T.muted }}>
         Bars show training hours. The number above each bar is run miles; weeks start on Monday.
       </p>
     </section>

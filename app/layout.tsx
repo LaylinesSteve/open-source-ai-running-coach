@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Footer from '@/app/components/Footer';
+import FooterGate from '@/app/components/FooterGate';
 
 const baseUrl =
   process.env.NEXT_PUBLIC_APP_URL ||
@@ -45,7 +46,9 @@ export default function RootLayout({
       </head>
       <body style={{ margin: 0, fontFamily: 'system-ui, sans-serif', display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
         <main style={{ flex: 1 }}>{children}</main>
-        <Footer />
+        <FooterGate>
+          <Footer />
+        </FooterGate>
       </body>
     </html>
   );
