@@ -3,7 +3,7 @@
  * Server-only (reads GARMIN_PERSONAL_API_KEY and the store).
  */
 import { fetchRecoveryDays } from '@/lib/garmin';
-import { assessRecovery } from '@/lib/recovery';
+import { assessRecovery, daytimeView } from '@/lib/recovery';
 import {
   RECOVERY_KEYS,
   RECOVERY_LIMITS,
@@ -93,7 +93,8 @@ export async function syncRecovery(today: string): Promise<{ ok: boolean; days: 
   const sources: RecoverySources = {};
   try {
     const fresh = await fetchRecoveryDays(shift(today, -(syncWindowDays(store.days, today) - 1)), today, sources);
-    const days = mergeDays(store.days, fresh, today);
+    // The athlete's day of this fetch: it tells a row with final values from a row that was read during its own day.
+    const days = mergeDays(store.days, fresh.map((day) => ({ ...day, fetchedOn: today })), today);
     await setJson(
       RECOVERY_KEYS.days,
       { days, lastSyncAt: new Date().toISOString(), sources } satisfies RecoveryStore,
@@ -119,6 +120,9 @@ export async function loadRecoverySnapshot(today: string): Promise<RecoverySnaps
     const row = store.days.find((day) => day.date === today);
     if (row) snapshot.today = row;
     if (store.days.length) snapshot.assessment = assessRecovery(today, store.days);
+    // Yesterday's daytime values, for the "daytime data only" state of the page and the notes.
+    const daytime = daytimeView(today, store.days);
+    if (daytime) snapshot.daytime = daytime;
     if (store.lastSyncAt) snapshot.lastSyncAt = store.lastSyncAt;
     if (store.lastError) snapshot.lastError = store.lastError;
     if (store.sources && typeof store.sources === 'object' && !Array.isArray(store.sources)) snapshot.sources = store.sources;

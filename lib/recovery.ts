@@ -8,6 +8,7 @@ import {
   type RecoveryAnswerInfo,
   type RecoveryAssessment,
   type RecoveryDay,
+  type RecoveryDaytime,
   type RecoveryLevel,
   type RecoverySignal,
   type RecoverySourceKey,
@@ -197,6 +198,30 @@ function hasNight(day: RecoveryDay): boolean {
   );
 }
 
+/** The values of the day: they arrive with no watch on the wrist at night. */
+function hasDaytime(day: RecoveryDay): boolean {
+  return (
+    day.restingHr !== undefined ||
+    day.stressAvg !== undefined ||
+    day.bodyBattery?.high !== undefined ||
+    day.bodyBattery?.low !== undefined
+  );
+}
+
+/** The summary of the "daytime data only" state. The notes and the page use the same text. */
+export const NO_NIGHT_SUMMARY =
+  'Your watch sent no sleep or HRV data for the last nights. Wear it at night to get a recovery reading.';
+
+/**
+ * True when the newest days (today and the days before it, RECOVERY_LIMITS.noNightDays in all) have no night data,
+ * and one complete day of them has daytime data. Today's part-day values alone do not count.
+ */
+function noNightData(date: string, rows: RecoveryDay[]): boolean {
+  const from = shift(date, -(RECOVERY_LIMITS.noNightDays - 1));
+  const newest = rows.filter((d) => d.date >= from && d.date <= date);
+  return !newest.some(hasNight) && newest.some((d) => d.date < date && hasDaytime(d));
+}
+
 function overallLevel(signals: RecoverySignal[]): RecoveryLevel {
   const known = signals.filter((s) => s.level !== 'unknown');
   // Resting heart rate and a part-day stress value alone are not a recovery reading.
@@ -248,9 +273,15 @@ function cap(text: string): string {
  * Uses yesterday's row (stale) when today's row is missing, or when it has no night data yet
  * (the watch synced before it had the night's sleep and HRV). Yesterday's row is a full day, so its values are final.
  * Today's row with no night data gives no resting heart rate or stress signal: those are part-day values.
+ * When none of the newest days has night data but the watch sends daytime data, the result has noNightData:
+ * level 'unknown', no signals. See daytimeView for the values of that state.
  */
 export function assessRecovery(date: string, days: RecoveryDay[]): RecoveryAssessment {
   const rows = Array.isArray(days) ? days.filter((d) => d && typeof d.date === 'string') : [];
+  // Daytime data with no night data is not a reading: no signals, so no level and no advice come from it.
+  if (noNightData(date, rows)) {
+    return { date, level: 'unknown', signals: [], summary: NO_NIGHT_SUMMARY, noNightData: true };
+  }
   const exact = rows.find((d) => d.date === date);
   const before = rows.find((d) => d.date === shift(date, -1));
   const row = exact && hasNight(exact) ? exact : before ?? exact;
@@ -267,6 +298,92 @@ export function assessRecovery(date: string, days: RecoveryDay[]): RecoveryAsses
     summary: summaryOf(level, signals, stale),
     ...(stale ? { stale: true } : {}),
   };
+}
+
+/** Days before 'date' that daytimeView looks at, and the days of its resting heart rate trend. */
+const DAYTIME_DAYS = 7;
+
+function whole(value: number | undefined, min: number, max: number): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? Math.round(value) : undefined;
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * True when the row was read after its day ended, so its daytime values are final.
+ * A row that the last sync read during its own day has part-day values, also when that day is now in the past.
+ * Rows from before 'fetchedOn' have only the fetch time: the fetch must be after the end of the day in every time zone.
+ */
+function readAfterDay(day: RecoveryDay): boolean {
+  if (typeof day.fetchedOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day.fetchedOn)) return day.fetchedOn > day.date;
+  const at = Date.parse(day.fetchedAt ?? '');
+  const start = Date.parse(`${day.date}T00:00:00Z`);
+  return Number.isFinite(at) && Number.isFinite(start) && at >= start + 36 * HOUR_MS;
+}
+
+/**
+ * The daytime values of the newest complete day: a day before 'date' that was read after it ended
+ * (today's values, and the values of a day that was read during that day, are part-day values),
+ * 7 days back at most. undefined when no such day has daytime data.
+ * Information only: these values give no level and no advice.
+ */
+export function daytimeView(date: string, days: RecoveryDay[]): RecoveryDaytime | undefined {
+  const rows = Array.isArray(days) ? days.filter((d) => d && typeof d.date === 'string') : [];
+  const oldest = shift(date, -DAYTIME_DAYS);
+  const day = rows
+    .filter((d) => d.date < date && d.date >= oldest && hasDaytime(d) && readAfterDay(d))
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+  if (!day) return undefined;
+
+  const view: RecoveryDaytime = { date: day.date, restingHrTrend: [] };
+  const restingHr = whole(day.restingHr, 20, 150);
+  if (restingHr !== undefined) {
+    view.restingHr = restingHr;
+    const base = baseline(rows, day.date, (d) => d.restingHr);
+    if (base !== undefined) {
+      // "0", not "-0".
+      view.restingHrDiff = Math.round((day.restingHr as number) - base) || 0;
+      view.restingHrCompare =
+        view.restingHrDiff === 0
+          ? `same as your ${RECOVERY_LIMITS.baselineDays}-day median`
+          : `${signed(view.restingHrDiff, '')} vs your ${RECOVERY_LIMITS.baselineDays}-day median`;
+    }
+  }
+  const stressAvg = whole(day.stressAvg, 1, 100);
+  if (stressAvg !== undefined) view.stressAvg = stressAvg;
+  const high = whole(day.bodyBattery?.high, 1, 100);
+  const low = whole(day.bodyBattery?.low, 1, 100);
+  if (high !== undefined) view.bodyBatteryHigh = high;
+  if (low !== undefined) view.bodyBatteryLow = low;
+
+  const trendFrom = shift(day.date, -(DAYTIME_DAYS - 1));
+  view.restingHrTrend = rows
+    .filter((d) => d.date >= trendFrom && d.date <= day.date)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .flatMap((d) => {
+      const value = whole(d.restingHr, 20, 150);
+      return value === undefined ? [] : [{ date: d.date, value }];
+    });
+  return view;
+}
+
+/**
+ * The daytime view as lines for an AI prompt: a head line that says what the values are not, then one line of values.
+ * '' when the view has no value.
+ */
+export function daytimeLines(view: RecoveryDaytime | undefined): string {
+  if (!view) return '';
+  const parts: string[] = [];
+  if (view.restingHr !== undefined) {
+    parts.push(`resting heart rate ${view.restingHr} bpm${view.restingHrCompare ? ` (${view.restingHrCompare})` : ''}`);
+  }
+  if (view.stressAvg !== undefined) parts.push(`average stress ${view.stressAvg} of 100`);
+  if (view.bodyBatteryHigh !== undefined && view.bodyBatteryLow !== undefined) {
+    parts.push(`Body Battery from ${view.bodyBatteryLow} to ${view.bodyBatteryHigh}`);
+  } else if (view.bodyBatteryHigh !== undefined) parts.push(`Body Battery high ${view.bodyBatteryHigh}`);
+  else if (view.bodyBatteryLow !== undefined) parts.push(`Body Battery low ${view.bodyBatteryLow}`);
+  if (!parts.length) return '';
+  return ['Daytime watch data (no sleep or HRV data; not a readiness reading):', `- ${view.date}, a complete day: ${parts.join(', ')}`].join('\n');
 }
 
 /** partDay: the day in progress with no night data. Its resting heart rate and stress are not final, so they stay out. */
@@ -339,7 +456,7 @@ function nameList(names: unknown): string {
     .join(', ');
 }
 
-/** "200, 0 rows (keys: hrvSummaries, userProfilePk)", "403", "no answer". */
+/** "200, 0 rows, 3 dropped: no sleep time (sleepTimeSeconds: null) (keys: (array of 3))", "403", "no answer". */
 function answerText(info: RecoveryAnswerInfo): string {
   const status = typeof info.status === 'number' && Number.isFinite(info.status) ? info.status : 0;
   if (!status) return 'no answer';
@@ -348,12 +465,14 @@ function answerText(info: RecoveryAnswerInfo): string {
   const keys = nameList(info.keys);
   const rowKeys = nameList(info.rowKeys);
   const names = [keys ? `keys: ${keys}` : '', rowKeys ? `row keys: ${rowKeys}` : ''].filter(Boolean).join('; ');
-  return `${status}${count}${names ? ` (${names})` : ''}`;
+  const dropped = typeof info.dropped === 'string' ? info.dropped.slice(0, RECOVERY_LIMITS.diagnosticDropped) : '';
+  return `${status}${count}${dropped ? `, ${dropped}` : ''}${names ? ` (${names})` : ''}`;
 }
 
 /**
  * One short line for each Garmin source of the last sync, for the Connections panel:
- * the HTTP status, the rows, and the key names of an answer that gave no rows. [] when no sync stored them.
+ * the HTTP status, the rows, why rows gave no value, and the key names of an answer that gave no rows.
+ * [] when no sync stored them.
  */
 export function recoverySourceLines(sources: RecoverySources | undefined): string[] {
   if (!sources || typeof sources !== 'object') return [];

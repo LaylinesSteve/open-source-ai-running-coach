@@ -10,7 +10,7 @@ import { loadTrainingSnapshot } from '@/lib/os-load';
 import { loadRecoverySnapshot, recoveryConfigured } from '@/lib/os-recovery';
 import { getGymIntents, getGymUpcoming } from '@/lib/os-store';
 import { ownerPlanId } from '@/lib/os-strava';
-import { recoveryLines } from '@/lib/recovery';
+import { NO_NIGHT_SUMMARY, daytimeLines, recoveryLines } from '@/lib/recovery';
 import type { RecoveryLevel, RecoverySignal, RecoverySnapshot } from '@/lib/recovery-types';
 import { getPlan, hasStore } from '@/lib/store';
 import {
@@ -133,13 +133,20 @@ function unknownReading(r: RecoverySnapshot | undefined): boolean {
   return !!r?.configured && r.assessment?.level === 'unknown';
 }
 
+/** The resting heart rate of the newest complete day gets a sentence in the notes from this many bpm above the 28-day median. */
+const DAYTIME_HR_NOTE_BPM = 7;
+
 /**
  * The recovery block for a prompt. Empty when there is no data, or when OS_RECOVERY_AI is off.
  * With the level 'unknown' the block says only that the data is not complete.
+ * withDaytime: in the "daytime data only" state the block also has the daytime values, marked as not a reading.
  */
-function recoveryBlock(r: RecoverySnapshot | undefined): string {
+function recoveryBlock(r: RecoverySnapshot | undefined, withDaytime = false): string {
   if (!r || !recoveryAiOn()) return '';
-  if (unknownReading(r)) return NO_READING_BLOCK;
+  if (unknownReading(r)) {
+    const daytime = withDaytime && r.assessment?.noNightData ? daytimeLines(r.daytime) : '';
+    return daytime ? `${NO_READING_BLOCK}\n${daytime}` : NO_READING_BLOCK;
+  }
   try {
     return recoveryLines(Array.isArray(r.recent) ? r.recent : [], r.assessment).trim();
   } catch {
@@ -470,7 +477,7 @@ export function buildOsContext(s: OsNotesInput): string {
   if (plannedDays.length) lines.push('', '=== GYM, COMING UP (planned) ===', ...plannedDays.map(comingLine));
   if (availableDays.length) lines.push('', `=== ${AVAILABLE_HEAD} ===`, ...availableDays.map(comingLine));
 
-  const recovery = recoveryBlock(s.recovery);
+  const recovery = recoveryBlock(s.recovery, true);
   if (recovery) lines.push('', recovery);
   const training = loadBlock(s.training);
   if (training) lines.push('', training);
@@ -524,9 +531,14 @@ function num(value: number | undefined): string {
   return typeof value === 'number' && Number.isFinite(value) ? String(Math.round(value)) : '';
 }
 
+function daytimeSignature(d: RecoverySnapshot['daytime']): string {
+  if (!d) return 'day:';
+  return `day:${d.date}:${[num(d.restingHr), num(d.restingHrDiff), num(d.stressAvg), num(d.bodyBatteryHigh), num(d.bodyBatteryLow)].join(',')}`;
+}
+
 /**
  * Changes when the inputs of the notes change: the day, the planned run, the gym class and its plan state
- * (so a click on "I'm going" or "Not going" gives new notes), the plan states of the classes to come, the recovery reading, the number of sessions logged today, and the rounded form and the verdict of the training load.
+ * (so a click on "I'm going" or "Not going" gives new notes), the plan states of the classes to come, the recovery reading (in the "daytime data only" state: the day and the values of the daytime view), the number of sessions logged today, and the rounded form and the verdict of the training load.
  */
 export function notesSignature(s: OsNotesInput): string {
   const p = s.plannedToday;
@@ -551,6 +563,9 @@ export function notesSignature(s: OsNotesInput): string {
     a ? `${a.level}${a.stale ? ':stale' : ''}` : '',
     [num(row?.hrv?.lastNightAvg), num(row?.sleep?.seconds), num(row?.bodyBattery?.atWake), restingHr].join(','),
     s.entries.filter((e) => e.date === s.today).length,
+    // The "daytime data only" state: the notes can name yesterday's resting heart rate, so its day and values are inputs.
+    // In every other state the signature has no extra part here.
+    ...(a?.noNightData ? [daytimeSignature(s.recovery?.daytime)] : []),
     // With no training load the signature has no extra part, so it is the same as before the load model.
     // In warm-up the form number has no effect on the notes, so it stays out.
     ...(s.training ? [`${s.training.verdict === 'warmup' ? '' : num(s.training.form)}:${s.training.verdict}`] : []),
@@ -789,7 +804,16 @@ export function rulesNotes(s: OsNotesInput): TodayNotes {
 
   // ---- Recovery line ----
   let recoveryText: string | undefined;
-  if (assessment && assessment.signals.length) {
+  if (assessment?.noNightData) {
+    // Daytime data only. It is information: the one sentence about a high resting heart rate is neutral,
+    // and no other line of the notes changes because of it.
+    recoveryText = assessment.summary || NO_NIGHT_SUMMARY;
+    const d = s.recovery?.daytime;
+    if (d && d.restingHr !== undefined && d.restingHrDiff !== undefined && d.restingHrDiff >= DAYTIME_HR_NOTE_BPM) {
+      const when = d.date === yesterdayYmd ? "Yesterday's resting heart rate" : `On ${d.date} your resting heart rate`;
+      recoveryText += ` ${when} was ${d.restingHr} bpm, ${d.restingHrDiff} above your usual: a reason to keep today easy if you also feel tired.`;
+    }
+  } else if (assessment && assessment.signals.length) {
     recoveryText = stale
       ? `No watch data for today yet. The last reading is from ${assessment.date}. Sync your watch, and go by feel until then.`
       : raceLeft && low
@@ -918,7 +942,8 @@ Rules:
 - When the TODAY section says that a gym class is "optional, NOT planned", the athlete has not decided to go. Do not advise as if the athlete goes: do not name the class in the headline, do not move, shorten or time the run around it, and give no fuel advice for it. The app shows the baseline's gym line for that class as it is.
 - A class under "${AVAILABLE_HEAD}" is not a session of its day. Do not count it and do not plan around it.
 - When the context has no RECOVERY section, do not mention the watch or recovery data, and return null for "recovery".
-- When the RECOVERY section says "No complete watch data for today", the watch gives no reading for today. Say that in one sentence in "recovery". Do not make the day easier, shorter or a rest day because of watch data, do not tell the athlete to skip a session because of it, and give no watch numbers.
+- When the RECOVERY section says "No complete watch data for today", the watch gives no reading for today. Say that in one sentence in "recovery". Do not make the day easier, shorter or a rest day because of watch data, do not tell the athlete to skip a session because of it, and give no watch numbers other than those under "Daytime watch data".
+- When the RECOVERY section has "Daytime watch data", the watch sent no sleep or HRV data, so there is no readiness reading. The values under that line are information only: you can name them in "recovery", but they are not a reason to make the day easier, shorter or a rest day, or to skip a session.
 - Do not repeat one sentence in two fields.`;
 
 /**
@@ -954,6 +979,14 @@ const REST_ADVICE = new RegExp(
  */
 const AROUND_CLASS =
   /\b(?:after|before|in|at|for|to|into|skip|keep|scale|attend|do|with)\s+(?:the\s+|your\s+|today.?s\s+|this\s+|a\s+)?(?:\w+\s+)?(?:class|crossfit|gym|wod|metcon)\b|\b(?:today.?s|the)\s+(?:class|wod|metcon)\b/i;
+
+/**
+ * Text that names daytime watch data. In the "daytime data only" state these values are information, not a reason:
+ * a headline, run or gym line from the coach that names them gives its place to the rule text.
+ * A wrong match only shows the rule text.
+ */
+const NAMES_DAYTIME =
+  /\bresting\s+(?:heart\s*rate|hr|pulse)\b|\brhr\b|\bheart\s*rate\s+(?:was|is)\b|\bstress\b|\bbody\s+battery\b|\b(?:your|the)\s+watch\b|\byour\s+(?:usual|normal|median|baseline)\b|\bmedian\b/i;
 
 function saysRest(text: string | undefined): boolean {
   return !!text && REST_ADVICE.test(text);
@@ -1043,11 +1076,15 @@ export async function todayNotes(s: OsNotesInput): Promise<TodayNotes> {
       !!optional && !!text && (AROUND_CLASS.test(text) || (optionalName.length > 2 && text.toLowerCase().includes(optionalName)));
     const guarded = (text: string | undefined) =>
       (noReading && !freeDay && saysRest(text)) || namesClass(text) ? undefined : text;
-    if (keepLines || level === 'amber' || !guarded(headline)) notes.headline = rules.headline;
+    // Daytime data only: the model has yesterday's values, and they must not drive the day. The rest guard does not
+    // see "keep today easy: your resting heart rate was up", so a session line that names these values is not shown.
+    const daytimeOnly = withRecovery && !!s.recovery?.assessment?.noNightData;
+    const session = (text: string | undefined) => (daytimeOnly && !!text && NAMES_DAYTIME.test(text) ? undefined : guarded(text));
+    if (keepLines || level === 'amber' || !session(headline)) notes.headline = rules.headline;
     // A run or gym line needs a run or a class in the rule notes, so the coach cannot invent a session.
-    const run = rules.run ? (keepLines ? undefined : guarded(cleanField(o.run, NOTE_MAX.field))) ?? rules.run : undefined;
+    const run = rules.run ? (keepLines ? undefined : session(cleanField(o.run, NOTE_MAX.field))) ?? rules.run : undefined;
     const gym = rules.gym
-      ? (keepLines || optional ? undefined : guarded(cleanField(o.gym, NOTE_MAX.field))) ?? rules.gym
+      ? (keepLines || optional ? undefined : session(cleanField(o.gym, NOTE_MAX.field))) ?? rules.gym
       : undefined;
     const recovery =
       withRecovery && rules.recovery ? guarded(cleanField(o.recovery, NOTE_MAX.field)) ?? rules.recovery : rules.recovery;

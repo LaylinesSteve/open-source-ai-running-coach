@@ -118,7 +118,7 @@ With `GARMIN_PERSONAL_API_KEY` set, Fitness OS reads your recovery data from the
 What the app reads, for each day:
 
 - HRV: the overnight average, the 7-day average, the status and your balanced range,
-- sleep: the duration, the score and the stages,
+- sleep: the duration, the score and the stages (a night with no recorded sleep time is not a night of sleep data),
 - Body Battery: the value at wake, the high, the low, the charge and the drain,
 - resting heart rate,
 - average stress.
@@ -130,7 +130,9 @@ Resting heart rate and stress of the current day are part-day values. They are n
 - Today has no night data: the app shows no resting heart rate and no stress for today, and gives no level from them. It shows yesterday's full day as stale, when that day is stored.
 - Today has night data: the resting heart rate counts, but alone it gives amber at most, never red. The same applies to stress.
 
-**What Garmin answered.** Under **Connections**, the Garmin row shows one line for each source of the last sync (HRV, sleep, the daily summaries and the day summary): the HTTP status and the number of rows. When an answer had no rows, the line also shows the key names of that answer. The lines contain names only, never your values. Send a screenshot of these lines when you report a problem with the recovery data.
+**Daytime data only.** When the last 3 days have daytime values (resting heart rate, stress, Body Battery) but no sleep, no HRV and no Body Battery at wake, the app gives no recovery level: Today's notes show yesterday's daytime values and a 7-day trend of the resting heart rate as information, and tell you to wear the watch at night. These values never change the level or the plan of the day; the only text they add is one neutral sentence when yesterday's resting heart rate was 7 bpm or more above your 28-day median.
+
+**What Garmin answered.** Under **Connections**, the Garmin row shows one line for each source of the last sync (HRV, sleep, the daily summaries and the day summary): the HTTP status and the number of rows. When an answer had no rows, the line also shows the key names of that answer. When rows gave no value, the line shows how many and why, with the type of the field that failed (for example `3 dropped: no sleep time (sleepTimeSeconds: null)`). The lines contain names and types only, never your values. Send a screenshot of these lines when you report a problem with the recovery data.
 
 When the HRV or sleep request for the date range gives no rows, the app also reads the one-day data for today and yesterday. When the range has rows but none for today, the app reads the one-day data for today. One sync sends 9 data requests to Garmin at most, in sequence.
 

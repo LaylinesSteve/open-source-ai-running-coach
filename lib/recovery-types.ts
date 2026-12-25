@@ -21,6 +21,10 @@ export const RECOVERY_LIMITS = {
   baselineDays: 28,
   /** Key names kept for one answer in RecoveryAnswerInfo (body names and row names together). */
   diagnosticNames: 40,
+  /** Characters kept for the drop reasons of one answer in RecoveryAnswerInfo. */
+  diagnosticDropped: 160,
+  /** The newest days (today included) that must all be without night data for the "daytime data only" state. */
+  noNightDays: 3,
 } as const;
 
 export type HrvStatus = 'balanced' | 'unbalanced' | 'low' | 'poor' | 'none';
@@ -64,13 +68,15 @@ export interface RecoveryDay {
   stressAvg?: number;
   /** ISO time of the fetch. */
   fetchedAt?: string;
+  /** The athlete's calendar day (YYYY-MM-DD) of the fetch. A row read on a later day than its date has final values. */
+  fetchedOn?: string;
 }
 
 /** The Garmin paths that one sync reads: HRV, sleep, the daily summaries of a date range, and the summary of one day. */
 export type RecoverySourceKey = 'hrv' | 'sleep' | 'summaryRange' | 'summaryDay';
 export const RECOVERY_SOURCE_KEYS: readonly RecoverySourceKey[] = ['hrv', 'sleep', 'summaryRange', 'summaryDay'];
 
-/** What one Garmin path answered in the last sync. Key names only, never values. */
+/** What one Garmin path answered in the last sync. Key names and value types only, never values. */
 export interface RecoveryAnswerInfo {
   /** HTTP status of the last request. 0: no answer (a network error or a timeout). */
   status: number;
@@ -80,6 +86,11 @@ export interface RecoveryAnswerInfo {
   keys?: string[];
   /** Only for a 200 answer with zero rows: the key names of the first row of the body. */
   rowKeys?: string[];
+  /**
+   * Only for a 200 answer with rows that gave no value: the count and the reasons, with the TYPE of the field
+   * that failed and never its value. For example "3 dropped: no sleep time (sleepTimeSeconds: null)".
+   */
+  dropped?: string;
 }
 
 export interface RecoverySourceInfo extends RecoveryAnswerInfo {
@@ -123,6 +134,32 @@ export interface RecoveryAssessment {
   summary: string;
   /** True when the day row is older than the requested day (the watch has not synced today). */
   stale?: boolean;
+  /**
+   * True when the watch sends daytime data (resting heart rate, stress, Body Battery) but no night data
+   * (sleep, HRV, Body Battery at wake) for the newest days. The level is then 'unknown' and there are no signals.
+   */
+  noNightData?: boolean;
+}
+
+/**
+ * The daytime values of the newest complete day (a day before today). Information only:
+ * not a readiness level, and never a reason for advice by itself.
+ */
+export interface RecoveryDaytime {
+  /** YYYY-MM-DD of the complete day. */
+  date: string;
+  /** Final resting heart rate of that day, bpm. */
+  restingHr?: number;
+  /** restingHr minus the median of the 28 days before, in whole bpm. Absent with too little history. */
+  restingHrDiff?: number;
+  /** For example "+1 vs your 28-day median". */
+  restingHrCompare?: string;
+  /** Average stress, 0 to 100. */
+  stressAvg?: number;
+  bodyBatteryHigh?: number;
+  bodyBatteryLow?: number;
+  /** Resting heart rate of the 7 days that end on 'date', oldest first. Days with no value are left out. */
+  restingHrTrend: { date: string; value: number }[];
 }
 
 /** What the OS page and the coach get. */
@@ -133,6 +170,8 @@ export interface RecoverySnapshot {
   assessment?: RecoveryAssessment;
   /** The last 7 days, oldest first, for a small trend. */
   recent: RecoveryDay[];
+  /** The daytime values of the newest complete day, when the store has them. */
+  daytime?: RecoveryDaytime;
   lastSyncAt?: string;
   lastError?: string;
   /** What each Garmin source answered in the last sync, for the Connections panel. */
