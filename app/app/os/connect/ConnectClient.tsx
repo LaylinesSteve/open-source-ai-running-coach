@@ -5,20 +5,35 @@ import { parseGymFragment, parseGymTokenInput } from '@/lib/gym';
 import { GYM_TOKEN_CHANNEL, type GymTokenRequest, type GymTokenResponse } from '@/lib/os-types';
 import ConnectBookmark from '../ConnectBookmark';
 import { postJson, runGymImport } from '../gym-import';
+import { T, buttonGood, buttonPrimary, buttonSecondary, card as themeCard } from '../theme';
 
-const DISPLAY_FONT = '"Bebas Neue", sans-serif';
 const REJECTED_TEXT = 'StreamFit did not accept this token. Sign in on the StreamFit site again, then click the bookmark again.';
 const SHAPE_TEXT = 'The token values do not have the correct shape.';
 
-const card: CSSProperties = { background: '#141414', border: '1px solid #262626', borderRadius: 8, padding: '1rem', display: 'flex', flexDirection: 'column', gap: 12 };
-const muted: CSSProperties = { margin: 0, color: '#a3a3a3', fontSize: '0.9rem' };
-const small: CSSProperties = { margin: 0, color: '#737373', fontSize: '0.82rem' };
-const alert: CSSProperties = { margin: 0, color: '#f87171', fontSize: '0.9rem' };
-const label: CSSProperties = { color: '#a3a3a3', fontSize: '0.85rem' };
-const input: CSSProperties = { padding: '0.7rem', borderRadius: 8, border: '1px solid #262626', background: '#0a0a0a', color: '#f5f5f5', fontSize: '1rem', minWidth: 0 };
-const primary: CSSProperties = { alignSelf: 'flex-start', minHeight: 44, padding: '0 20px', borderRadius: 8, border: 'none', background: '#e85d04', color: '#fff', fontWeight: 600, fontSize: '0.95rem', cursor: 'pointer' };
-const secondary: CSSProperties = { alignSelf: 'flex-start', minHeight: 44, padding: '0 18px', borderRadius: 8, border: '1px solid #525252', background: 'transparent', color: '#f5f5f5', fontSize: '0.92rem', fontWeight: 600, cursor: 'pointer' };
-const home: CSSProperties = { alignSelf: 'flex-start', padding: '10px 18px', background: '#262626', color: '#f5f5f5', borderRadius: 8, fontSize: '0.9rem', textDecoration: 'none', fontWeight: 500 };
+const card: CSSProperties = { ...themeCard, display: 'flex', flexDirection: 'column', gap: 12 };
+const muted: CSSProperties = { margin: 0, color: T.muted, fontSize: 15 };
+const small: CSSProperties = { margin: 0, color: T.muted, fontSize: 13 };
+const alert: CSSProperties = { margin: 0, color: T.redText, fontSize: 14 };
+const label: CSSProperties = { color: T.muted, fontSize: 13, fontWeight: 700 };
+const input: CSSProperties = {
+  boxSizing: 'border-box',
+  minHeight: T.tap,
+  padding: '10px 12px',
+  borderRadius: T.radiusSm,
+  border: `1px solid ${T.lineField}`,
+  background: T.bg,
+  color: T.text,
+  fontFamily: 'inherit',
+  fontSize: 16,
+  minWidth: 0,
+};
+const primary: CSSProperties = { ...buttonPrimary, alignSelf: 'flex-start', fontFamily: 'inherit' };
+const good: CSSProperties = { ...buttonGood, alignSelf: 'flex-start', fontFamily: 'inherit' };
+const secondary: CSSProperties = { ...buttonSecondary, alignSelf: 'flex-start', fontFamily: 'inherit' };
+const home: CSSProperties = { ...secondary, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' };
+const heading: CSSProperties = { margin: 0, fontFamily: T.display, fontSize: 20, fontWeight: 400, letterSpacing: '0.03em', lineHeight: 1.1, color: T.text };
+const inlineLink: CSSProperties = { color: T.orangeText, fontWeight: 600 };
+const code: CSSProperties = { color: T.text, fontSize: '0.9em', overflowWrap: 'anywhere' };
 
 type Step =
   /** Before the page has read the address. */
@@ -217,13 +232,20 @@ export default function ConnectClient() {
       : '';
 
   return (
-    <div style={{ minHeight: '100vh', background: '#0a0a0a', color: '#f5f5f5' }}>
-      <div style={{ maxWidth: 560, margin: '0 auto', padding: '1rem 1rem 2rem', display: 'flex', flexDirection: 'column', gap: 16, lineHeight: 1.5 }}>
+    <div className="os-connect" style={{ minHeight: '100vh', background: T.bg, color: T.text, fontFamily: T.body }}>
+      {/* The only CSS rules of this page: the focus ring, and no motion for a person who asks for that. */}
+      <style>{`
+        .os-connect :focus-visible { outline: 2px solid ${T.text}; outline-offset: 2px; }
+        @media (prefers-reduced-motion: reduce) {
+          .os-connect *, .os-connect *::before, .os-connect *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+        }
+      `}</style>
+      <div style={{ boxSizing: 'border-box', maxWidth: T.column, margin: '0 auto', padding: '24px 20px 40px', display: 'flex', flexDirection: 'column', gap: 18, fontSize: 15, lineHeight: 1.5 }}>
         {/* A full page load, so /app/os reads the stored token again. */}
         <a href="/app/os" style={home}>
           ← Fitness OS
         </a>
-        <h1 style={{ margin: 0, fontFamily: DISPLAY_FONT, fontSize: 40, lineHeight: 1, letterSpacing: '0.03em', fontWeight: 400 }}>CONNECT STREAMFIT</h1>
+        <h1 style={{ margin: 0, fontFamily: T.display, fontSize: 44, lineHeight: 1, letterSpacing: '0.02em', fontWeight: 400, color: T.text }}>CONNECT STREAMFIT</h1>
 
         {(step.name === 'start' || step.name === 'working') && (
           <section style={card}>
@@ -236,12 +258,12 @@ export default function ConnectClient() {
         {step.name === 'confirm' && (
           <section style={card}>
             <p style={muted}>This page got a token for this StreamFit account:</p>
-            <p style={{ margin: 0, fontWeight: 700, overflowWrap: 'anywhere' }}>{account}</p>
+            <p style={{ margin: 0, fontSize: 17, fontWeight: 700, overflowWrap: 'anywhere' }}>{account}</p>
             <p style={small}>
               Continue only if this is your account and you clicked the bookmark yourself. The app stores nothing until you select the button. If you did not click the bookmark, close this tab.
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              <button type="button" onClick={() => void send()} style={primary}>
+              <button type="button" onClick={() => void send()} style={good}>
                 Connect this account
               </button>
               <button type="button" onClick={cancel} style={secondary}>
@@ -253,7 +275,7 @@ export default function ConnectClient() {
 
         {step.name === 'done' && (
           <section style={card}>
-            <p role="status" style={{ margin: 0, color: '#22c55e', fontVariantNumeric: 'lining-nums tabular-nums' }}>
+            <p role="status" style={{ margin: 0, color: T.greenText, fontSize: 15, fontWeight: 700, fontVariantNumeric: T.nums }}>
               StreamFit is connected. {validUntil ? `Token valid until ${validUntil}.` : 'StreamFit gave no end date for the token.'}
             </p>
             <p style={small}>The app stores the token encrypted. Do not log out of StreamFit in that browser: a logout ends the token.</p>
@@ -264,7 +286,7 @@ export default function ConnectClient() {
               </p>
             )}
             {progress && (
-              <p role="status" style={{ ...muted, fontVariantNumeric: 'lining-nums tabular-nums' }}>
+              <p role="status" style={{ ...muted, fontVariantNumeric: T.nums }}>
                 {progress}
               </p>
             )}
@@ -285,7 +307,7 @@ export default function ConnectClient() {
             <p style={muted}>This page is private. Enter the passkey of your app to store the token. The token values stay on this page until then.</p>
             {account && (
               <p style={{ ...small, overflowWrap: 'anywhere' }}>
-                StreamFit account: <strong style={{ color: '#f5f5f5' }}>{account}</strong>
+                StreamFit account: <strong style={{ color: T.text }}>{account}</strong>
               </p>
             )}
             <form onSubmit={unlock} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -325,8 +347,8 @@ export default function ConnectClient() {
               </p>
             )}
             <section style={card}>
-              <h2 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 700 }}>With the bookmark</h2>
-              <ol style={{ ...muted, paddingLeft: '1.2rem', display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <h2 style={heading}>With the bookmark</h2>
+              <ol style={{ margin: 0, paddingLeft: '1.4rem', display: 'flex', flexDirection: 'column', gap: 8, color: T.text, fontSize: 14, fontVariantNumeric: T.nums }}>
                 <li>
                   Drag this button to the bookmarks bar of your browser. Ctrl+Shift+B (Cmd+Shift+B on a Mac) shows the bar.
                   <span style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '6px 0 2px' }}>
@@ -335,7 +357,7 @@ export default function ConnectClient() {
                 </li>
                 <li>
                   Open{' '}
-                  <a href="https://go.streamfitness.live" target="_blank" rel="noopener noreferrer" style={{ color: '#e85d04' }}>
+                  <a href="https://go.streamfitness.live" target="_blank" rel="noopener noreferrer" style={inlineLink}>
                     go.streamfitness.live
                   </a>{' '}
                   and sign in to your gym account.
@@ -347,9 +369,9 @@ export default function ConnectClient() {
               </p>
             </section>
             <section style={card}>
-              <h2 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 700 }}>By hand</h2>
+              <h2 style={heading}>By hand</h2>
               <p style={muted}>
-                On the StreamFit site, open DevTools &gt; Application &gt; Local Storage &gt; <code style={{ color: '#f5f5f5', fontSize: '0.85em' }}>https://go.streamfitness.live</code>. Copy the three values.
+                On the StreamFit site, open DevTools &gt; Application &gt; Local Storage &gt; <code style={code}>https://go.streamfitness.live</code>. Copy the three values.
               </p>
               <form onSubmit={submitFields} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {(

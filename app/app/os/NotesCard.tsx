@@ -6,20 +6,22 @@ import { formatSleep } from '@/lib/recovery';
 import type { RecoveryDay, RecoveryLevel, RecoverySignal, RecoverySnapshot } from '@/lib/recovery-types';
 import { formLevel, formState, loadReady } from './load-view';
 
-const DISPLAY_FONT = '"Bebas Neue", sans-serif';
-const numeric = { fontVariantNumeric: 'lining-nums tabular-nums' } as const;
+import { LEVEL_COLOR, T, buttonSecondary, card, cardTitle, eyebrow } from './theme';
 
-const LEVEL_COLOR: Record<RecoveryLevel, string> = {
-  green: '#22c55e',
-  amber: '#f59e0b',
-  red: '#ef4444',
-  unknown: '#737373',
-};
+const numeric = { fontVariantNumeric: T.nums } as const;
+
 const LEVEL_WORD: Record<RecoveryLevel, string> = {
   green: 'Ready',
   amber: 'Go easier',
   red: 'Recover',
   unknown: 'No watch data',
+};
+/** The level of one signal in a word, so the color is not the only sign. */
+const SIGNAL_WORD: Record<RecoveryLevel, string> = {
+  green: 'good',
+  amber: 'take care',
+  red: 'warning',
+  unknown: '',
 };
 
 const CHIPS: { key: RecoverySignal['key']; label: string }[] = [
@@ -105,34 +107,28 @@ function formChip(training: LoadSnapshot | null): Chip | null {
   };
 }
 
+/** The signals as compact blocks: two in a row on a phone, more on a wide screen, so the compare text fits on one or two lines. */
 function ChipList({ chips }: { chips: Chip[] }) {
   return (
-    <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-      {chips.map(({ key, label, value, compare, level }) => (
-        <li
-          key={key}
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 2,
-            padding: '6px 10px',
-            borderRadius: 8,
-            border: '1px solid #262626',
-            borderLeft: `3px solid ${LEVEL_COLOR[level] ?? LEVEL_COLOR.unknown}`,
-            background: '#0f0f0f',
-            minWidth: 0,
-          }}
-        >
-          <span style={{ color: '#737373', fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}>{label}</span>
-          <span style={{ fontWeight: 600, fontSize: '0.95rem', ...numeric }}>{value}</span>
-          {compare && <span style={{ color: '#a3a3a3', fontSize: '0.75rem', overflowWrap: 'anywhere', ...numeric }}>{compare}</span>}
-        </li>
-      ))}
+    <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(128px, 1fr))', gap: '14px 12px' }}>
+      {chips.map(({ key, label, value, compare, level }) => {
+        const color = LEVEL_COLOR[level] ?? LEVEL_COLOR.unknown;
+        const word = SIGNAL_WORD[level] ?? '';
+        return (
+          <li key={key} style={{ display: 'flex', flexDirection: 'column', minWidth: 0, borderTop: `3px solid ${color.fill}`, paddingTop: 8 }}>
+            <span style={{ color: T.muted, fontSize: 12, overflowWrap: 'anywhere' }}>{label}</span>
+            <span style={{ fontWeight: 700, fontSize: 17, lineHeight: 1.3, overflowWrap: 'anywhere', ...numeric }}>{value}</span>
+            {word && <span style={{ color: color.text, fontSize: 12, fontWeight: 600 }}>{word}</span>}
+            {compare && <span style={{ color: T.muted, fontSize: 12, lineHeight: 1.35, overflowWrap: 'anywhere', ...numeric }}>{compare}</span>}
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
-function RecoveryStrip({ recovery, training, today }: { recovery: RecoverySnapshot; training: LoadSnapshot | null; today: string }) {
+/** What the recovery data gives the card: the level, the signals and the 7-day trend. */
+function readRecovery(recovery: RecoverySnapshot, training: LoadSnapshot | null, today: string) {
   const assessment = recovery.assessment;
   const hasReading = !!assessment && assessment.signals.length > 0;
   const level: RecoveryLevel = hasReading ? assessment.level : 'unknown';
@@ -144,59 +140,44 @@ function RecoveryStrip({ recovery, training, today }: { recovery: RecoverySnapsh
   const form = formChip(training);
   if (form) chips.push(form);
   const trend = trendOf(Array.isArray(recovery.recent) ? recovery.recent : [], today);
+  return { level, chips, trend, hasReading, staleDate: hasReading && assessment.stale ? assessment.date : null };
+}
 
+function LevelPill({ level }: { level: RecoveryLevel }) {
+  const color = LEVEL_COLOR[level] ?? LEVEL_COLOR.unknown;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingBottom: 12, borderBottom: '1px solid #262626' }}>
-      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 10px' }}>
-        <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: 999, background: LEVEL_COLOR[level], flex: 'none' }} />
-        <span style={{ fontFamily: DISPLAY_FONT, fontSize: '1.5rem', lineHeight: 1, letterSpacing: '0.03em', color: LEVEL_COLOR[level] }}>
-          {LEVEL_WORD[level]}
-        </span>
-        {hasReading && assessment.stale && (
-          <span style={{ color: '#f59e0b', fontSize: '0.8rem', ...numeric }}>
-            Stale: your watch has no night data for today yet. This is {dayLabel(assessment.date, true)}.
-          </span>
-        )}
-      </div>
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flex: 'none', background: color.tint, borderRadius: T.radius, padding: '6px 12px' }}>
+      <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: '50%', background: color.fill, flex: 'none' }} />
+      <span style={{ fontSize: 13, fontWeight: 700, color: color.text }}>{LEVEL_WORD[level]}</span>
+    </span>
+  );
+}
 
-      {chips.length > 0 && <ChipList chips={chips} />}
-
-      {trend && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span style={{ color: '#737373', fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}>{trend.title}</span>
-          <div
-            role="img"
-            aria-label={`${trend.title}: ${trend.slots.map((s) => `${dayLabel(s.date, false)} ${s.text}`).join(', ')}`}
-            style={{ display: 'flex', alignItems: 'flex-end', gap: 6, maxWidth: 280 }}
-          >
-            {trend.slots.map((slot) => (
-              <div key={slot.date} title={`${dayLabel(slot.date, true)}: ${slot.text}`} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
-                <div style={{ height: BAR_MAX_PX, width: '100%', display: 'flex', alignItems: 'flex-end' }}>
-                  <div
-                    style={{
-                      width: '100%',
-                      height: slot.value === null ? 2 : Math.max(4, Math.round((slot.value / trend.max) * BAR_MAX_PX)),
-                      borderRadius: 3,
-                      background: slot.value === null ? '#262626' : slot.date === today ? '#f5f5f5' : '#737373',
-                    }}
-                  />
-                </div>
-                <span style={{ color: slot.date === today ? '#f5f5f5' : '#737373', fontSize: '0.68rem' }}>{dayLabel(slot.date, false).slice(0, 2)}</span>
-              </div>
-            ))}
+function TrendBars({ trend, today }: { trend: Trend; today: string }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <span style={eyebrow}>{trend.title}</span>
+      <div
+        role="img"
+        aria-label={`${trend.title}: ${trend.slots.map((s) => `${dayLabel(s.date, false)} ${s.text}`).join(', ')}`}
+        style={{ display: 'flex', alignItems: 'flex-end', gap: 6, maxWidth: 320 }}
+      >
+        {trend.slots.map((slot) => (
+          <div key={slot.date} title={`${dayLabel(slot.date, true)}: ${slot.text}`} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+            <div style={{ height: BAR_MAX_PX, width: '100%', display: 'flex', alignItems: 'flex-end' }}>
+              <div
+                style={{
+                  width: '100%',
+                  height: slot.value === null ? 2 : Math.max(4, Math.round((slot.value / trend.max) * BAR_MAX_PX)),
+                  borderRadius: 3,
+                  background: slot.value === null ? T.line : slot.date === today ? T.text : T.grey,
+                }}
+              />
+            </div>
+            <span style={{ color: slot.date === today ? T.text : T.muted, fontWeight: slot.date === today ? 700 : 400, fontSize: 12 }}>{dayLabel(slot.date, false).slice(0, 2)}</span>
           </div>
-        </div>
-      )}
-
-      {!hasReading && (
-        <p style={{ margin: 0, color: '#a3a3a3', fontSize: '0.85rem' }}>
-          {recovery.lastError
-            ? 'The last Garmin sync did not finish. See Connections.'
-            : recovery.sources
-              ? 'Sync your watch with Garmin Connect, then select Sync. Connections shows what Garmin answered.'
-              : 'Sync your watch with Garmin Connect, then select Sync.'}
-        </p>
-      )}
+        ))}
+      </div>
     </div>
   );
 }
@@ -222,72 +203,79 @@ export default function NotesCard({
 }) {
   const off = busy || disabled;
   const lines = FIELDS.map((f) => ({ ...f, text: notes[f.key] })).filter((f) => !!f.text);
-  // With no Garmin link there is no recovery strip, so the Form chip shows alone.
+  const watch = recovery.configured ? readRecovery(recovery, training, today) : null;
+  // With no Garmin link there is no recovery level, so the Form block shows alone.
   const formOnly = recovery.configured ? null : formChip(training);
+  const chips = watch ? watch.chips : formOnly ? [formOnly] : [];
 
   return (
-    <section style={{ background: '#141414', border: '1px solid #262626', borderRadius: 8, padding: '1rem', display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: '4px 10px', minWidth: 0 }}>
-          <h2 style={{ margin: 0, fontFamily: DISPLAY_FONT, fontWeight: 400, fontSize: '1.4rem', letterSpacing: '0.03em' }}>TODAY&apos;S NOTES</h2>
-          <span
-            title={notes.source === 'ai' ? 'Written by the AI coach from your data' : 'Made by fixed rules, with no AI'}
-            style={{ padding: '2px 8px', borderRadius: 999, border: '1px solid #404040', color: '#a3a3a3', fontSize: '0.7rem', fontWeight: 600, letterSpacing: '0.04em' }}
-          >
-            {notes.source === 'ai' ? 'coach' : 'rules'}
-          </span>
-        </div>
+    <section style={{ ...card, display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px 12px' }}>
+        <h2 style={cardTitle}>TODAY&apos;S NOTES</h2>
+        {watch && <LevelPill level={watch.level} />}
+      </div>
+
+      {watch?.staleDate && (
+        <p style={{ margin: 0, padding: '8px 12px', borderRadius: T.radiusSm, background: T.orangeTint, color: T.text, fontSize: 13, ...numeric }}>
+          Stale: your watch has no night data for today yet. This is {dayLabel(watch.staleDate, true)}.
+        </p>
+      )}
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, opacity: busy ? 0.6 : 1 }}>
+        {notes.date !== today && <p style={{ margin: 0, color: T.muted, fontSize: 13 }}>Written for {dayLabel(notes.date, true)}</p>}
+        <p style={{ margin: 0, fontWeight: 700, fontSize: 19, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{notes.headline}</p>
+      </div>
+
+      {chips.length > 0 && <ChipList chips={chips} />}
+
+      {watch && !watch.hasReading && (
+        <p style={{ margin: 0, color: T.muted, fontSize: 14 }}>
+          {recovery.lastError
+            ? 'The last Garmin sync did not finish. See Connections.'
+            : recovery.sources
+              ? 'Sync your watch with Garmin Connect, then select Sync. Connections shows what Garmin answered.'
+              : 'Sync your watch with Garmin Connect, then select Sync.'}
+        </p>
+      )}
+
+      {lines.length > 0 && (
+        <dl style={{ margin: 0, display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 14, borderTop: `1px solid ${T.line}`, opacity: busy ? 0.6 : 1 }}>
+          {lines.map((line) => (
+            <div key={line.key} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <dt style={eyebrow}>{line.label}</dt>
+              <dd style={{ margin: 0, color: T.text, fontSize: 15, overflowWrap: 'anywhere', ...numeric }}>{line.text}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
+      {watch?.trend && <TrendBars trend={watch.trend} today={today} />}
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px 12px', paddingTop: 14, borderTop: `1px solid ${T.line}` }}>
+        <span
+          title={notes.source === 'ai' ? 'Written by the AI coach from your data' : 'Made by fixed rules, with no AI'}
+          style={{ padding: '4px 10px', borderRadius: T.radius, background: T.subtle, color: T.muted, fontSize: 12, fontWeight: 700, letterSpacing: '0.04em' }}
+        >
+          {notes.source === 'ai' ? 'coach' : 'rules'}
+        </span>
         <button
           type="button"
-          className="os-refresh"
+          className="os-btn"
           disabled={off}
           onClick={onRefresh}
-          style={{
-            minHeight: 40,
-            padding: '0 14px',
-            borderRadius: 8,
-            border: '1px solid #525252',
-            background: 'transparent',
-            color: '#f5f5f5',
-            fontSize: '0.85rem',
-            fontWeight: 600,
-            cursor: off ? 'default' : 'pointer',
-            opacity: off ? 0.6 : 1,
-          }}
+          style={{ ...buttonSecondary, cursor: off ? 'default' : 'pointer', opacity: off ? 0.6 : 1 }}
         >
           Refresh
         </button>
       </div>
 
-      {recovery.configured && <RecoveryStrip recovery={recovery} training={training} today={today} />}
-      {formOnly && (
-        <div style={{ paddingBottom: 12, borderBottom: '1px solid #262626' }}>
-          <ChipList chips={[formOnly]} />
-        </div>
-      )}
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, opacity: busy ? 0.6 : 1 }}>
-        {notes.date !== today && <p style={{ margin: 0, color: '#737373', fontSize: '0.8rem' }}>Written for {dayLabel(notes.date, true)}</p>}
-        <p style={{ margin: 0, fontWeight: 600, fontSize: '1.05rem', overflowWrap: 'anywhere' }}>{notes.headline}</p>
-        {lines.length > 0 && (
-          <dl style={{ margin: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {lines.map((line) => (
-              <div key={line.key} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <dt style={{ color: '#737373', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase' }}>{line.label}</dt>
-                <dd style={{ margin: 0, color: '#e5e5e5', fontSize: '0.95rem', overflowWrap: 'anywhere', ...numeric }}>{line.text}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-      </div>
-
       {busy && (
-        <p role="status" style={{ margin: 0, color: '#a3a3a3', fontSize: '0.9rem' }}>
+        <p role="status" style={{ margin: 0, color: T.muted, fontSize: 14 }}>
           Working…
         </p>
       )}
       {error && (
-        <p role="alert" style={{ margin: 0, color: '#f87171', fontSize: '0.9rem' }}>
+        <p role="alert" style={{ margin: 0, padding: '10px 14px', borderRadius: T.radiusSm, background: T.redTint, color: T.text, fontSize: 14 }}>
           {error}
         </p>
       )}

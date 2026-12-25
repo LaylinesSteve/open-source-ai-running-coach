@@ -2,37 +2,34 @@
 
 import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { LOAD, type LoadDay, type LoadSnapshot, type LoadVerdict } from '@/lib/load-types';
-import type { RecoveryLevel } from '@/lib/recovery-types';
-import { formLevel, formState, loadReady } from './load-view';
+import { FORM_LIMITS, formLevel, formState, loadReady } from './load-view';
+import { LEVEL_COLOR, T, card, cardTitle } from './theme';
 
-const DISPLAY_FONT = '"Bebas Neue", sans-serif';
-const NUMS = 'lining-nums tabular-nums';
+const FITNESS_COLOR = T.text;
+const FATIGUE_COLOR = T.grey;
+/** Form bars take the level of the day, the same scale as the Form tile: green, orange (loaded), red (very loaded). */
+const formFill = (form: number) => LEVEL_COLOR[formLevel(form)].fill;
 
-const FITNESS_COLOR = '#e85d04';
-const FATIGUE_COLOR = '#a3a3a3';
-const LEVEL_COLOR: Record<RecoveryLevel, string> = {
-  green: '#22c55e',
-  amber: '#f59e0b',
-  red: '#ef4444',
-  unknown: '#737373',
-};
+type Pill = { background: string; color: string };
+const PILL_GOOD: Pill = { background: T.greenTint, color: T.greenText };
+const PILL_NEUTRAL: Pill = { background: T.subtle, color: T.muted };
 
-const VERDICT: Record<LoadVerdict, { label: string; color: string }> = {
-  warmup: { label: 'Warming up', color: '#737373' },
-  building: { label: 'Building', color: '#22c55e' },
-  steady: { label: 'Steady', color: '#a3a3a3' },
-  overreaching: { label: 'Overreaching', color: '#ef4444' },
-  fresh: { label: 'Fresh', color: '#3987e5' },
-  detraining: { label: 'Detraining', color: '#f59e0b' },
+const VERDICT: Record<LoadVerdict, { label: string; pill: Pill }> = {
+  warmup: { label: 'Warming up', pill: PILL_NEUTRAL },
+  building: { label: 'Building', pill: PILL_GOOD },
+  steady: { label: 'Steady', pill: PILL_NEUTRAL },
+  overreaching: { label: 'Overreaching', pill: { background: T.redTint, color: T.redText } },
+  fresh: { label: 'Fresh', pill: PILL_GOOD },
+  detraining: { label: 'Detraining', pill: { background: T.orangeTint, color: T.orangeText } },
 };
 
 /** The chart needs this many days to show a trend. */
 const MIN_CHART_DAYS = 14;
 
-// The viewBox is near a phone's width, so the SVG text keeps a readable size there.
-const W = 340;
-const H = 236;
-const LEFT = 26;
+// The viewBox is the width of the card on a 390 px phone, so the SVG text has its real size there.
+const W = 312;
+const H = 240;
+const LEFT = 32;
 const RIGHT = 6;
 const TOP = 10;
 const LINE_H = 112;
@@ -42,7 +39,7 @@ const FORM_H = 64;
 const FORM_BASE = FORM_TOP + FORM_H;
 const PLOT_W = W - LEFT - RIGHT;
 /** Half the width of a date label such as "12/21", with a margin: a label near the right edge moves in by this. */
-const LABEL_HALF = 14;
+const LABEL_HALF = 18;
 
 function finite(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
@@ -82,12 +79,10 @@ function isMonday(ymd: string): boolean {
 
 function Tile({ label, value, note, noteColor }: { label: string; value: string; note?: string; noteColor?: string }) {
   return (
-    <div style={{ minWidth: 0, background: '#0f0f0f', borderRadius: 6, padding: '10px 12px' }}>
-      <dt style={{ fontSize: '0.72rem', color: '#a3a3a3' }}>{label}</dt>
-      <dd style={{ margin: '2px 0 0', fontFamily: DISPLAY_FONT, fontSize: '1.6rem', lineHeight: 1.1, fontVariantNumeric: NUMS }}>
-        {value}
-        {note && <span style={{ fontSize: '0.9rem', color: noteColor ?? '#a3a3a3' }}> {note}</span>}
-      </dd>
+    <div style={{ minWidth: 0 }}>
+      <dt style={{ fontSize: 12, color: T.muted }}>{label}</dt>
+      <dd style={{ margin: '2px 0 0', fontFamily: T.display, fontSize: 30, lineHeight: 1, color: T.text, fontVariantNumeric: T.nums }}>{value}</dd>
+      {note && <dd style={{ margin: '2px 0 0', fontSize: 12, fontWeight: 600, color: noteColor ?? T.muted }}>{note}</dd>}
     </div>
   );
 }
@@ -141,22 +136,22 @@ function Chart({ days }: { days: LoadDay[] }) {
         role="group"
         aria-label="Fitness, fatigue and form by day. Use the left and right arrow keys to read a day."
         onKeyDown={onKey}
-        style={{ borderRadius: 6 }}
+        style={{ borderRadius: T.radiusSm }}
       >
         <svg
           ref={svgRef}
           viewBox={`0 0 ${W} ${H}`}
           role="img"
           aria-labelledby={`${titleId} ${descId}`}
-          style={{ width: '100%', height: 'auto', display: 'block', fontVariantNumeric: NUMS, touchAction: 'pan-y' }}
+          style={{ width: '100%', height: 'auto', display: 'block', fontVariantNumeric: T.nums, touchAction: 'pan-y' }}
         >
           <title id={titleId}>{`Fitness, fatigue and form for the last ${Math.round(days.length / 7)} weeks`}</title>
           <desc id={descId}>{desc}</desc>
 
           {[0, lineMax / 2, lineMax].map((v) => (
             <g key={`line-${v}`}>
-              <line x1={LEFT} x2={W - RIGHT} y1={yLine(v)} y2={yLine(v)} stroke={v === 0 ? '#525252' : '#262626'} strokeWidth={1} />
-              <text x={LEFT - 5} y={yLine(v) + 3} textAnchor="end" fontSize={9} fill="#737373">
+              <line x1={LEFT} x2={W - RIGHT} y1={yLine(v)} y2={yLine(v)} stroke={v === 0 ? T.lineStrong : T.line} strokeWidth={1} />
+              <text x={LEFT - 5} y={yLine(v) + 4} textAnchor="end" fontSize={12} fill={T.muted}>
                 {v}
               </text>
             </g>
@@ -164,8 +159,8 @@ function Chart({ days }: { days: LoadDay[] }) {
 
           {[formTopValue, 0, formBottomValue].map((v) => (
             <g key={`form-${v}`}>
-              <line x1={LEFT} x2={W - RIGHT} y1={yForm(v)} y2={yForm(v)} stroke={v === 0 ? '#525252' : '#262626'} strokeWidth={1} />
-              <text x={LEFT - 5} y={yForm(v) + 3} textAnchor="end" fontSize={9} fill="#737373">
+              <line x1={LEFT} x2={W - RIGHT} y1={yForm(v)} y2={yForm(v)} stroke={v === 0 ? T.lineStrong : T.line} strokeWidth={1} />
+              <text x={LEFT - 5} y={yForm(v) + 4} textAnchor="end" fontSize={12} fill={T.muted}>
                 {v > 0 ? `+${v}` : v}
               </text>
             </g>
@@ -173,10 +168,10 @@ function Chart({ days }: { days: LoadDay[] }) {
 
           {mondays.map((t, n) => (
             <g key={t.date}>
-              <line x1={x(t.i)} x2={x(t.i)} y1={FORM_BASE} y2={FORM_BASE + 4} stroke="#525252" strokeWidth={1} />
+              <line x1={x(t.i)} x2={x(t.i)} y1={FORM_BASE} y2={FORM_BASE + 4} stroke={T.lineStrong} strokeWidth={1} />
               {/* A label on each second Monday, so the text does not overlap on a phone. */}
               {(mondays.length - 1 - n) % 2 === 0 && (
-                <text x={Math.min(x(t.i), W - LABEL_HALF)} y={FORM_BASE + 15} textAnchor="middle" fontSize={9} fill="#a3a3a3">
+                <text x={Math.min(x(t.i), W - LABEL_HALF)} y={FORM_BASE + 17} textAnchor="middle" fontSize={12} fill={T.muted}>
                   {monthDay(t.date)}
                 </text>
               )}
@@ -194,18 +189,18 @@ function Chart({ days }: { days: LoadDay[] }) {
                 y={Math.min(y, zero)}
                 width={slot * 0.7}
                 height={h}
-                fill={LEVEL_COLOR[formLevel(d.form)]}
-                opacity={i === active ? 1 : 0.75}
+                fill={formFill(d.form)}
+                opacity={i === active ? 1 : 0.8}
               />
             );
           })}
 
-          <path d={path('fatigue')} fill="none" stroke={FATIGUE_COLOR} strokeWidth={1.25} strokeLinejoin="round" opacity={0.8} />
-          <path d={path('fitness')} fill="none" stroke={FITNESS_COLOR} strokeWidth={2.25} strokeLinejoin="round" />
+          <path d={path('fatigue')} fill="none" stroke={FATIGUE_COLOR} strokeWidth={1.5} strokeDasharray="4 3" strokeLinejoin="round" />
+          <path d={path('fitness')} fill="none" stroke={FITNESS_COLOR} strokeWidth={2.5} strokeLinejoin="round" />
 
-          <line x1={x(active)} x2={x(active)} y1={TOP} y2={FORM_BASE} stroke="#f5f5f5" strokeWidth={0.75} opacity={0.5} />
-          <circle cx={x(active)} cy={yLine(day.fatigue)} r={2.5} fill={FATIGUE_COLOR} />
-          <circle cx={x(active)} cy={yLine(day.fitness)} r={3} fill={FITNESS_COLOR} />
+          <line x1={x(active)} x2={x(active)} y1={TOP} y2={FORM_BASE} stroke={T.text} strokeWidth={0.75} opacity={0.5} />
+          <circle cx={x(active)} cy={yLine(day.fatigue)} r={3} fill={T.bg} stroke={FATIGUE_COLOR} strokeWidth={1.5} />
+          <circle cx={x(active)} cy={yLine(day.fitness)} r={3.5} fill={FITNESS_COLOR} />
 
           {/* The layer that reads the pointer: hover with a mouse, tap or drag on a phone. */}
           <rect
@@ -221,23 +216,25 @@ function Chart({ days }: { days: LoadDay[] }) {
         </svg>
       </div>
 
-      <p aria-live="polite" style={{ margin: 0, fontSize: '0.82rem', color: '#e5e5e5', fontVariantNumeric: NUMS }}>
-        <span style={{ color: '#a3a3a3' }}>{longDay(day.date)}:</span> fitness {one(day.fitness)}, fatigue {one(day.fatigue)}, form {one(day.form)}, load{' '}
+      <p aria-live="polite" style={{ margin: 0, fontSize: 13, color: T.muted, fontVariantNumeric: T.nums }}>
+        <span style={{ fontWeight: 700, color: T.text }}>{longDay(day.date)}:</span> fitness {one(day.fitness)}, fatigue {one(day.fatigue)}, form {one(day.form)}, load{' '}
         {Math.round(finite(day.load))}
       </p>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', fontSize: '0.78rem', color: '#a3a3a3' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', fontSize: 13, color: T.muted }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <span aria-hidden="true" style={{ width: 14, height: 3, borderRadius: 2, background: FITNESS_COLOR }} />
+          <span aria-hidden="true" style={{ width: 16, height: 3, background: FITNESS_COLOR }} />
           Fitness
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <span aria-hidden="true" style={{ width: 14, height: 2, borderRadius: 2, background: FATIGUE_COLOR }} />
-          Fatigue
+          <span aria-hidden="true" style={{ width: 16, height: 0, borderTop: `2px dashed ${FATIGUE_COLOR}` }} />
+          Fatigue (dashed)
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 2, background: LEVEL_COLOR.green }} />
-          Form (bars)
+          <span aria-hidden="true" style={{ width: 10, height: 10, background: LEVEL_COLOR.green.fill }} />
+          <span aria-hidden="true" style={{ width: 10, height: 10, background: LEVEL_COLOR.amber.fill }} />
+          <span aria-hidden="true" style={{ width: 10, height: 10, background: LEVEL_COLOR.red.fill }} />
+          Form (bars): green is fresh or balanced, orange is loaded (below {FORM_LIMITS.loaded}), red is very loaded (below {FORM_LIMITS.veryLoaded})
         </span>
       </div>
     </div>
@@ -265,24 +262,11 @@ export default function FitnessCard({ training }: { training: LoadSnapshot | nul
   const noThreshold = !!training && training.thresholdSource === 'none';
 
   return (
-    <section style={{ background: '#141414', border: '1px solid #262626', borderRadius: 8, padding: '1rem', display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: '4px 10px' }}>
-        <h2 style={{ margin: 0, fontFamily: DISPLAY_FONT, fontWeight: 400, fontSize: '1.4rem', letterSpacing: '0.03em' }}>FITNESS &amp; FORM</h2>
+    <section style={{ ...card, color: T.text, fontFamily: T.body, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px 10px' }}>
+        <h2 style={cardTitle}>FITNESS &amp; FORM</h2>
         {training && (
-          <span
-            style={{
-              padding: '2px 8px',
-              borderRadius: 999,
-              border: `1px solid ${verdict.color}`,
-              color: verdict.color,
-              fontSize: '0.7rem',
-              fontWeight: 700,
-              letterSpacing: '0.04em',
-              textTransform: 'uppercase',
-            }}
-          >
-            {verdict.label}
-          </span>
+          <span style={{ ...verdict.pill, padding: '6px 12px', borderRadius: T.radius, fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap' }}>{verdict.label}</span>
         )}
       </div>
 
@@ -291,14 +275,14 @@ export default function FitnessCard({ training }: { training: LoadSnapshot | nul
           <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, margin: 0 }}>
             <Tile label="Fitness" value={one(training.fitness)} />
             <Tile label="Fatigue" value={one(training.fatigue)} />
-            <Tile label="Form" value={one(training.form)} note={formState(training.form)} noteColor={LEVEL_COLOR[formLevel(training.form)]} />
+            <Tile label="Form" value={one(training.form)} note={formState(training.form)} noteColor={LEVEL_COLOR[formLevel(training.form)].text} />
           </dl>
-          {training.summary && <p style={{ margin: 0, fontSize: '0.95rem', color: '#e5e5e5', overflowWrap: 'anywhere' }}>{training.summary}</p>}
+          {training.summary && <p style={{ margin: 0, fontSize: 15, lineHeight: 1.45, color: T.text, overflowWrap: 'anywhere' }}>{training.summary}</p>}
         </>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <p style={{ margin: 0, fontWeight: 600, fontSize: '1.05rem' }}>Needs about {weeksNeeded} weeks of history</p>
-          <p style={{ margin: 0, fontSize: '0.85rem', color: '#a3a3a3', fontVariantNumeric: NUMS }}>
+          <p style={{ margin: 0, fontWeight: 700, fontSize: 17 }}>Needs about {weeksNeeded} weeks of history</p>
+          <p style={{ margin: 0, fontSize: 14, color: T.muted, fontVariantNumeric: T.nums }}>
             {training
               ? `The model has ${Math.max(0, Math.round(finite(training.historyDays)))} of ${LOAD.minHistoryDays} days. Before that, fitness, fatigue and form are not reliable, so the card does not show them.`
               : 'No training load data yet. Select Sync, and import your gym history, to give the model your sessions.'}
@@ -309,20 +293,20 @@ export default function FitnessCard({ training }: { training: LoadSnapshot | nul
       {showChart && <Chart days={days} />}
 
       {training && ready && (
-        <p style={{ margin: 0, fontSize: '0.9rem', color: '#e5e5e5', fontVariantNumeric: NUMS }}>
+        <p style={{ margin: 0, fontSize: 14, color: T.muted, fontVariantNumeric: T.nums }}>
           This week: {Math.round(finite(training.weekLoad))} load, 4-week average {Math.round(finite(training.weekLoadAvg4))}
         </p>
       )}
 
       {noThreshold && (
-        <p style={{ margin: 0, padding: '8px 10px', borderRadius: 6, borderLeft: '3px solid #f59e0b', background: '#0f0f0f', fontSize: '0.85rem', color: '#e5e5e5' }}>
+        <p style={{ margin: 0, padding: '10px 12px', borderRadius: T.radiusSm, background: T.orangeTint, fontSize: 14, lineHeight: 1.45, color: T.text }}>
           No threshold heart rate is set, so no session can use heart rate. Set <code>OS_THRESHOLD_HR</code> (or <code>OS_MAX_HR</code>), or link Garmin so the
           app can read your heart-rate zones.
         </p>
       )}
 
       {training && (
-        <p style={{ margin: 0, fontSize: '0.75rem', color: '#737373', fontVariantNumeric: NUMS }}>
+        <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: T.muted, fontVariantNumeric: T.nums }}>
           Last {LOAD.fitnessDays} days: {sessions(hr)} by heart rate, {sessions(effort)} by Strava relative effort, {sessions(rate)} by a fixed rate for the
           kind of session.{' '}
           {thresholdHr && !noThreshold
