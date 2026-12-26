@@ -49,7 +49,7 @@ function Dot({ color, filled, square, diamond, label }: { color: string; filled:
   );
 }
 
-function DayCell({ day, isToday, intents }: { day: OsWeekDay; isToday: boolean; intents?: GymIntents }) {
+function DayCell({ day, isToday, isPast, intents }: { day: OsWeekDay; isToday: boolean; isPast: boolean; intents?: GymIntents }) {
   const runs = day.entries.filter((e) => e.kind === 'run');
   const ran = runs.length > 0;
   const loggedMi = runs.reduce((sum, e) => sum + (e.distanceMi ?? 0), 0);
@@ -58,10 +58,13 @@ function DayCell({ day, isToday, intents }: { day: OsWeekDay; isToday: boolean; 
 
   // A "0 mi" row has no distance to show, so it shows "Rest" only when the plan says so.
   let runText = '';
-  if (hasPlannedRun && day.planned) runText = day.planned.dist.replace(/\s*(mi|miles?)\s*$/i, '');
-  else if (ran) runText = loggedMi > 0 ? loggedMi.toFixed(1) : 'Run';
+  // A day with a run shows the miles that were run, not the miles of the plan: the week total counts the same miles.
+  if (ran) runText = loggedMi > 0 ? loggedMi.toFixed(1) : 'Run';
+  else if (hasPlannedRun && day.planned) runText = day.planned.dist.replace(/\s*(mi|miles?)\s*$/i, '');
   else if (day.planned && /rest/i.test(`${day.planned.dist} ${day.planned.notes}`)) runText = 'Rest';
   const isMiles = runText !== '' && runText !== 'Rest' && runText !== 'Run';
+  // A day that is over with a planned run and no run: the miles do not count toward the week.
+  const missed = isPast && hasPlannedRun && !ran;
 
   const gymDone = day.entries.some((e) => e.kind === 'gym');
   // A class on the schedule gets a ring only when it is planned: the owner said yes.
@@ -103,6 +106,7 @@ function DayCell({ day, isToday, intents }: { day: OsWeekDay; isToday: boolean; 
           lineHeight: 1,
           // The small words ("Rest", "Run") are text, so they take a text color.
           color: isMiles ? tone.fg : ran ? T.greenText : T.muted,
+          textDecoration: missed ? 'line-through' : undefined,
           whiteSpace: 'nowrap',
           ...nums,
         }}
@@ -114,6 +118,11 @@ function DayCell({ day, isToday, intents }: { day: OsWeekDay; isToday: boolean; 
           <>
             {isMiles && <span className="os-sr">mi, run </span>}
             done
+          </>
+        ) : missed ? (
+          <>
+            <span className="os-sr">mi planned, </span>
+            missed
           </>
         ) : (
           isMiles && 'mi'
@@ -167,7 +176,7 @@ export default function WeekStrip({
       {week.length > 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 6 }}>
           {week.map((day) => (
-            <DayCell key={day.date} day={day} isToday={day.date === today} intents={intents} />
+            <DayCell key={day.date} day={day} isToday={day.date === today} isPast={day.date < today} intents={intents} />
           ))}
         </div>
       )}

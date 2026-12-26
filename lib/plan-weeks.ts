@@ -315,14 +315,56 @@ export function weekRebalanceState(
   const plannedOpenMi = round1(open.reduce((s, d) => s + (plannedMiles(d.run.dist) ?? 0), 0));
   const capMi = Math.max(...week.runs.map((r) => plannedMiles(r.dist) ?? 0), 0);
 
+  // The plan side is in the signature too: after a plan change the open days can have new miles, so the week is checked again.
   const signature = [
     week.num,
     today,
     loggedMi,
+    goalMi,
+    open.map((d) => `${d.index}=${plannedMiles(d.run.dist) ?? 0}`).join(','),
     weekLog.map((r) => `${r.stravaId}:${r.date}:${r.distanceMi}`).sort().join(','),
   ].join('|');
 
   return { goalMi, loggedMi, targetMi: round1(Math.max(0, goalMi - loggedMi)), plannedOpenMi, capMi, days, open, signature };
+}
+
+/**
+ * The current week as it really stands, as prompt text: for each day, the planned miles and the miles that were run.
+ * A day before today with no run counts 0. Without this, a plan change adds the planned miles of a missed day to the week.
+ * Empty when today is outside the plan, in race week, or the week has no mileage goal.
+ */
+export function weekSoFarBlock(weeks: PlanWeek[], raceDate: string, today: string, runLog: LoggedRun[]): string {
+  const planStart = getPlanWeek1Monday(raceDate, weeks.length);
+  if (isNaN(planStart.getTime())) return '';
+  const index = weeks.findIndex((_, i) => {
+    const monday = toLocalYmd(addDaysCalendar(planStart, i * 7));
+    const sunday = toLocalYmd(addDaysCalendar(planStart, i * 7 + 6));
+    return today >= monday && today <= sunday;
+  });
+  if (index < 0) return '';
+  const week = weeks[index];
+  const state = weekRebalanceState(week, addDaysCalendar(planStart, index * 7), today, runLog, { runDayNeedsRun: true });
+  if (!state) return '';
+
+  const ranMi = (d: RebalanceDay) =>
+    round1(d.logged.filter((r) => countsTowardRunningVolume(r.activityType)).reduce((sum, r) => sum + r.distanceMi, 0));
+  const lines = state.days.map((d) => {
+    const planned = `planned ${formatMiles(plannedMiles(d.run.dist) ?? 0)}`;
+    if (d.status === 'open') return `- ${d.run.day}${d.date === today ? ' (today, not run yet)' : ''}: ${planned}`;
+    const ran = ranMi(d);
+    const missed = ran === 0 && (plannedMiles(d.run.dist) ?? 0) > 0;
+    return `- ${d.run.day}: ${planned}, ${ran > 0 ? `ran ${formatMiles(ran)}` : missed ? 'MISSED, ran 0 mi' : 'ran 0 mi'}`;
+  });
+  const realTotal = round1(state.loggedMi + state.plannedOpenMi);
+  const gap = Math.abs(realTotal - state.goalMi) >= 0.5;
+
+  return `THIS WEEK SO FAR (week ${week.num}, goal ${formatMiles(state.goalMi)}). Today is ${today}.
+${lines.join('\n')}
+Run so far this week: ${formatMiles(state.loggedMi)}. Planned for the days left: ${formatMiles(state.plannedOpenMi)}. The week as it stands ends at ${formatMiles(realTotal)}${gap ? `, not ${formatMiles(state.goalMi)}` : ''}.
+Rules for this week:
+- A day before today is over. Do not change it. Its planned miles count only when they were run: a MISSED run adds 0 mi.
+- Count the week from the miles that were run plus the days left. Never say the week reaches a total that needs miles that were not run.
+- To keep the goal of ${formatMiles(state.goalMi)}, the days left must total ${formatMiles(state.targetMi)}, with no run above ${formatMiles(state.capMi)}. If that is too much to add safely, lower the week's "miles" to the real total and give the real total in coachSummary.`;
 }
 
 /** Whether the open days already add up to what the week still needs. */
