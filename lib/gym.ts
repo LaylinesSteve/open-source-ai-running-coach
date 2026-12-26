@@ -3,6 +3,7 @@
  * Each parser takes `unknown`, checks each field, and never throws: the StreamFit API has no contract.
  */
 import {
+  type GymSectionKind,
   DEFAULT_GYM_LEVEL,
   GYM_LEVELS,
   GYM_CONNECT_PATH,
@@ -108,6 +109,14 @@ function scoreItems(scores: unknown): Obj[] {
   return Array.isArray(scores) ? scores.filter(isObj) : [];
 }
 
+/** A title that names the skill or strength part of a class: "SKILL", "STRENGTH", "WEIGHTLIFTING", "GYMNASTICS", "ACCESSORY". */
+const SKILL_TITLE = /SKILL|STRENGTH|WEIGHT ?LIFT|\bLIFT|GYMNASTIC|ACCESSOR|BARBELL/i;
+
+/** Whether a section title names the skill or strength part. A section stored as "info" can still be this part. */
+export function isSkillTitle(title: string): boolean {
+  return SKILL_TITLE.test(String(title ?? ''));
+}
+
 export function classifySection(
   title: string,
   scores: unknown,
@@ -136,7 +145,8 @@ export function classifySection(
   }
 
   const hasPr = items.some((item) => !!item.personal_record);
-  const hasTimer = isObj(timer) && typeof timer.type === 'string' && timer.type !== '';
+  // The gym puts a timer of type "none" on a notice (a birthday, the list of the week). That is not a timer.
+  const hasTimer = isObj(timer) && typeof timer.type === 'string' && timer.type !== '' && timer.type !== 'none';
 
   // The three scaling levels of the metcon. FITNESS + comes before FITNESS.
   if (/^PERFORMANCE/.test(t)) return { kind: 'metcon', level: 'performance', scoreTypes };
@@ -145,7 +155,7 @@ export function classifySection(
   if (/WARM/.test(t)) return { kind: 'warmup', scoreTypes };
   if (/COOL/.test(t)) return { kind: 'cooldown', scoreTypes };
   if (/STIMULUS/.test(t)) return { kind: 'info', scoreTypes };
-  if (scoreTypes.includes('weight') || hasPr || /\d+\s*[X×]\s*\d+/.test(t)) {
+  if (scoreTypes.includes('weight') || hasPr || /\d+\s*[X×]\s*\d+/.test(t) || isSkillTitle(t)) {
     return movement ? { kind: 'strength', scoreTypes, movement } : { kind: 'strength', scoreTypes };
   }
   if (scoreTypes.includes('time') || scoreTypes.includes('rounds_reps') || hasTimer) {
@@ -469,8 +479,24 @@ export function cleanGymIntents(value: unknown, today?: string): GymIntents {
 // ---- Read side ----
 
 /** Sections for one scaling level: the sections with no level, plus the sections of that level. */
+/**
+ * The kind of a stored section, corrected for a class that an older sync saved. That sync stored the gym's
+ * "STRENGTH/SKILL" part and its notices (a birthday, the list of the week) as a metcon.
+ */
+export function sectionKindOf(s: GymSection): GymSectionKind {
+  if (s.level || s.kind === 'warmup' || s.kind === 'cooldown') return s.kind;
+  if (/STIMULUS/i.test(s.title)) return 'info';
+  if (isSkillTitle(s.title)) return 'strength';
+  const realTimer = !!s.timer?.type && s.timer.type !== 'none';
+  if (s.kind === 'metcon' && s.scoreTypes.length === 0 && !s.myScore && !realTimer) return 'info';
+  return s.kind;
+}
+
 export function sectionsForLevel(c: GymClass, level: GymLevel): GymSection[] {
-  const sections = Array.isArray(c.sections) ? c.sections : [];
+  const sections = (Array.isArray(c.sections) ? c.sections : []).map((s) => {
+    const kind = sectionKindOf(s);
+    return kind === s.kind ? s : { ...s, kind };
+  });
   const present = sections.map((s) => s.level).filter((l): l is GymLevel => !!l);
   // A class can have fewer than three levels. Then the first level that is present is shown.
   const use = present.includes(level) ? level : present[0];
@@ -484,7 +510,7 @@ const LEG_MOVE = /squat|lunge|wall ?ball|thruster|box jump|deadlift|clean|snatch
 export function legLoadOf(c: GymClass, level: GymLevel): LegLoad | null {
   if (c.detail !== 'full') return null;
   const body = (s: GymSection) => `${s.title}\n${s.text}`;
-  if (c.sections.some((s) => s.kind === 'strength' && LOWER_LIFT.test(body(s)))) return 'heavy';
+  if (sectionsForLevel(c, level).some((s) => s.kind === 'strength' && LOWER_LIFT.test(body(s)))) return 'heavy';
   if (sectionsForLevel(c, level).some((s) => s.kind === 'metcon' && LEG_MOVE.test(body(s)))) return 'moderate';
   return 'light';
 }
@@ -496,7 +522,7 @@ export function gymClassLine(c: GymClass, level: GymLevel, max = 200): string {
   const oneLine = (text: string) => text.replace(/\s*\n+\s*/g, ' / ').replace(/\|/g, '/').trim();
   const parts: string[] = [`legs: ${legLoadOf(c, level) ?? 'light'}`];
 
-  const strength = c.sections.find((s) => s.kind === 'strength');
+  const strength = sectionsForLevel(c, level).find((s) => s.kind === 'strength');
   if (strength) {
     const text = oneLine(strength.text).slice(0, 60).trim();
     const label = [oneLine(strength.title), text].filter(Boolean).join(': ');

@@ -97,6 +97,7 @@ export default function GymWorkout({
 
   const legLoad = legLoadOf(gymClass, level);
   const sections = sectionsForLevel(gymClass, level);
+  // sectionsForLevel corrects the kinds of an older sync: the "STRENGTH/SKILL" part is strength and a notice is info.
   const isExtra = (s: GymSection) => s.kind === 'info' || s.kind === 'warmup' || s.kind === 'cooldown';
   const main = compact
     ? sections.filter((s) => s.kind === 'strength' || s.kind === 'metcon')

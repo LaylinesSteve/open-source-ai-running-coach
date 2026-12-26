@@ -604,7 +604,7 @@ function classWords(c: GymClass, level: GymLevel): string {
   if (c.detail !== 'full') return '';
   const clean = (text: string) => oneLine(text.replace(/<{3,}|>{3,}/g, ' ').replace(/\n+/g, ' / '));
   const parts: string[] = [];
-  const strength = c.sections.find((sec) => sec.kind === 'strength');
+  const strength = sectionsForLevel(c, level).find((sec) => sec.kind === 'strength');
   if (strength) {
     const words = clean(strength.movement || strength.text || strength.title);
     if (words) parts.push(`strength ${clip(words, 50)}`);
