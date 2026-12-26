@@ -108,6 +108,14 @@ function scoreItems(scores: unknown): Obj[] {
   return Array.isArray(scores) ? scores.filter(isObj) : [];
 }
 
+/** A title that names the skill or strength part of a class: "SKILL", "STRENGTH", "WEIGHTLIFTING", "GYMNASTICS", "ACCESSORY". */
+const SKILL_TITLE = /SKILL|STRENGTH|WEIGHT ?LIFT|\bLIFT|GYMNASTIC|ACCESSOR|BARBELL|\bEMOM\b|\bE\d+MOM\b/i;
+
+/** Whether a section title names the skill or strength part. A section stored as "info" can still be this part. */
+export function isSkillTitle(title: string): boolean {
+  return SKILL_TITLE.test(String(title ?? ''));
+}
+
 export function classifySection(
   title: string,
   scores: unknown,
@@ -145,7 +153,7 @@ export function classifySection(
   if (/WARM/.test(t)) return { kind: 'warmup', scoreTypes };
   if (/COOL/.test(t)) return { kind: 'cooldown', scoreTypes };
   if (/STIMULUS/.test(t)) return { kind: 'info', scoreTypes };
-  if (scoreTypes.includes('weight') || hasPr || /\d+\s*[X×]\s*\d+/.test(t)) {
+  if (scoreTypes.includes('weight') || hasPr || /\d+\s*[X×]\s*\d+/.test(t) || isSkillTitle(t)) {
     return movement ? { kind: 'strength', scoreTypes, movement } : { kind: 'strength', scoreTypes };
   }
   if (scoreTypes.includes('time') || scoreTypes.includes('rounds_reps') || hasTimer) {

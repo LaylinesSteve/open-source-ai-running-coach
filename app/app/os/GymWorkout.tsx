@@ -1,6 +1,6 @@
 'use client';
 
-import { legLoadOf, sectionsForLevel } from '@/lib/gym';
+import { isSkillTitle, legLoadOf, sectionsForLevel } from '@/lib/gym';
 import { GYM_LEVELS, GYM_LEVEL_LABELS, type GymClass, type GymLevel, type GymSection } from '@/lib/os-types';
 
 import { T } from './theme';
@@ -97,9 +97,11 @@ export default function GymWorkout({
 
   const legLoad = legLoadOf(gymClass, level);
   const sections = sectionsForLevel(gymClass, level);
-  const isExtra = (s: GymSection) => s.kind === 'info' || s.kind === 'warmup' || s.kind === 'cooldown';
+  // The skill or strength part is a main part of the class. An older sync stored one without a score as "info".
+  const isSkill = (s: GymSection) => s.kind === 'strength' || (s.kind === 'info' && isSkillTitle(s.title));
+  const isExtra = (s: GymSection) => !isSkill(s) && (s.kind === 'info' || s.kind === 'warmup' || s.kind === 'cooldown');
   const main = compact
-    ? sections.filter((s) => s.kind === 'strength' || s.kind === 'metcon')
+    ? sections.filter((s) => isSkill(s) || s.kind === 'metcon')
     : sections.filter((s) => !isExtra(s));
   const extra = compact ? [] : sections.filter(isExtra);
   const showTabs = Boolean(onLevel) && gymClass.sections.some((s) => s.level);
