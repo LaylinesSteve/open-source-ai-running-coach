@@ -274,6 +274,11 @@ async function rebalanceCurrentWeek(
   try {
     const { runs, note } = await rebalanceWeekWithAI(plan, week, weeks[index + 1], state, gym.text);
     const updatedWeek = applyRebalancedDays(week, state, runs);
+    // The stored signature is the one of the week after the change, so the same week is not sent to the coach again.
+    const after = weekRebalanceState(updatedWeek, addDaysCalendar(planStart, index * 7), todayYmd, plan.runLog ?? [], {
+      runDayNeedsRun: gym.gymAware,
+    });
+    const signature = after?.signature ?? state.signature;
     const weeksData = weeks.map((w, i) => (i === index ? updatedWeek : w));
     const distance = plan.distance || 'Marathon';
     await updatePlan(planId, {
@@ -285,7 +290,7 @@ async function rebalanceCurrentWeek(
         weeksData: weeks,
         coachSummary: plan.coachSummary,
       }),
-      weekRebalance: { weekNum, at: now, signature: state.signature, note, changed: true },
+      weekRebalance: { weekNum, at: now, signature, note, changed: true },
     });
     return { status: 'updated', weekNum, note };
   } catch (e) {

@@ -32,6 +32,7 @@ import {
   lockPastWeeks,
   longRunShare,
   pastWeekCount,
+  weekSoFarBlock,
   reconcileRevisedWeeks,
   type WeekRebalanceState,
 } from '@/lib/plan-weeks';
@@ -658,6 +659,8 @@ Do not dictate taper; let the plan and their request guide any taper changes. Ou
       : '';
 
   const ultraRevise = ultraTrainingPromptBlock(distance);
+  // The current week by day: what was planned and what was run. A missed run must not count toward the week.
+  const weekSoFar = weekSoFarBlock(currentWeeks, plan.raceDate, today, plan.runLog ?? []);
 
   const userPrompt = `Race: ${plan.raceName}. Distance: ${distance}. Date: ${raceDateStr}.
 ${plan.goal ? `Goal: ${plan.goal}.` : ''} ${plan.targetTime ? `Target time: ${plan.targetTime}.` : ''} ${plan.additionalInfo ? `Additional context: ${plan.additionalInfo}.` : ''}${profileBlock ? `\n\n${profileBlock}` : ''}
@@ -668,7 +671,7 @@ Recent training (Strava):
 ${stravaSummary}${extraContext ? `\n\n${extraContext}` : ''}
 
 Current plan (JSON):
-${currentPlanJson}
+${currentPlanJson}${weekSoFar ? `\n\n${weekSoFar}` : ''}
 
 Athlete's current revision request: ${userRequest}
 
