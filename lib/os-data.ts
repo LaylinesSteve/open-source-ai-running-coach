@@ -18,6 +18,7 @@ import {
   getStravaEntriesBetween,
 } from '@/lib/os-store';
 import { currentActor, osKey, ownerEnv } from '@/lib/os-actor';
+import { loadFormSummary } from '@/lib/os-form';
 import { getOnboard } from '@/lib/os-onboard';
 import { buildLadder, plannedMidMiles, type LadderPlanWeek } from '@/lib/long-runs';
 import { RACE_REF_RE, planRaceMiles } from '@/lib/plan-course';
@@ -39,6 +40,7 @@ import {
   type GymSyncState,
   type GymUpcoming,
   type OsChatMessage,
+  type OsFormSummary,
   type OsLadder,
   type OsLift,
   type OsLinks,
@@ -416,7 +418,9 @@ export function planGymDates(plan: PlanRecord | null, today: string): string[] {
 }
 
 /** All that the /app/os page shows. Holds no token. */
-export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot> {
+export async function loadOsSnapshot(clientToday?: unknown, options?: { form?: boolean }): Promise<OsSnapshot> {
+  // Only the page shows the running form data. The read starts now and runs beside the other reads.
+  const formRead = options?.form === false ? null : soft<OsFormSummary | null>(() => loadFormSummary(), null);
   const [gymStateRaw, upcoming, stravaState, storedNotes, chat, intentsRaw] = await Promise.all([
     soft<GymSyncState>(() => getGymState(), EMPTY_GYM_STATE),
     soft<GymUpcoming | null>(() => getGymUpcoming(), null),
@@ -561,6 +565,8 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
   const planProfile = userPlan ? profileOf(userPlan) : undefined;
   const weekGoalMiles = onboard?.weekGoal?.weekStart === monday ? onboard.weekGoal.miles : undefined;
 
+  const form = formRead ? await formRead : null;
+
   const attendedToday = all.find((e) => e.date === today && e.kind === 'gym' && e.gym)?.gym;
   const gymToday = attendedToday ?? upcomingByDate.get(today) ?? null;
 
@@ -601,6 +607,7 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
     ...(planWeeks.length ? { planWeeks } : {}),
     ...(pastWeeks.length ? { pastWeeks } : {}),
     ...(ladder && ladder.weeks.length ? { ladder } : {}),
+    ...(form ? { form } : {}),
     load: weeklyLoad(all, today),
     entries,
     links: sources.links,

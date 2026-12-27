@@ -153,6 +153,30 @@ export async function getUserGarminKey(userId: string): Promise<string | undefin
   return typeof sealed === 'string' && sealed ? sealed : undefined;
 }
 
+// The running form page of a user (a form record id). It has its own key, as the Garmin key has: a write of the
+// user record cannot drop it, and a write of it cannot put old Strava tokens back.
+const formKeyOf = (id: string) => `user-form:${id}`;
+const FORM_ID_RE = /^[a-f0-9]{12}$/;
+
+export async function getUserFormRecord(userId: string): Promise<string | undefined> {
+  if (!USER_ID_RE.test(userId)) return undefined;
+  const id = await getJson<string>(formKeyOf(userId));
+  return typeof id === 'string' && FORM_ID_RE.test(id) ? id : undefined;
+}
+
+/**
+ * Keeps the running form page of the user and gives the id that is stored after the write.
+ * 'replace' is the id that the caller found to be dead (its record is gone); another stored id stays, so two
+ * requests at the same time end with one page.
+ */
+export async function setUserFormRecord(userId: string, formRecordId: string, replace?: string): Promise<string> {
+  if (!USER_ID_RE.test(userId) || !FORM_ID_RE.test(formRecordId)) throw new Error('Not a form record id');
+  const held = await getUserFormRecord(userId);
+  if (held && held !== replace) return held;
+  await setJson(formKeyOf(userId), formRecordId, USER_TTL_SEC);
+  return formRecordId;
+}
+
 /** Links a plan to the user. The plan must be a stored plan of this user: another plan is an error. */
 export async function setUserPlanId(userId: string, planId: string): Promise<void> {
   if ((await getPlan(planId))?.ownerUserId !== userId) throw new Error('This plan does not belong to the user');
