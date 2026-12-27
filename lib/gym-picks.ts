@@ -28,6 +28,11 @@ export interface PickOptions {
   before?: OsWeekDay[];
   /** Set when the body asks for an easier day today (lowDayReason). Today is then not a gym day. */
   lowToday?: string;
+  /**
+   * The weekdays that the athlete goes to the gym, 0 Monday to 6 Sunday (from the setup). With no class schedule,
+   * these days are the days that the rule picks from.
+   */
+  gymDays?: number[];
 }
 
 /**
@@ -133,6 +138,8 @@ function picksOfWeek(week: PickWeek, o: PickOptions, edges: Edges, out: GymPicks
   const days = week.days;
   const last = days.length - 1;
   const runs = days.map((d) => runOf(d.planned));
+  /** One of the athlete's own gym days (the list holds 0 Monday to 6 Sunday, as the days of a week). */
+  const ownDay = (i: number) => !!o.gymDays?.includes(i);
   const longIdx = longIndex(runs);
   const longMiles = longIdx >= 0 ? runs[longIdx].miles : 0;
   const easyMax = Math.max(5, longMiles * 0.4);
@@ -142,12 +149,17 @@ function picksOfWeek(week: PickWeek, o: PickOptions, edges: Edges, out: GymPicks
   const taken = new Set<number>();
   days.forEach((d, i) => {
     if (gymDone(d)) taken.add(i);
+    // One of the athlete's own gym days, with no class: a strength session in the log is the gym day (a user has no
+    // class connection, so most gym days arrive as a weight session), and a "yes" counts for a past day too.
+    else if (!d.gym && ownDay(i) && (d.entries.some((e) => e.kind === 'strength') || o.intents?.[d.date] === 'yes')) taken.add(i);
     else if (d.gym && d.date >= o.today && classPlan(d.gym, o.intents?.[d.date]) === 'planned') taken.add(i);
   });
   const takenHere = taken.size;
   if (edges.gymBefore) taken.add(-1);
   // A week with no run plan gives the rule nothing to fit the gym to: its classes stay "optional".
-  if (!days.some((d) => d.planned)) return taken.has(last);
+  // With the athlete's own gym days, the rule still picks from them and spaces them.
+  const noPlan = !days.some((d) => d.planned);
+  if (noPlan && !o.gymDays?.length) return taken.has(last);
   let open = target - takenHere;
 
   interface Candidate {
@@ -160,13 +172,14 @@ function picksOfWeek(week: PickWeek, o: PickOptions, edges: Edges, out: GymPicks
   }
   const candidates: Candidate[] = [];
   days.forEach((d, i) => {
-    if (!d.gym || d.date < o.today || taken.has(i)) return;
+    // A day with a class on the schedule, or one of the athlete's own gym days.
+    if (!(d.gym || ownDay(i)) || d.date < o.today || taken.has(i)) return;
     if (classPlan(d.gym, o.intents?.[d.date]) !== 'available') return;
     const run = runs[i];
     const next = i < last ? runs[i + 1] : edges.runAfter;
     const longNext = i < last ? i + 1 === longIdx : edges.longAfter;
     const afterLong = i > 0 ? longIdx >= 0 && i === longIdx + 1 : edges.longBefore;
-    const legs = legsOf(d.gym, o.level);
+    const legs = d.gym ? legsOf(d.gym, o.level) : null;
     const c: Candidate = { i, score: 0, why: '', legs };
 
     if (o.raceDate && d.date === o.raceDate) c.no = 'Race day';
@@ -184,7 +197,7 @@ function picksOfWeek(week: PickWeek, o: PickOptions, edges: Edges, out: GymPicks
       c.why = 'Rest day on your run plan';
     } else if (run.hard) {
       c.score = 0.5;
-      c.why = 'Hard run today, so keep the class easy';
+      c.why = d.gym ? 'Hard run today, so keep the class easy' : 'Hard run today, so keep the gym session easy';
     } else if (run.miles > 0 && run.miles <= easyMax) {
       c.score = 2;
       c.why = `Short run day (${oneDecimal(run.miles)} mi)`;
@@ -204,6 +217,7 @@ function picksOfWeek(week: PickWeek, o: PickOptions, edges: Edges, out: GymPicks
       c.score += 5;
       c.why = 'Your plan names the gym today';
     }
+    if (noPlan) c.why = 'One of your gym days';
     candidates.push(c);
   });
 
@@ -234,7 +248,7 @@ function picksOfWeek(week: PickWeek, o: PickOptions, edges: Edges, out: GymPicks
     else if (c.no) out[date] = { pick: false, reason: c.no };
     else if (target === 0) out[date] = { pick: false, reason: week.raceWeek ? 'Race week: no gym' : 'No gym days this week' };
     else if (full) out[date] = { pick: false, reason: `You have your ${target === 1 ? 'gym day' : `${target} gym days`} this week` };
-    else if (picked.size === 0) out[date] = { pick: false, reason: c.legs === 'heavy' ? 'The class is heavy on the legs for a run day' : 'This class does not fit your runs' };
+    else if (picked.size === 0) out[date] = { pick: false, reason: c.legs === 'heavy' ? 'The class is heavy on the legs for a run day' : days[c.i].gym ? 'This class does not fit your runs' : 'This day does not fit your runs' };
     else out[date] = { pick: false, reason: 'Other days fit your runs better' };
   }
   return taken.has(last) || picked.has(last);

@@ -27,7 +27,7 @@ async function handlePOST(request: Request) {
 
   try {
     const today = await osToday(fields.today);
-    if (!intentDateOk(date, today)) return bad('The date must be YYYY-MM-DD, from 2 days ago to 14 days ahead.');
+    if (!intentDateOk(date, today)) return bad('The date must be YYYY-MM-DD, from 6 days ago to 14 days ahead.');
     const intents = await setGymIntent(date, intent as GymIntent | null, today);
     return NextResponse.json({ ok: true, intents } satisfies OsGymIntentResponse);
   } catch {

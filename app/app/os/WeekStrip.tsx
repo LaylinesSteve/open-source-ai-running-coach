@@ -51,7 +51,7 @@ function Dot({ color, filled, square, diamond, label }: { color: string; filled:
   );
 }
 
-function DayCell({ day, isToday, isPast, intents }: { day: OsWeekDay; isToday: boolean; isPast: boolean; intents?: GymIntents }) {
+function DayCell({ day, isToday, isPast, intents, ownGymDays }: { day: OsWeekDay; isToday: boolean; isPast: boolean; intents?: GymIntents; ownGymDays?: boolean }) {
   const runs = day.entries.filter((e) => e.kind === 'run');
   const ran = runs.length > 0;
   const loggedMi = runs.reduce((sum, e) => sum + (e.distanceMi ?? 0), 0);
@@ -70,7 +70,8 @@ function DayCell({ day, isToday, isPast, intents }: { day: OsWeekDay; isToday: b
 
   const gymDone = day.entries.some((e) => e.kind === 'gym');
   // A class on the schedule gets a ring only when it is planned: the owner said yes.
-  const gymPlanned = gymPlanOf(day, intents) === 'planned';
+  // A class with a yes, or a gym day of the athlete's own with a yes.
+  const gymPlanned = gymPlanOf(day, intents) === 'planned' || (!!ownGymDays && !day.gym && !isPast && intents?.[day.date] === 'yes');
   const strengthDone = day.entries.some((e) => e.kind === 'strength');
   const otherDone = day.entries.some((e) => e.kind === 'ride' || e.kind === 'walk' || e.kind === 'other');
 
@@ -134,7 +135,7 @@ function DayCell({ day, isToday, isPast, intents }: { day: OsWeekDay; isToday: b
         {gymDone ? (
           <Dot color={SERIES_COLOR.gym} filled label="Gym class done" />
         ) : (
-          gymPlanned && <Dot color={SERIES_COLOR.gym} filled={false} label="Gym class planned" />
+          gymPlanned && <Dot color={SERIES_COLOR.gym} filled={false} label={day.gym ? 'Gym class planned' : 'Gym planned'} />
         )}
         {strengthDone && <Dot color={SERIES_COLOR.strength} filled square label="Strength session done" />}
         {otherDone && <Dot color={SERIES_COLOR.other} filled={false} diamond label="Other activity" />}
@@ -164,7 +165,9 @@ export default function WeekStrip({
   plan,
   intents,
   goalMiles,
+  ownGymDays,
 }: {
+  ownGymDays?: boolean;
   /** The week goal in miles of a user with no plan. */
   goalMiles?: number;
   week: OsWeekDay[];
@@ -181,7 +184,7 @@ export default function WeekStrip({
       {week.length > 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 6 }}>
           {week.map((day) => (
-            <DayCell key={day.date} day={day} isToday={day.date === today} isPast={day.date < today} intents={intents} />
+            <DayCell key={day.date} day={day} isToday={day.date === today} isPast={day.date < today} intents={intents} ownGymDays={ownGymDays} />
           ))}
         </div>
       )}
@@ -303,7 +306,8 @@ function MilesForm({ day, edit }: { day: OsWeekDay; edit: DayEdit }) {
   );
 }
 
-function PlanDay({ day, isToday, hasPlan, intents, pick, edit }: { day: OsWeekDay; isToday: boolean; hasPlan: boolean; intents?: GymIntents; pick?: GymPick; edit?: DayEdit }) {
+/** ownGym: the athlete has gym days of their own, and this day is today or later with no gym session in the log. */
+function PlanDay({ day, isToday, hasPlan, intents, pick, edit, ownGym }: { day: OsWeekDay; isToday: boolean; hasPlan: boolean; intents?: GymIntents; pick?: GymPick; edit?: DayEdit; ownGym?: boolean }) {
   const gymPlan = gymPlanOf(day, intents);
   const dayOfMonth = Number(day.date.slice(8)) || '';
   const editButton = edit && !edit.open && (
@@ -346,6 +350,18 @@ function PlanDay({ day, isToday, hasPlan, intents, pick, edit }: { day: OsWeekDa
                 <span style={{ color: T.muted }}>No run planned</span>
                 {editButton}
               </>
+            )}
+          </PlanLine>
+        )}
+        {/* One of the athlete's own gym days, with no class on a schedule. */}
+        {!day.gym && ownGym && (intents?.[day.date] === 'yes' || pick?.pick) && (
+          <PlanLine label="Gym">
+            {intents?.[day.date] === 'yes' ? (
+              <span>
+                Gym day<span style={{ color: T.muted }}> · planned</span>
+              </span>
+            ) : (
+              <span style={{ color: T.greenText, fontWeight: 600 }}>Good gym day: {(pick?.reason ?? '').charAt(0).toLowerCase() + (pick?.reason ?? '').slice(1)}</span>
             )}
           </PlanLine>
         )}
@@ -443,7 +459,10 @@ export function WeekPlan({
   onSaving,
   goalMiles,
   onBuildPlan,
+  ownGymDays,
 }: {
+  /** The athlete picked gym days of their own in the setup (no class schedule). */
+  ownGymDays?: boolean;
   /** Opens the plan builder. Only for a signed-in user with no plan. */
   onBuildPlan?: () => void;
   /** Set for a signed-in user with no plan: the week goal in miles, or 0 when there is none. Absent for the owner. */
@@ -659,7 +678,16 @@ export function WeekPlan({
       {days.length > 0 && (
         <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
           {days.map((day) => (
-            <PlanDay key={day.date} day={day} isToday={day.date === today} hasPlan={!!plan} intents={intents} pick={picks?.[day.date]} edit={editOf(day)} />
+            <PlanDay
+              key={day.date}
+              day={day}
+              isToday={day.date === today}
+              hasPlan={!!plan}
+              intents={intents}
+              pick={picks?.[day.date]}
+              edit={editOf(day)}
+              ownGym={!!ownGymDays && day.date >= today && !day.entries.some((e) => e.kind === 'gym' || e.kind === 'strength')}
+            />
           ))}
         </ol>
       )}

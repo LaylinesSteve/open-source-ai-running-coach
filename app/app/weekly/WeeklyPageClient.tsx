@@ -21,10 +21,12 @@ type LoadedState = {
 export default function WeeklyPageClient() {
   const searchParams = useSearchParams();
   const sessionId = searchParams.get('id');
+  // me=1: the recap of the person who is signed in to the Athlete OS, from that Strava connection.
+  const mine = !sessionId && searchParams.get('me') === '1';
   const errorParam = searchParams.get('error');
 
   const [connecting, setConnecting] = useState(false);
-  const [loading, setLoading] = useState(!!sessionId);
+  const [loading, setLoading] = useState(!!sessionId || mine);
   const [error, setError] = useState<string | null>(() => {
     if (errorParam === 'strava_denied') return 'Strava authorization was cancelled.';
     if (errorParam === 'strava_failed') return 'Strava connection failed. Try again.';
@@ -39,7 +41,7 @@ export default function WeeklyPageClient() {
   });
 
   useEffect(() => {
-    if (!sessionId) {
+    if (!sessionId && !mine) {
       setLoading(false);
       return;
     }
@@ -47,11 +49,12 @@ export default function WeeklyPageClient() {
     (async () => {
       setLoading(true);
       try {
-        const res = await fetch(`/api/weekly/${sessionId}`);
+        const res = await fetch(mine ? '/api/os/weekly' : `/api/weekly/${sessionId}`);
         const json = await res.json().catch(() => ({}));
         if (cancelled) return;
         if (!res.ok) {
-          setError(json.error || 'Could not load your Strava weeks.');
+          // Not signed in to the Athlete OS: the page shows the sample and its own Strava connect.
+          setError(mine && res.status === 401 ? 'Sign in to the Athlete OS to see your own weeks, or connect Strava below.' : json.error || 'Could not load your Strava weeks.');
           setLoading(false);
           return;
         }
@@ -75,7 +78,7 @@ export default function WeeklyPageClient() {
     return () => {
       cancelled = true;
     };
-  }, [sessionId]);
+  }, [sessionId, mine]);
 
   const onConnect = useCallback(async () => {
     setConnecting(true);

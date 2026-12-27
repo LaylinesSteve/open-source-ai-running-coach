@@ -647,7 +647,8 @@ export default function WeeklyStravaRecap({
             >
               {connected ? 'Choose your theme' : 'Preview themes'}
             </p>
-            {connected ? (
+            {/* A theme is saved on a recap session. A recap from the Athlete OS sign-in has no session, so it has no save control. */}
+            {connected && !sessionId ? null : connected ? (
               <button
                 type="button"
                 onClick={selectTheme}

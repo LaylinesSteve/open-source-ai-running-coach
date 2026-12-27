@@ -20,6 +20,8 @@ import {
 import { currentActor, osKey, ownerEnv } from '@/lib/os-actor';
 import { getOnboard } from '@/lib/os-onboard';
 import { RACE_REF_RE } from '@/lib/plan-course';
+import { raceBlock } from '@/lib/race-context';
+import { raceFactsOf } from '@/lib/race-list';
 import { planDistance } from '@/lib/plan-distance';
 import { PLAN_TEXT_LIMITS } from '@/lib/plan-setup';
 import { ownerPlanId } from '@/lib/os-strava';
@@ -463,17 +465,24 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
   }));
 
   // The gym days that fit the run plan: the current week and the later weeks with a class on the schedule.
+  // The setup answers of a user: the gym days drive the gym-day rule, also for a user with a plan.
+  const setup = actor.kind === 'user' ? await soft(() => getOnboard(), {} as Awaited<ReturnType<typeof getOnboard>>) : null;
+  const gymDays = setup?.gym?.mode === 'days' && setup.gym.days.length ? setup.gym.days : undefined;
+  // The race of the plan, for the coach prompts.
+  const raceRef = sources.plan?.raceRef;
+  const raceBrief = raceRef && RACE_REF_RE.test(raceRef) ? await soft(async () => raceBlock(await raceFactsOf(raceRef), raceRef), '') : '';
+
   const picks = await soft(
     async () =>
       gymPicks(
         [{ days: week, phase: info?.weekPhase, raceWeek: info?.weekRace }, ...planWeeks.map((w) => ({ days: w.days, phase: w.phase, raceWeek: w.raceWeek }))],
-        { today, intents: gymIntent, level: gymLevel, raceDate: info?.raceDate, before: pastWeeks.at(-1)?.days, lowToday: lowDayReason(recovery, training) },
+        { today, intents: gymIntent, level: gymLevel, raceDate: info?.raceDate, before: pastWeeks.at(-1)?.days, lowToday: lowDayReason(recovery, training), gymDays },
       ),
     {},
   );
 
   // A user with no plan has the week goal of the onboarding, for the week it was set for.
-  const onboard = actor.kind === 'user' && !info ? await soft(() => getOnboard(), {} as Awaited<ReturnType<typeof getOnboard>>) : null;
+  const onboard = actor.kind === 'user' && !info ? setup : null;
   const planOffer = onboard
     ? {
         ...(planDistance(onboard.goal) ? { distance: planDistance(onboard.goal) as string } : {}),
@@ -515,6 +524,8 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
     gymPlanDates: [...gymDates].sort(),
     ...(Object.keys(picks).length ? { gymPicks: picks } : {}),
     ...(actor.kind === 'user' ? { account: 'user' as const } : {}),
+    ...(gymDays ? { gymDays } : {}),
+    ...(raceBrief ? { raceBrief } : {}),
     ...(planOffer ? { planOffer } : {}),
     ...(planProfile ? { planProfile } : {}),
     ...(weekGoalMiles ? { weekGoalMiles } : {}),

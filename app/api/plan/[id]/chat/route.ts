@@ -4,7 +4,7 @@ import { requirePlanAccess } from '@/lib/auth';
 import type { CoachChatMessage } from '@/lib/store';
 import { chatWithCoach, MAX_CHAT_HISTORY_STORED } from '@/lib/ai-plan';
 import { generatePlanWeeks } from '@/lib/plan-generator';
-import { coachContextForPlan } from '@/lib/os-coach';
+import { planCoachContext } from '@/lib/os-coach';
 
 export async function POST(
   request: NextRequest,
@@ -55,7 +55,7 @@ export async function POST(
   }));
 
   try {
-    const gym = await coachContextForPlan(planId);
+    const gym = await planCoachContext(planId);
     const reply = await chatWithCoach(plan, weeksData, plan.runLog ?? [], prior, message, gym.text);
     const at = new Date().toISOString();
     const userEntry: CoachChatMessage = { role: 'user', content: message, at };

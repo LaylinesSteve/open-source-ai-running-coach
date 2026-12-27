@@ -419,7 +419,7 @@ export function weekShareText(load: WeekLoad | undefined, goalText: string | und
   return `My week so far: ${parts.join(', ')}.${raceName ? ` Training for ${raceName}.` : ''}`;
 }
 
-/** Share the week: the phone's share sheet when it has one, else a copy to the clipboard. The link opens the weekly recap tool, which makes a picture of a week from its own Strava connection. */
+/** Share the week: the phone's share sheet when it has one, else a copy to the clipboard. The link opens the weekly recap page with the Strava connection of this sign-in: it makes a picture of the week to save and post. */
 export function ShareWeekCard({ load, goalText, raceName }: { load: WeekLoad | undefined; goalText?: string; raceName?: string }) {
   const [note, setNote] = useState('');
   const text = weekShareText(load, goalText, raceName);
@@ -448,8 +448,9 @@ export function ShareWeekCard({ load, goalText, raceName }: { load: WeekLoad | u
         <button type="button" className="os-btn" onClick={() => void share()} style={buttonPrimary}>
           Share
         </button>
-        <a href="/app/weekly" style={{ display: 'inline-flex', alignItems: 'center', minHeight: T.tap, color: T.orangeText, fontSize: 15, fontWeight: 600, textUnderlineOffset: 3 }}>
-          Make a weekly recap card
+        {/* me=1: the recap page reads the Strava connection of this sign-in, so the card is the athlete's own week. */}
+        <a href="/app/weekly?me=1" style={{ display: 'inline-flex', alignItems: 'center', minHeight: T.tap, color: T.orangeText, fontSize: 15, fontWeight: 600, textUnderlineOffset: 3 }}>
+          Open my weekly recap card
         </a>
       </div>
       {note && (

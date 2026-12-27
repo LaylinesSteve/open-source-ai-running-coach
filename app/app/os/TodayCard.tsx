@@ -85,6 +85,24 @@ export default function TodayCard({
   const logged = !!gymToday && snapshot.entries.some((e) => e.date === snapshot.today && e.gym?.id === gymToday.id);
   const gymPlan = gymToday ? (logged ? 'done' : classPlan(gymToday, intent)) : null;
   const choose = (next: GymIntent | null) => onIntent?.(next);
+  // The state of a gym day of the athlete's own, on a day with no class: a gym session in the log, the athlete's yes,
+  // or the suggestion of the app. null: nothing to show.
+  // A weight session counts: a user has no class connection, so most gym days arrive as one.
+  const gymLogged = snapshot.entries.some((e) => e.date === snapshot.today && (e.kind === 'gym' || e.kind === 'strength'));
+  // 'skip': one of the athlete's gym days that the rule does not suggest. A pick entry for a day with no class exists only for an own gym day.
+  const ownGym: 'done' | 'planned' | 'declined' | 'pick' | 'skip' | null = !snapshot.gymDays?.length
+    ? null
+    : gymLogged
+      ? 'done'
+      : intent === 'yes'
+        ? 'planned'
+        : intent === 'no'
+          ? 'declined'
+          : pick?.pick
+            ? 'pick'
+            : pick
+              ? 'skip'
+              : null;
   const runsToday = snapshot.entries.filter((e) => e.date === snapshot.today && e.kind === 'run');
   const runMiles = runsToday.reduce((sum, e) => sum + (e.distanceMi ?? 0), 0);
   const ranToday = runsToday.length > 0;
@@ -144,6 +162,76 @@ export default function TodayCard({
           )}
         </div>
       </section>
+
+      {/* A gym day of the athlete's own (from the setup), with no class schedule: the app suggests it when it fits the runs. */}
+      {!gymToday && ownGym && (
+        <section style={{ ...card, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {ownGym === 'done' ? (
+            <>
+              <Label>GYM</Label>
+              <div>
+                <Done>Done</Done>
+              </div>
+            </>
+          ) : ownGym === 'planned' ? (
+            <>
+              <Label>GYM</Label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <p style={{ margin: 0, fontWeight: 700 }}>You are going to the gym today</p>
+                {onIntent && (
+                  <button type="button" className="os-btn" disabled={intentBusy} onClick={() => choose(null)} style={{ ...buttonSecondary, opacity: intentBusy ? 0.6 : 1 }}>
+                    Undo
+                  </button>
+                )}
+              </div>
+            </>
+          ) : ownGym === 'declined' ? (
+            <>
+              <Label>GYM</Label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <p style={muted}>Not going to the gym today</p>
+                {onIntent && (
+                  <button type="button" className="os-btn" disabled={intentBusy} onClick={() => choose(null)} style={{ ...buttonSecondary, opacity: intentBusy ? 0.6 : 1 }}>
+                    Undo
+                  </button>
+                )}
+              </div>
+            </>
+          ) : ownGym === 'skip' ? (
+            <>
+              <Label>GYM</Label>
+              <p style={{ ...muted, fontSize: 14, overflowWrap: 'anywhere' }}>Not a gym day: {lowerFirst(pick?.reason ?? '')}.</p>
+              {onIntent && (
+                <div style={{ display: 'flex' }}>
+                  <button type="button" className="os-btn" disabled={intentBusy} onClick={() => choose('yes')} style={{ ...buttonSecondary, opacity: intentBusy ? 0.6 : 1 }}>
+                    I&apos;m going anyway
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <Label tag="good gym day">GYM</Label>
+              <p style={{ margin: 0, fontSize: 14, color: T.greenText, fontWeight: 600, overflowWrap: 'anywhere' }}>{pick?.reason}.</p>
+              {onIntent && (
+                <div role="group" aria-label="Are you going to the gym today?" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+                  <button type="button" className="os-btn" disabled={intentBusy} onClick={() => choose('yes')} style={{ ...buttonGood, padding: '0 8px', opacity: intentBusy ? 0.6 : 1 }}>
+                    I&apos;m going
+                  </button>
+                  <button type="button" className="os-btn" disabled={intentBusy} onClick={() => choose('no')} style={{ ...buttonSecondary, padding: '0 8px', opacity: intentBusy ? 0.6 : 1 }}>
+                    Not today
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+          {intentError && (
+            <p role="alert" style={{ margin: 0, padding: '10px 14px', borderRadius: T.radiusSm, background: T.redTint, color: T.text, fontSize: 14 }}>
+              {intentError}
+            </p>
+          )}
+        </section>
+      )}
 
       {/* The gym class: on the schedule only, declined, planned or done. A user with no class has no gym card: the gym connection is not open for users yet. */}
       {(gymToday || snapshot.account !== 'user') && (
