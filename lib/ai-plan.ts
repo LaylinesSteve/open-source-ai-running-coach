@@ -28,6 +28,7 @@ import {
 } from '@/lib/strava';
 import { getPlan, updatePlan } from '@/lib/store';
 import {
+  carryManualMarks,
   enforceLongRunRules,
   lockPastWeeks,
   longRunShare,
@@ -624,7 +625,7 @@ Return a revised plan that addresses their request. The athlete may ask for a lo
 
 ${longRunRulesPrompt(ultra, week.backToBack, runDays)}
 
-Change only what the request needs. Every week you change must follow the COACHING METHOD below; leave the other weeks as they are.${
+Change only what the request needs. Every week you change must follow the COACHING METHOD below; leave the other weeks as they are. Move only the runs that the athlete names: every other day keeps its run on its own date. A day that the athlete wants at rest or at 0 miles (travel, no time, rest) stays at "0 mi": put no back-to-back run and no other run on it, and do not move a run from another day to it. This is stronger than the back-to-back rule and the run-days rule. A run with "manual": true in the current plan was set by the athlete by hand: keep its miles and its date, unless this request names that day.${
     profileRules
       ? `\n\n${profileRules}${longRunDayNote}\nWhere the athlete's requests (this one or an earlier one) differ from the profile, the requests win.`
       : ''
@@ -736,10 +737,14 @@ ${planSelfCheck(raceDateStr, longRunShare(runDays).words, runDaysCheck).replace(
       }));
   // The model sometimes drops the date from day labels ("Tue" instead of "Tue 3/17"); restore it.
   // Then put back any week that has already ended, whatever the model did to it.
-  const { weeks: ruled } = enforceLongRunRules(withDatedDayLabels(shaped, plan.raceDate), plan.raceDate, {
+  // The reply has no marks of the days that the athlete set by hand: they come back before the rules run.
+  const marked = carryManualMarks(currentWeeks, withDatedDayLabels(shaped, plan.raceDate));
+  const { weeks: ruled } = enforceLongRunRules(marked, plan.raceDate, {
     ultra,
     after: today,
     runDays,
+    // A day that this change leaves at 0 mi stays at 0 mi: the athlete can have asked for it.
+    keepRestDays: true,
   });
   const { weeks: normalized } = lockPastWeeks(currentWeeks, ruled, plan.raceDate, today);
 
@@ -772,6 +777,7 @@ export async function rebalanceWeekWithAI(
       : d.status === 'done'
         ? 'logged: nothing'
         : '';
+    if (d.pinned) return `- ${d.run.day} [SET BY THE ATHLETE, NOT YOURS TO CHANGE] ${planned}`;
     return `- ${d.run.day} [${d.status === 'done' ? 'DONE' : 'REMAINING'}] ${planned}${logged ? ` — ${logged}` : ''}`;
   };
 

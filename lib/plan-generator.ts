@@ -13,7 +13,8 @@ export interface PlanWeek {
   miles: string;
   phase: string;
   longRun: string;
-  runs: { day: string; dist: string; notes: string; long?: boolean; coachTip?: string }[];
+  /** manual: the athlete set the miles of this day by hand. The coach and the code rules keep it. */
+  runs: { day: string; dist: string; notes: string; long?: boolean; coachTip?: string; manual?: boolean }[];
   raceWeek?: boolean;
 }
 

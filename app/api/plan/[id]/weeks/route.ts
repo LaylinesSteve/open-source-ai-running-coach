@@ -43,6 +43,8 @@ export async function PUT(
     coachSummary?: unknown;
     /** What was put back, for the coach's history; replaces the generic restore note. */
     note?: unknown;
+    /** With restoreAt: restore only when that version is the newest one (an Undo of the last change). */
+    onlyIfNewest?: boolean;
     /** Re-shape the plan's own weeks with the long-run rules (future weeks only). */
     applyLongRunRules?: boolean;
     /** The athlete's date (YYYY-MM-DD), for applyLongRunRules. */
@@ -72,6 +74,13 @@ export async function PUT(
     } else if (body.restoreAt) {
       const saved = (plan.weeksDataHistory ?? []).find((s) => s.at === body.restoreAt);
       if (!saved) return NextResponse.json({ error: 'No saved version at that time' }, { status: 404 });
+      // An Undo names the change it was made for. After a later change, that restore would remove more than it says.
+      if (body.onlyIfNewest === true && (plan.weeksDataHistory ?? []).at(-1)?.at !== body.restoreAt) {
+        return NextResponse.json(
+          { error: 'The plan changed after this, so Undo is not possible here. Open the full plan to restore a version.' },
+          { status: 409 }
+        );
+      }
       weeks = parseWeeksPayload(saved.weeksData, MAX_PLAN_WEEKS);
       coachSummary ||= saved.coachSummary ?? '';
       source = `the saved version from ${saved.at}`;

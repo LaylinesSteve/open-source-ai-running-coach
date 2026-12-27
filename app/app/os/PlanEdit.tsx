@@ -21,10 +21,25 @@ interface VersionsResponse {
  * The plan's "ask for a change" form on the Plan tab. It uses the plan's own revise route, so the result is the
  * same as on the full plan page. The weeks before the change are saved by that route; Undo puts them back.
  */
-export default function PlanEdit({ planId, today, busy }: { planId: string; today: string; busy?: boolean }) {
+export default function PlanEdit({
+  planId,
+  today,
+  busy,
+  onWorking,
+}: {
+  planId: string;
+  today: string;
+  busy?: boolean;
+  /** Tells the page that a plan change of this form is in progress, so no other control changes the plan. */
+  onWorking?: (working: boolean) => void;
+}) {
   const router = useRouter();
   const [request, setRequest] = useState('');
-  const [working, setWorking] = useState<'edit' | 'undo' | null>(null);
+  const [working, setWorkingState] = useState<'edit' | 'undo' | null>(null);
+  const setWorking = (next: 'edit' | 'undo' | null) => {
+    setWorkingState(next);
+    onWorking?.(next !== null);
+  };
   const [error, setError] = useState('');
   const [done, setDone] = useState<'edit' | 'undo' | null>(null);
   /** The saved version made by the last change of this visit. */
@@ -67,11 +82,13 @@ export default function PlanEdit({ planId, today, busy }: { planId: string; toda
       const res = await fetch(`/api/plan/${planId}/weeks`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ restoreAt: undoAt }),
+        body: JSON.stringify({ restoreAt: undoAt, onlyIfNewest: true }),
       });
       const data = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) {
         setError(data?.error || 'Undo did not work. Open the full plan to restore a version.');
+        // 409: the plan changed after this change, so this Undo is over.
+        if (res.status === 409) setUndoAt(null);
       } else {
         setUndoAt(null);
         setDone('undo');

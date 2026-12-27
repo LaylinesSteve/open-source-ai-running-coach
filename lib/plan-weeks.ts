@@ -2,7 +2,7 @@ import type { PlanWeek } from '@/lib/plan-generator';
 import type { LoggedRun } from '@/lib/store';
 import { plannedMiles } from '@/lib/merge-runs';
 import { countsTowardRunningVolume } from '@/lib/strava';
-import { addDaysCalendar, getPlanWeek1Monday, plannedDayDate, toLocalYmd } from '@/lib/training-week-calendar';
+import { addDaysCalendar, formatPlanDayLabel, getPlanWeek1Monday, plannedDayDate, toLocalYmd } from '@/lib/training-week-calendar';
 
 type PlanRun = PlanWeek['runs'][number];
 
@@ -167,11 +167,13 @@ const WEEKDAY_FLOOR_MI = 3;
  * - Miles that are still left over go to the other running days, smallest first, never past the cap.
  * Race week and weeks with a race are exempt. Weeks that start on or before `after` (YYYY-MM-DD) are left
  * alone, so history and the current week stay as they are.
+ * With `keepRestDays` (a plan change that the athlete asked for), a day at 0 mi stays at 0 mi: the back-to-back run
+ * is not put on it. Without this, "leave Saturday at 0, I am traveling" got a back-to-back run on that Saturday.
  */
 export function enforceLongRunRules(
   weeks: PlanWeek[],
   raceDate: string,
-  opts: { ultra: boolean; after?: string; runDays?: number | null }
+  opts: { ultra: boolean; after?: string; runDays?: number | null; keepRestDays?: boolean }
 ): { weeks: PlanWeek[]; changed: number[] } {
   const mondays = weekMondays(weeks, raceDate);
   const changed: number[] = [];
@@ -179,6 +181,8 @@ export function enforceLongRunRules(
     if (week.raceWeek || (opts.after && mondays[wi] <= opts.after)) return week;
     const goal = plannedMiles(week.miles);
     if (!goal || week.runs.some(isRaceRun)) return week;
+    // A week with a day that the athlete set by hand stays as it is: a rule must not move miles to or from that day.
+    if (week.runs.some((r) => r.manual)) return week;
     const miles = week.runs.map((r) => plannedMiles(r.dist) ?? 0);
     // A week with more run days than the profile asks for goes by the days it has, so the larger share never applies to it.
     const runDays = opts.runDays != null ? Math.max(opts.runDays, miles.filter((m) => m > 0).length) : undefined;
@@ -187,7 +191,8 @@ export function enforceLongRunRules(
     if (li < 0) return week;
 
     const longMi = Math.min(miles[li], cap);
-    const b2b = opts.ultra && li + 1 < miles.length && longMi >= BACK_TO_BACK_MIN_LONG_MI ? li + 1 : -1;
+    const nextIsRest = opts.keepRestDays === true && li + 1 < miles.length && miles[li + 1] === 0;
+    const b2b = opts.ultra && li + 1 < miles.length && longMi >= BACK_TO_BACK_MIN_LONG_MI && !nextIsRest ? li + 1 : -1;
     const b2bMi = b2b < 0 ? 0 : Math.max(miles[b2b], Math.round(longMi * 0.5));
     if (miles[li] <= cap && (b2b < 0 || b2bMi === miles[b2b])) return week;
 
@@ -229,6 +234,88 @@ export function enforceLongRunRules(
   return { weeks: out, changed };
 }
 
+/** Largest miles of one day that the direct edit accepts. */
+export const MAX_DAY_MILES = 100;
+
+export interface DayMilesChange {
+  weeks: PlanWeek[];
+  weekNum: number;
+  /** The day label, for example "Sat 1/2". */
+  day: string;
+  beforeMi: number;
+  afterMi: number;
+}
+
+/**
+ * The athlete sets the miles of one day by hand. Only that day changes. The week's goal moves by the same miles,
+ * so the rest of the week keeps its runs. A day that is over, and a race, cannot be changed.
+ * Throws an Error with a message for the athlete when the change is not possible.
+ */
+export function setPlanDayMiles(weeks: PlanWeek[], raceDate: string, date: string, miles: number, today: string): DayMilesChange {
+  const asDate = new Date(`${date}T12:00:00`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(asDate.getTime()) || toLocalYmd(asDate) !== date) throw new Error('The date is not valid.');
+  if (!Number.isFinite(miles) || miles < 0 || miles > MAX_DAY_MILES) throw new Error(`Miles must be from 0 to ${MAX_DAY_MILES}.`);
+  if (date < today) throw new Error('A day that is over cannot be changed.');
+  const afterMi = round1(miles);
+  const mondays = weekMondays(weeks, raceDate);
+  const wi = mondays.findIndex((m) => date >= m && date <= toLocalYmd(addDaysCalendar(new Date(`${m}T12:00:00`), 6)));
+  if (wi < 0) throw new Error('That day is not in the plan.');
+  const week = weeks[wi];
+  const weekMonday = new Date(`${mondays[wi]}T12:00:00`);
+  const dates = week.runs.map((r) => {
+    const d = plannedDayDate(r.day, weekMonday);
+    return d ? toLocalYmd(d) : '';
+  });
+  const ri = dates.indexOf(date);
+  const row = ri >= 0 ? week.runs[ri] : undefined;
+  // Only a row that is marked as a race. The wider isRaceRun test also matches workouts such as "last 5K at goal pace".
+  if (row && /^\s*race(?:\s+day)?\s*(?::|\s[-–—]\s|$)/i.test(row.notes ?? '')) throw new Error('A race cannot be changed here. Ask your coach to change it.');
+  if (date === raceDate) throw new Error('Race day cannot be changed here.');
+  const beforeMi = row ? plannedMiles(row.dist) ?? 0 : 0;
+  const day = row?.day ?? formatPlanDayLabel(new Date(`${date}T12:00:00`));
+
+  let next: PlanRun;
+  if (afterMi === 0) {
+    next = { day, dist: '0 mi', notes: 'Rest', long: false, coachTip: '', manual: true };
+  } else {
+    const wasRest = !row || beforeMi === 0 || !row.notes.trim() || /^rest\b/i.test(row.notes.trim());
+    next = row && !wasRest ? { ...row, dist: formatMiles(afterMi), manual: true } : { day, dist: formatMiles(afterMi), notes: 'Easy run', long: false, coachTip: '', manual: true };
+  }
+  const runs = week.runs.slice();
+  if (ri >= 0) runs[ri] = next;
+  else {
+    // The week has no row for this day: the new row goes in date order.
+    const at = dates.findIndex((d) => d > date);
+    runs.splice(at < 0 ? runs.length : at, 0, next);
+  }
+
+  const goal = plannedMiles(week.miles);
+  const changedWeek: PlanWeek = { ...week, runs };
+  if (goal != null) changedWeek.miles = formatMiles(Math.max(0, goal + afterMi - beforeMi));
+  if (!week.raceWeek && plannedMiles(week.longRun) != null) {
+    changedWeek.longRun = formatMiles(Math.max(...runs.map((r) => plannedMiles(r.dist) ?? 0), 0));
+  }
+  return { weeks: weeks.map((w, i) => (i === wi ? changedWeek : w)), weekNum: week.num, day, beforeMi, afterMi };
+}
+
+/**
+ * A coach reply has no "manual" marks. A day that the athlete set by hand keeps its mark when the reply keeps its miles.
+ * When the reply changes the miles (the athlete asked the coach to change that day), the mark goes.
+ * Days are matched by their dated label ("Sat 1/2"), so this holds when the plan changes its length.
+ */
+export function carryManualMarks(current: PlanWeek[], revised: PlanWeek[]): PlanWeek[] {
+  const set = new Map<string, number>();
+  for (const w of current) for (const r of w.runs) if (r.manual) set.set(r.day.trim().toLowerCase(), plannedMiles(r.dist) ?? 0);
+  if (set.size === 0) return revised;
+  return revised.map((w) => ({
+    ...w,
+    runs: w.runs.map((r) => {
+      const mi = set.get(r.day.trim().toLowerCase());
+      return mi !== undefined && mi === (plannedMiles(r.dist) ?? 0) ? { ...r, manual: true } : r;
+    }),
+  }));
+}
+
 /** Checks a weeks array sent from outside (restore endpoint) before it replaces the plan. */
 export function parseWeeksPayload(raw: unknown, maxWeeks: number): PlanWeek[] {
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > maxWeeks) {
@@ -251,6 +338,7 @@ export function parseWeeksPayload(raw: unknown, maxWeeks: number): PlanWeek[] {
         notes: String(r.notes ?? ''),
         long: Boolean(r.long),
         coachTip: typeof r.coachTip === 'string' ? r.coachTip : '',
+        ...(r.manual === true ? { manual: true } : {}),
       })),
     };
   });
@@ -262,6 +350,8 @@ export interface RebalanceDay {
   date: string;
   /** done: the day is over, or already has an activity logged today. open: still to come. */
   status: 'done' | 'open';
+  /** The athlete set this day by hand and it is still to come: it is not an open day, and its miles count as fixed. */
+  pinned?: boolean;
   logged: LoggedRun[];
 }
 
@@ -308,9 +398,12 @@ export function weekRebalanceState(
     const doneToday = needsRun
       ? logged.some((r) => countsTowardRunningVolume(r.activityType))
       : logged.length > 0;
-    const status = !date || date < today || (date === today && doneToday) ? 'done' : 'open';
-    return { index, run, date, status, logged };
+    const over = !date || date < today || (date === today && doneToday);
+    // A day that the athlete set by hand is not given to the coach: its miles are taken from the target.
+    if (!over && run.manual) return { index, run, date, status: 'done', pinned: true, logged };
+    return { index, run, date, status: over ? 'done' : 'open', logged };
   });
+  const pinnedMi = round1(days.filter((d) => d.pinned).reduce((s, d) => s + (plannedMiles(d.run.dist) ?? 0), 0));
   const open = days.filter((d) => d.status === 'open');
   const plannedOpenMi = round1(open.reduce((s, d) => s + (plannedMiles(d.run.dist) ?? 0), 0));
   const capMi = Math.max(...week.runs.map((r) => plannedMiles(r.dist) ?? 0), 0);
@@ -322,10 +415,11 @@ export function weekRebalanceState(
     loggedMi,
     goalMi,
     open.map((d) => `${d.index}=${plannedMiles(d.run.dist) ?? 0}`).join(','),
+    days.filter((d) => d.pinned).map((d) => `${d.index}:${plannedMiles(d.run.dist) ?? 0}`).join(','),
     weekLog.map((r) => `${r.stravaId}:${r.date}:${r.distanceMi}`).sort().join(','),
   ].join('|');
 
-  return { goalMi, loggedMi, targetMi: round1(Math.max(0, goalMi - loggedMi)), plannedOpenMi, capMi, days, open, signature };
+  return { goalMi, loggedMi, targetMi: round1(Math.max(0, goalMi - loggedMi - pinnedMi)), plannedOpenMi, capMi, days, open, signature };
 }
 
 /**
@@ -351,11 +445,13 @@ export function weekSoFarBlock(weeks: PlanWeek[], raceDate: string, today: strin
   const lines = state.days.map((d) => {
     const planned = `planned ${formatMiles(plannedMiles(d.run.dist) ?? 0)}`;
     if (d.status === 'open') return `- ${d.run.day}${d.date === today ? ' (today, not run yet)' : ''}: ${planned}`;
+    if (d.pinned) return `- ${d.run.day}: ${planned}, set by the athlete by hand: keep these miles`;
     const ran = ranMi(d);
     const missed = ran === 0 && (plannedMiles(d.run.dist) ?? 0) > 0;
     return `- ${d.run.day}: ${planned}, ${ran > 0 ? `ran ${formatMiles(ran)}` : missed ? 'MISSED, ran 0 mi' : 'ran 0 mi'}`;
   });
-  const realTotal = round1(state.loggedMi + state.plannedOpenMi);
+  const pinnedMi = state.days.filter((d) => d.pinned).reduce((sum, d) => sum + (plannedMiles(d.run.dist) ?? 0), 0);
+  const realTotal = round1(state.loggedMi + state.plannedOpenMi + pinnedMi);
   const gap = Math.abs(realTotal - state.goalMi) >= 0.5;
 
   return `THIS WEEK SO FAR (week ${week.num}, goal ${formatMiles(state.goalMi)}). Today is ${today}.

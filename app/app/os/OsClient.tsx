@@ -121,6 +121,9 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
   const [syncing, setSyncing] = useState(false);
   const [syncErrors, setSyncErrors] = useState<SyncNote[]>([]);
   const [planSyncing, setPlanSyncing] = useState(false);
+  // One plan change at a time: the coach form and the miles form of a day lock each other and the sync.
+  const [planEditing, setPlanEditing] = useState(false);
+  const [daySaving, setDaySaving] = useState(false);
   const planId = initial.plan?.id;
   const [importing, setImporting] = useState(false);
   const [importProgress, setImportProgress] = useState('');
@@ -387,7 +390,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
     className: `os-panel os-panel--${PANEL_LAYOUT[id]}`,
     hidden: view !== id,
   });
-  const busy = syncing || importing || planSyncing;
+  const busy = syncing || importing || planSyncing || planEditing || daySaving;
   const week = initial.load[initial.load.length - 1];
 
   return (
@@ -481,10 +484,10 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
         </div>
 
         <div {...panel('plan')}>
-          <WeekPlan week={initial.week} later={initial.planWeeks} today={initial.today} plan={initial.plan} intents={intents} />
+          <WeekPlan week={initial.week} past={initial.pastWeeks} later={initial.planWeeks} busy={syncing || planSyncing || planEditing} onSaving={setDaySaving} today={initial.today} plan={initial.plan} intents={intents} />
           {initial.plan && (
             <div className="os-col os-side">
-              <PlanEdit planId={initial.plan.id} today={today} busy={syncing || planSyncing} />
+              <PlanEdit planId={initial.plan.id} today={today} busy={syncing || planSyncing || daySaving} onWorking={setPlanEditing} />
             </div>
           )}
         </div>

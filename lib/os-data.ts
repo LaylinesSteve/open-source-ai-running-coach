@@ -242,15 +242,23 @@ function planView(
   return { info, planned, gymDates };
 }
 
-/** The plan weeks after the week of today: the planned run of each day, without gym data. */
-function laterPlanWeeks(plan: PlanRecord | null, today: string): OsPlanWeek[] {
+/** Most past weeks that the Plan tab can page back through. */
+const MAX_PAST_WEEKS = 52;
+
+/**
+ * The plan weeks before and after the week of today: the planned run of each day, without gym data and without the log.
+ * 'past' and 'later' are in week order.
+ */
+function otherPlanWeeks(plan: PlanRecord | null, today: string): { past: OsPlanWeek[]; later: OsPlanWeek[] } {
   const weeks = plan?.weeksData;
-  if (!plan || !Array.isArray(weeks) || weeks.length === 0) return [];
+  if (!plan || !Array.isArray(weeks) || weeks.length === 0) return { past: [], later: [] };
   const planStart = getPlanWeek1Monday(plan.raceDate, weeks.length);
-  if (isNaN(planStart.getTime())) return [];
-  const first = Math.max(weekNumberFromPlanStart(today, planStart) + 1, 1);
+  if (isNaN(planStart.getTime())) return { past: [], later: [] };
+  const weekNum = weekNumberFromPlanStart(today, planStart);
+  const lastPast = Math.min(weekNum - 1, weeks.length);
   const out: OsPlanWeek[] = [];
-  for (let num = first; num <= weeks.length; num++) {
+  for (let num = Math.max(1, lastPast - MAX_PAST_WEEKS + 1); num <= weeks.length; num++) {
+    if (num === weekNum) continue;
     const week = weeks[num - 1];
     const weekMonday = addDaysCalendar(planStart, (num - 1) * 7);
     const planned = new Map<string, OsPlannedDay>();
@@ -278,7 +286,20 @@ function laterPlanWeeks(plan: PlanRecord | null, today: string): OsPlanWeek[] {
     if (week?.phase) item.phase = week.phase;
     out.push(item);
   }
-  return out;
+  return { past: out.filter((w) => w.num < weekNum), later: out.filter((w) => w.num > weekNum) };
+}
+
+/** Only what a day of a past week shows: the title, the miles and the time of a session. */
+function slimEntry(e: TrainingEntry): TrainingEntry {
+  return {
+    id: e.id,
+    date: e.date,
+    kind: e.kind,
+    title: e.title,
+    sources: e.sources,
+    ...(typeof e.durationSec === 'number' ? { durationSec: e.durationSec } : {}),
+    ...(typeof e.distanceMi === 'number' ? { distanceMi: e.distanceMi } : {}),
+  };
 }
 
 /** Dates near today on which the plan names the gym. For the coach context of the linked plan. */
@@ -357,13 +378,30 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
     };
   });
 
+  const other = await soft(() => otherPlanWeeks(sources.plan, today), { past: [], later: [] });
   // The later weeks of the plan. A class that is on the schedule already shows on its day.
-  const planWeeks = (await soft(() => laterPlanWeeks(sources.plan, today), [])).map((w) => ({
+  const planWeeks = other.later.map((w) => ({
     ...w,
     days: w.days.map((d) => {
       const gym = upcomingByDate.get(d.date) ?? null;
       return gym ? { ...d, gym, gymPlan: classPlan(gym, gymIntent[d.date]) } : d;
     }),
+  }));
+  // The past weeks of the plan, with the sessions of the log. The log before the load range is a second read.
+  const oldest = other.past[0]?.days[0]?.date;
+  const lastPastDay = other.past.at(-1)?.days.at(-1)?.date;
+  const beforeLoad = addDaysYmd(loadFrom, -1);
+  // The read stops at the last past day of the plan. It is tolerant: one failed source does not empty the other sources.
+  const olderTo = lastPastDay && lastPastDay < beforeLoad ? lastPastDay : beforeLoad;
+  let older: TrainingEntry[] = [];
+  if (oldest && oldest < loadFrom) {
+    const olderSources = await readSources(oldest, olderTo, true);
+    older = await soft(() => entriesFrom(olderSources, oldest, olderTo), []);
+  }
+  const pastLog = [...all, ...older];
+  const pastWeeks = other.past.map((w) => ({
+    ...w,
+    days: w.days.map((d) => ({ ...d, entries: pastLog.filter((e) => e.date === d.date).map(slimEntry) })),
   }));
 
   const attendedToday = all.find((e) => e.date === today && e.kind === 'gym' && e.gym)?.gym;
@@ -397,6 +435,7 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
     gymPlanDates: [...gymDates].sort(),
     week,
     ...(planWeeks.length ? { planWeeks } : {}),
+    ...(pastWeeks.length ? { pastWeeks } : {}),
     load: weeklyLoad(all, today),
     entries,
     links: sources.links,
