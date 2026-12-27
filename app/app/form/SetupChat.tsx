@@ -175,7 +175,7 @@ export default function SetupChat({
           placeholder={
             chat.length
               ? 'Reply to the coach…'
-              : 'e.g. Chicago Marathon on Oct 11. I run about 25 miles a week over 4 days and want to break 4 hours.'
+              : 'e.g. My first 50K is on Oct 11. I run about 25 miles a week over 4 days and want to finish feeling good.'
           }
           style={{
             flex: 1,

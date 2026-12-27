@@ -9,15 +9,15 @@ const baseUrl =
 export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),
   title: {
-    default: 'Open Running Coach | Your race. Your plan.',
+    default: 'Open Running Coach | Train for your first ultra',
     template: '%s | Open Running Coach',
   },
   description:
-    'Free, open source running coach. Personalized training plans from your goal, your date, and Strava. Create your plan for any distance. No cost.',
+    'Free, open source training for new ultra runners. Athlete OS turns your Strava runs into one clear page each day, with ultra plans, 3D race courses and packing lists.',
   openGraph: {
-    title: 'Open Running Coach | Your race. Your plan.',
+    title: 'Open Running Coach | Train for your first ultra',
     description:
-      'Free, open source running coach. Personalized training plans from your goal, your date, and Strava. Any distance.',
+      'Your Strava runs, turned into one clear page each day. Free, open source training for new ultra runners.',
     url: baseUrl,
     siteName: 'Open Running Coach',
     images: [{ url: '/meta-image.png', width: 1200, height: 630, alt: 'Open Running Coach' }],
@@ -26,8 +26,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Open Running Coach | Your race. Your plan.',
-    description: 'Free, open source running coach. Personalized plans from your goal and Strava.',
+    title: 'Open Running Coach | Train for your first ultra',
+    description: 'Your Strava runs, turned into one clear page each day. Free, open source training for new ultra runners.',
     images: ['/meta-image.png'],
   },
 };

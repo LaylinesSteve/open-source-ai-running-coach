@@ -1,15 +1,16 @@
 # Open Source AI Running Coach
 
-A Strava + AI running coach that builds **personalized training plans for any goal and experience level**—whether you’re training for a 5K, marathon, ultra, or something in between.
+A Strava + AI training app for **runners who are new to ultras**. The Athlete OS is the main page: what to do today, from your own training. Around it are ultra training plans, 3D race courses, a packing list, strength sessions and running form analysis. Plans also work for shorter distances.
 
 ## What's in the repo
 
-- **`/`** (and **`/training-plan.html`**) — Sample static training plan you can view before signing up.
-- **`/app`** — Same landing as `/`.
+- **`/`** — Homepage. The Athlete OS comes first, and the other tools are its features. The main button opens the Athlete OS when `OS_SIGNUP=on`, and the plan form when it is not.
+- **`/training-plan.html`** — Sample 50K training plan.
+- **`/app`** — Redirects to `/`.
 - **`/app/form`** — Form: your goal (race name or distance), race date, optional link, optional "Connect Strava". Submit → create plan → redirect to Strava (if checked) or to your plan page.
 - **`/app/admin/plans`** — All plans, behind `PASSKEY`.
 - **`/app/running-form`** — Running form trends from your Garmin activity files, behind `PASSKEY`.
-- **`/app/os`** — [Fitness OS](#fitness-os): the owner's day page with the run plan, Strava activities, gym classes and strength sessions in one log, behind `PASSKEY`.
+- **`/app/os`** — [Athlete OS](#athlete-os): the owner's day page with the run plan, Strava activities, gym classes and strength sessions in one log, behind `PASSKEY`.
 - **`/app/strength`** — Try the strength tracker with the built-in workout, no plan needed. The session stays on the device.
 - **`/app/packing`** — Ultra packing list. Pick a race with a course map or type the race in; the page reads the longest gap between aid stations, the drop bags, the hours in the dark and the expected weather (Open-Meteo, no key). Start from a stock list in `lib/packing.ts`, change it in the sheet or in the chat (needs `GEMINI_API_KEY`), and download it as a spreadsheet. The list stays on the device.
 - **`/app/plan/[id]/strength`** — Strength session tracker to use mid-workout: tap sets off, log reps and weight per set, rest and work timers, notes, and a summary image for Strava. Starts with a built-in workout from `lib/strength.ts`.
@@ -32,16 +33,16 @@ Copy **`.env.example`** to **`.env`** and fill in:
 | `GEMINI_MODEL` | No | Gemini model name (default: `gemini-2.5-flash`). Override if the default is deprecated (e.g. `gemini-3-flash-preview`). |
 | `GEMINI_PLAN_MODEL` | No | A stronger model for plan generation and revision only. Default: the value of `GEMINI_MODEL`. |
 | `COOKIE_SECRET` | No | Optional; for cookie signing. If unset, `PASSKEY` is used. |
-| `GARMIN_PERSONAL_API_KEY` | No | Your [Garmin Connect personal API key](https://connect.garmin.com/app/settings/personalApiToken), for [running form](#running-form) and for [Garmin recovery](#garmin-recovery) in Fitness OS. |
+| `GARMIN_PERSONAL_API_KEY` | No | Your [Garmin Connect personal API key](https://connect.garmin.com/app/settings/personalApiToken), for [running form](#running-form) and for [Garmin recovery](#garmin-recovery) in Athlete OS. |
 | `GARMIN_PLAN_IDS` | No | Comma-separated plan ids that need `PASSKEY` to open. Other plans stay open by link. |
 | `GARMIN_TIME_ZONE` | No | IANA time zone so "today" matches your watch, e.g. `America/New_York`. Default `UTC`. |
-| `OS_PLAN_ID` | No | The plan that [Fitness OS](#fitness-os) shows and whose Strava connection it uses. Default: the first id in `GARMIN_PLAN_IDS`. |
-| `OS_STRENGTH_ID` | No | A standalone strength record (the id in `/app/strength/<id>`) to include in the Fitness OS log. |
-| `OS_TIME_ZONE` | No | IANA time zone for "today" in Fitness OS. Default: the gym class time zone, then `GARMIN_TIME_ZONE`, then `UTC`. |
-| `OS_THRESHOLD_HR` | No | Your lactate threshold heart rate in beats per minute (a whole number from 100 to 210), for [Fitness and form](#fitness-and-form) in Fitness OS. |
-| `OS_MAX_HR` | No | Your maximum heart rate in beats per minute. Fitness OS uses 90% of it as the threshold when `OS_THRESHOLD_HR` is not set. |
+| `OS_PLAN_ID` | No | The plan that [Athlete OS](#athlete-os) shows and whose Strava connection it uses. Default: the first id in `GARMIN_PLAN_IDS`. |
+| `OS_STRENGTH_ID` | No | A standalone strength record (the id in `/app/strength/<id>`) to include in the Athlete OS log. |
+| `OS_TIME_ZONE` | No | IANA time zone for "today" in Athlete OS. Default: the gym class time zone, then `GARMIN_TIME_ZONE`, then `UTC`. |
+| `OS_THRESHOLD_HR` | No | Your lactate threshold heart rate in beats per minute (a whole number from 100 to 210), for [Fitness and form](#fitness-and-form) in Athlete OS. |
+| `OS_MAX_HR` | No | Your maximum heart rate in beats per minute. Athlete OS uses 90% of it as the threshold when `OS_THRESHOLD_HR` is not set. |
 | `OS_RECOVERY_AI` | No | Set to `off` to keep [Garmin recovery](#garmin-recovery) data out of all AI prompts. The page and the rule notes still use it. |
-| `STRAVA_REFRESH_TOKEN` | No | Your own Strava refresh token. Fitness OS uses it when no plan with Strava is linked. It needs the `activity:read_all` scope. The token on Strava's API settings page has the scope `read` only, so it cannot read activities. |
+| `STRAVA_REFRESH_TOKEN` | No | Your own Strava refresh token. Athlete OS uses it when no plan with Strava is linked. It needs the `activity:read_all` scope. The token on Strava's API settings page has the scope `read` only, so it cannot read activities. |
 | `STREAMFIT_ACCESS_TOKEN`, `STREAMFIT_CLIENT`, `STREAMFIT_UID` | No | The other way to connect StreamFit: the three token values of your own StreamFit session, from the Local Storage of the gym web app. The main way is the **Connect StreamFit** bookmark, which needs no env value. See [Setup](#setup). |
 | `STREAMFIT_CHANNEL_ID` | No | The number in `go.streamfitness.live/channel/view/<id>`. Needed for the class schedule. |
 | `STREAMFIT_LEVEL` | No | Your scaling level: `performance`, `fitness_plus` or `fitness`. Default `performance`. |
@@ -67,7 +68,7 @@ The **Share** button gives you a private link that opens the page without the pa
 
 Runs are read only when you click that button. Only the per-run averages shown on the page are saved, in Redis. Activity files, GPS tracks and device details are never stored or sent to Gemini. Garmin keys expire after 30 days to one year, so renew yours when Garmin emails you.
 
-## Fitness OS
+## Athlete OS
 
 `/app/os` is one page for the owner of the install. It joins four sources into one training log:
 
@@ -113,7 +114,7 @@ The notes are training guidance from your own data. They are not medical advice.
 
 ### Garmin recovery
 
-With `GARMIN_PERSONAL_API_KEY` set, Fitness OS reads your recovery data from the Garmin Connect personal API. This is the same key that [running form](#running-form) uses; that section tells you how to create it.
+With `GARMIN_PERSONAL_API_KEY` set, Athlete OS reads your recovery data from the Garmin Connect personal API. This is the same key that [running form](#running-form) uses; that section tells you how to create it.
 
 What the app reads, for each day:
 
@@ -138,7 +139,7 @@ When the HRV or sleep request for the date range gives no rows, the app also rea
 
 The data updates when you select **Sync**, and when the page syncs by itself. A sync reads the days from the last stored day to today (3 days at least, 28 days at most). The app keeps 90 days of these daily values in Redis.
 
-**Recovery data and the AI model.** By default, the app sends the recovery values of the last 7 days to the AI model (Google Gemini) in three places: Today's notes, the Fitness OS chat, and the coach of the linked private plan. Set `OS_RECOVERY_AI=off` to stop this. Then no AI prompt contains recovery data: the page and the rule notes still use the data, and on a red or amber day the card shows the rule notes only. Garmin's terms for the personal API put the responsibility for what you do with your data on you. Read those terms and make this choice before you connect.
+**Recovery data and the AI model.** By default, the app sends the recovery values of the last 7 days to the AI model (Google Gemini) in three places: Today's notes, the Athlete OS chat, and the coach of the linked private plan. Set `OS_RECOVERY_AI=off` to stop this. Then no AI prompt contains recovery data: the page and the rule notes still use the data, and on a red or amber day the card shows the rule notes only. Garmin's terms for the personal API put the responsibility for what you do with your data on you. Read those terms and make this choice before you connect.
 
 ### Fitness and form
 
@@ -164,11 +165,11 @@ The model needs about 6 weeks of history. Before that, the card does not show th
 
 The numbers are a model estimate. They compare you with your own past training, and the limits for the readings are rules of thumb. They are not a medical measure and they are not medical advice.
 
-Today's notes, the Fitness OS chat and the coach of the linked private plan get the training load as a short text block (the three numbers, the 4-week change, the week load and the reading). With `OS_RECOVERY_AI=off`, that block has no line about the threshold heart rate.
+Today's notes, the Athlete OS chat and the coach of the linked private plan get the training load as a short text block (the three numbers, the 4-week change, the week load and the reading). With `OS_RECOVERY_AI=off`, that block has no line about the threshold heart rate.
 
 ### Setup
 
-To set up Fitness OS:
+To set up Athlete OS:
 
 1. Set `PASSKEY`. The page and all its routes need it.
 2. Set `OS_PLAN_ID` to the id of your plan (the id in `/app/plan/<id>`). List the same id in `GARMIN_PLAN_IDS`. The page uses the Strava connection of that plan. Without a plan, set `STRAVA_REFRESH_TOKEN` to a refresh token that has the `activity:read_all` scope. The token on Strava's API settings page has the scope `read` only: it can read your profile but not your activities.

@@ -1,6 +1,6 @@
 {
-  "name": "Fitness OS",
-  "short_name": "Fitness OS",
+  "name": "Athlete OS",
+  "short_name": "Athlete OS",
   "description": "Today's training, plan, trends and coach.",
   "id": "/app/os",
   "start_url": "/app/os",

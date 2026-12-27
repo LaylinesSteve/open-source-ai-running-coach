@@ -66,7 +66,9 @@ function buildRunLog(
   existingRunLog: LoggedRun[],
   plannedRuns: { date: string; planned: string }[]
 ): LoggedRun[] {
-  const byId = new Map(existingRunLog.map((r) => [r.stravaId, r]));
+  // Each run that was added by hand has the id 0: they stay apart, or the map keeps only one of them.
+  const manual = existingRunLog.filter((r) => r.stravaId === 0);
+  const byId = new Map(existingRunLog.filter((r) => r.stravaId !== 0).map((r) => [r.stravaId, r]));
   const plannedByDate = new Map(plannedRuns.map((p) => [p.date, p.planned]));
 
   for (const a of activities) {
@@ -96,7 +98,7 @@ function buildRunLog(
     });
   }
 
-  return Array.from(byId.values())
+  return [...byId.values(), ...manual]
     .map((r) => ({ ...r, weekNum: weekNumberFromPlanStart(r.date, planStart) }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }

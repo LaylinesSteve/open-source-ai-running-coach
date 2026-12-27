@@ -61,8 +61,8 @@ export default function StartClient({ firstName }: { firstName?: string }) {
   const [view, setView] = useState<OnboardView | null>(null);
   const [readError, setReadError] = useState('');
   const [seen, setSeen] = useState(1);
-  const [goal, setGoal] = useState<OnboardGoal>({ type: 'race', distance: 'Half' });
-  const [ultra, setUltra] = useState('50');
+  const [goal, setGoal] = useState<OnboardGoal>({ type: 'race', distance: 'Ultra' });
+  const [ultra, setUltra] = useState('31');
   const [gym, setGym] = useState<OnboardGym>({ mode: 'days', days: [] });
   const [miles, setMiles] = useState(20);
   const [saving, setSaving] = useState(false);
@@ -219,7 +219,7 @@ export default function StartClient({ firstName }: { firstName?: string }) {
       <>
         <h1 ref={heading} tabIndex={-1} style={title}>WHAT ARE YOU TRAINING FOR?</h1>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <Option on={goal.type === 'race'} onPick={() => setGoal({ type: 'race', distance: goal.distance ?? 'Half' })} name="A race" sub="Build to a date, week by week" />
+          <Option on={goal.type === 'race'} onPick={() => setGoal({ type: 'race', distance: goal.distance ?? 'Ultra' })} name="A race" sub="Build to a date, week by week" />
           <Option on={goal.type === 'fit'} onPick={() => setGoal({ type: 'fit' })} name="Get fitter" sub="More miles, safely" />
           <Option on={goal.type === 'steady'} onPick={() => setGoal({ type: 'steady' })} name="Stay consistent" sub="Keep the habit, no race" />
         </div>

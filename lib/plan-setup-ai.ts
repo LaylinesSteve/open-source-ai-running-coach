@@ -188,6 +188,7 @@ The fields:
 - raceName: the race's name, for example "Chicago Marathon".
 - raceDate: YYYY-MM-DD, not before today. Work out dates such as "May 8" or "next October" from today: use the next such date in the future.
 - distance: one of ${DISTANCES.join(', ')}. 26.2 miles is Marathon, 13.1 miles is Half Marathon, 31 miles is 50K, a 50 miler is 50 Mile. For a distance not in the list, use the closest one and say so.
+- raceMiles: only for an ultra: the exact length in miles, a number such as "34", when the runner gives a length that is not the usual one of the distance. When the form has a raceMiles and the runner describes another ultra, send the length of the new race, for example "31" for a plain 50K. Do not put the length in additionalInfo. Do not ask about this field.
 - planWeeks: a whole number from 4 to 52, only when the runner asks for a plan of a certain length.
 - raceUrl: a link that the runner typed, or the website from a race lookup. Never make up a link.
 - goal: one of ${GOALS.join('; ')}. A runner with a finish time goal gets "PR / time goal".

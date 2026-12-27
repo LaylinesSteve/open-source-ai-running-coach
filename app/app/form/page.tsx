@@ -15,11 +15,14 @@ import {
   DISTANCES,
   GENDERS,
   GOALS,
+  PLAN_TEXT_LIMITS,
   SURFACES,
   TIMES_OF_DAY,
   TRAINING_DAYS,
   type PlanSetupFields,
 } from '@/lib/plan-setup';
+import { planDistance, ultraLength } from '@/lib/plan-distance';
+import { isUltraDistance } from '@/lib/ultra-training-prompt';
 import SetupChat from './SetupChat';
 
 function defaultWeeksForDistance(d: string): number {
@@ -34,7 +37,7 @@ function FormContent() {
   const [raceUrl, setRaceUrl] = useState('');
   const [raceName, setRaceName] = useState('');
   const [raceDate, setRaceDate] = useState('');
-  const [distance, setDistance] = useState('Marathon');
+  const [distance, setDistance] = useState('50K');
   // Blank means automatic: from this week through race week.
   const [planWeeks, setPlanWeeks] = useState('');
   const [goal, setGoal] = useState('');
@@ -60,12 +63,27 @@ function FormContent() {
   const [account, setAccount] = useState(false);
   /** The race name of the plan that a new plan replaces. */
   const [currentPlan, setCurrentPlan] = useState<string | null>(null);
+  /** The length of an ultra in miles. It goes with one distance: a distance that it does not fit clears it. */
+  const [raceMiles, setRaceMiles] = useState('');
+  const savedLength = useRef<{ distance: string | null; miles: string } | null>(null);
+  const lengthFor = (d: string) => (savedLength.current?.distance === d ? savedLength.current.miles : '');
+  /** The plan is a template: the coach had no calls left. */
+  const [templateMade, setTemplateMade] = useState(false);
 
   /** The form as the setup chat sees it. */
   const form: PlanSetupFields = {
-    firstName, lastName, age, gender, raceName, raceDate, planWeeks, distance, raceUrl, goal, targetTime,
+    firstName, lastName, age, gender, raceName, raceDate, planWeeks, distance, raceMiles, raceUrl, goal, targetTime,
     trainingDaysPerWeek, preferredDays, longRunDay, currentWeeklyMiles, preferredTimeOfDay, trailVsRoad,
     runThisDistanceBefore, crossTraining, crossTrainingType, injuriesOrLimitations, additionalInfo,
+  };
+
+  const pickDistance = (d: string) => {
+    if (d === latest.current.distance) return;
+    setDistance(d);
+    // A length that fits the new distance stays: 55 miles goes with "50 Mile". Another length would contradict it.
+    const typed = ultraLength(latest.current.raceMiles);
+    const fits = typed !== null && planDistance({ type: 'race', distance: 'Ultra', ultraMiles: typed }) === d;
+    if (!fits) setRaceMiles(lengthFor(d));
   };
 
   /** Copy the fields that the setup chat filled in into the form. */
@@ -80,7 +98,8 @@ function FormContent() {
       setRaceDateGuessed(dateGuessed);
     }
     if (f.planWeeks !== undefined) setPlanWeeks(f.planWeeks);
-    if (f.distance !== undefined) setDistance(f.distance);
+    if (f.distance !== undefined) pickDistance(f.distance);
+    if (f.raceMiles !== undefined) setRaceMiles(f.raceMiles);
     if (f.raceUrl !== undefined) setRaceUrl(f.raceUrl);
     if (f.goal !== undefined) setGoal(f.goal);
     if (f.targetTime !== undefined) setTargetTime(f.targetTime);
@@ -110,6 +129,7 @@ function FormContent() {
         account?: 'user' | null;
         fields?: Partial<PlanSetupFields>;
         currentPlan?: string;
+        ultraMiles?: number;
       } | null;
       if (!alive || data?.account !== 'user') return;
       setAccount(true);
@@ -117,11 +137,16 @@ function FormContent() {
       // The distance that the user picked on the Plan tab is newer than the saved answer.
       const picked = searchParams.get('distance') ?? '';
       const fields = { ...data.fields, ...(DISTANCES.includes(picked) ? { distance: picked } : {}) };
+      // The miles of the card are newer than the saved ones, in the same way.
+      const miles = ultraLength(searchParams.get('miles')) ?? ultraLength(data.ultraMiles);
+      if (miles) savedLength.current = { distance: planDistance({ type: 'race', distance: 'Ultra', ultraMiles: miles }), miles: String(miles) };
       const now = latest.current;
       const open = Object.entries(fields).filter(([key]) =>
-        key === 'distance' ? now.distance === firstDistance.current : now[key as keyof PlanSetupFields] === ''
+        key === 'distance' ? now.distance === firstDistance.current && !now.raceMiles : now[key as keyof PlanSetupFields] === ''
       );
-      fill(Object.fromEntries(open) as Partial<PlanSetupFields>, false);
+      const filled = Object.fromEntries(open) as Partial<PlanSetupFields>;
+      fill(filled, false);
+      if (!now.raceMiles) setRaceMiles(lengthFor(filled.distance ?? now.distance));
     })();
     return () => {
       alive = false;
@@ -157,9 +182,9 @@ function FormContent() {
           age: age.trim() ? parseInt(age, 10) : undefined,
           gender: gender.trim() || undefined,
           raceUrl: raceUrl.trim(),
-          raceName: raceName.trim() || 'Marathon',
+          raceName: raceName.trim() || distance || '50K',
           raceDate: raceDate.trim(),
-          distance: distance || 'Marathon',
+          distance: distance || '50K',
           weeks: clampPlanWeeks(Number.isFinite(typedWeeks) ? typedWeeks : autoWeeks),
           goal: goal.trim() || undefined,
           targetTime: targetTime.trim() || undefined,
@@ -174,6 +199,7 @@ function FormContent() {
           preferredTimeOfDay: preferredTimeOfDay.trim() || undefined,
           trailVsRoad: trailVsRoad.trim() || undefined,
           runThisDistanceBefore: runThisDistanceBefore === 'yes' ? true : runThisDistanceBefore === 'no' ? false : undefined,
+          raceMiles: isUltraDistance(distance) ? raceMiles.trim() || undefined : undefined,
           replacePlan: currentPlan !== null ? true : undefined,
         }),
       });
@@ -190,6 +216,11 @@ function FormContent() {
       }
       // The plan is in the user's account: Today and Plan show it. A full load reads the new data.
       if (data.account === 'user') {
+        if (data.template) {
+          setTemplateMade(true);
+          setLoading(false);
+          return;
+        }
         window.location.href = '/app/os';
         return;
       }
@@ -208,6 +239,23 @@ function FormContent() {
     }
   };
 
+  if (templateMade) {
+    return (
+      <div style={{ minHeight: '100vh', background: '#0a0a0a', color: '#f5f5f5', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+        <div role="status" style={{ width: '100%', maxWidth: 420 }}>
+          <h1 style={{ fontSize: '1.5rem', fontWeight: 600, marginBottom: 8 }}>Your starter plan is ready</h1>
+          <p style={{ color: '#a3a3a3', fontSize: '0.95rem', lineHeight: 1.5, marginBottom: 24 }}>
+            Your coach isn’t available right now, so we built this one from a standard template. It doesn’t know your Strava runs yet. Come back to this form
+            a little later and your coach will write one around them.
+          </p>
+          <a href="/app/os" style={{ display: 'block', textAlign: 'center', padding: 12, background: '#e85d04', borderRadius: 8, color: '#fff', fontWeight: 600, textDecoration: 'none' }}>
+            Open my Athlete OS
+          </a>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       style={{
@@ -223,7 +271,7 @@ function FormContent() {
     >
       <div style={{ width: '100%', maxWidth: 420 }}>
         <h1 style={{ fontSize: '1.5rem', fontWeight: 600, marginBottom: 8 }}>
-          Your race plan
+          Your ultra plan
         </h1>
         <p style={{ color: '#737373', fontSize: '0.9rem', marginBottom: 24 }}>
           We’ll build a plan from your race date—by default from this week through race week—and tailor it to your distance.
@@ -236,6 +284,7 @@ function FormContent() {
           <input
             type="text"
             value={firstName}
+            maxLength={account ? PLAN_TEXT_LIMITS.firstName : undefined}
             onChange={(e) => setFirstName(e.target.value)}
             placeholder="Your first name"
             style={{
@@ -255,6 +304,7 @@ function FormContent() {
           <input
             type="text"
             value={lastName}
+            maxLength={account ? PLAN_TEXT_LIMITS.lastName : undefined}
             onChange={(e) => setLastName(e.target.value)}
             placeholder="Your last name"
             style={{
@@ -317,8 +367,9 @@ function FormContent() {
           <input
             type="text"
             value={raceName}
+            maxLength={account ? PLAN_TEXT_LIMITS.raceName : undefined}
             onChange={(e) => setRaceName(e.target.value)}
-            placeholder="e.g. Boston Marathon"
+            placeholder="e.g. Ice Age Trail 50"
             style={{
               width: '100%',
               padding: '12px 16px',
@@ -397,7 +448,7 @@ function FormContent() {
           </label>
           <select
             value={distance}
-            onChange={(e) => setDistance(e.target.value)}
+            onChange={(e) => pickDistance(e.target.value)}
             style={{
               width: '100%',
               padding: '12px 16px',
@@ -415,12 +466,40 @@ function FormContent() {
               </option>
             ))}
           </select>
+          {isUltraDistance(distance) && (
+            <>
+              <label htmlFor="race-miles" style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+                Exact race length in miles (optional)
+              </label>
+              <input
+                id="race-miles"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                maxLength={6}
+                value={raceMiles}
+                onChange={(e) => setRaceMiles(e.target.value)}
+                placeholder="e.g. 34"
+                style={{
+                  width: '100%',
+                  padding: '12px 16px',
+                  background: '#141414',
+                  border: '1px solid #262626',
+                  borderRadius: 8,
+                  color: '#f5f5f5',
+                  fontSize: 16,
+                  marginBottom: 16,
+                }}
+              />
+            </>
+          )}
           <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
             Link to race (optional)
           </label>
           <input
             type="url"
             value={raceUrl}
+            maxLength={account ? PLAN_TEXT_LIMITS.raceUrl : undefined}
             onChange={(e) => setRaceUrl(e.target.value)}
             placeholder="https://..."
             style={{
@@ -462,6 +541,7 @@ function FormContent() {
           <input
             type="text"
             value={targetTime}
+            maxLength={account ? PLAN_TEXT_LIMITS.targetTime : undefined}
             onChange={(e) => setTargetTime(e.target.value)}
             placeholder="e.g. under 7 hours, 6:30"
             style={{
@@ -563,6 +643,7 @@ function FormContent() {
                 <input
                   type="text"
                   value={currentWeeklyMiles}
+                  maxLength={account ? PLAN_TEXT_LIMITS.currentWeeklyMiles : undefined}
                   onChange={(e) => setCurrentWeeklyMiles(e.target.value)}
                   placeholder="e.g. 15–20 mi"
                   style={{
@@ -666,6 +747,7 @@ function FormContent() {
                   <input
                     type="text"
                     value={crossTrainingType}
+                    maxLength={account ? PLAN_TEXT_LIMITS.crossTrainingType : undefined}
                     onChange={(e) => setCrossTrainingType(e.target.value)}
                     placeholder="What type? e.g. cycling, swimming, strength"
                     style={{
@@ -690,6 +772,7 @@ function FormContent() {
           <input
             type="text"
             value={injuriesOrLimitations}
+            maxLength={account ? PLAN_TEXT_LIMITS.injuriesOrLimitations : undefined}
             onChange={(e) => setInjuriesOrLimitations(e.target.value)}
             placeholder="e.g. knee sensitivity, asthma, none"
             style={{
@@ -708,6 +791,7 @@ function FormContent() {
           </label>
           <textarea
             value={additionalInfo}
+            maxLength={account ? PLAN_TEXT_LIMITS.additionalInfo : undefined}
             onChange={(e) => setAdditionalInfo(e.target.value)}
             placeholder="Weekly schedule, other context, etc."
             rows={3}
