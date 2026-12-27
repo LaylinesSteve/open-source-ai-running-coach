@@ -1,6 +1,6 @@
 'use client';
 
-import type { KeyboardEvent } from 'react';
+import { useEffect, useRef, type KeyboardEvent } from 'react';
 import type { OsPlanInfo, OsPlanWeek, OsWeekDay } from '@/lib/os-types';
 import { T, card, cardTitle } from './theme';
 
@@ -68,19 +68,17 @@ export const BUILD_CSS = `
   .os-build-col:hover { background: ${T.subtle}; }
   /* The selected week: a grey frame that has 4.7:1 on white, so the fill is not the only mark. */
   .os-build-col[aria-pressed="true"] { background: ${T.subtle}; box-shadow: inset 0 0 0 1.5px ${T.lineField}; }
-  .os-build-val { display: none; }
-  .os-build-date { visibility: hidden; }
-  .os-build-date--n { visibility: visible; }
   @media (min-width: 1024px) {
     .os-span { grid-column: 1 / -1; }
-    .os-build-val { display: block; }
-    .os-build-date--n { visibility: hidden; }
-    .os-build-date--w { visibility: visible; }
   }
 `;
 
 const PLOT_H = 150;
 const AXIS_W = 26;
+/** Room above the plot for the number of the tallest bar. */
+const LABEL_H = 16;
+/** The smallest width of a week. A plan with more weeks than the card has room for scrolls sideways. */
+const COL_MIN = 38;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function shortDate(ymd: string): string {
@@ -123,14 +121,40 @@ const swatch = { width: 10, height: 10, boxSizing: 'border-box', flex: 'none' } 
  * A bar is a button: it shows its week in the list below.
  */
 export default function BuildChart({ bars, raceName, offset, onSelect }: { bars: BuildBar[]; raceName: string; offset: number; onSelect: (offset: number) => void }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const selectedNum = bars.find((b) => b.offset === offset)?.num ?? bars.find((b) => b.when === 'now')?.num ?? 0;
+  const lastWidth = useRef(0);
+
+  // The chart opens with the week on the page in the middle. A hidden tab has no width, so this waits for the first width.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      const was = lastWidth.current;
+      lastWidth.current = el.clientWidth;
+      if (was > 0 || el.clientWidth === 0) return;
+      const col = el.querySelector<HTMLElement>(`[data-week="${selectedNum}"]`);
+      if (col) el.scrollLeft = col.offsetLeft - (el.clientWidth - col.offsetWidth) / 2;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [selectedNum]);
+
+  // A week change from the buttons of the list keeps its bar in view. Only the chart moves, not the page.
+  useEffect(() => {
+    const el = scroller.current;
+    const col = el?.querySelector<HTMLElement>(`[data-week="${selectedNum}"]`);
+    if (!el || !col || el.clientWidth === 0) return;
+    if (col.offsetLeft < el.scrollLeft) el.scrollLeft = col.offsetLeft;
+    else if (col.offsetLeft + col.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = col.offsetLeft + col.offsetWidth - el.clientWidth;
+  }, [selectedNum]);
+
   if (bars.length < 2) return null;
   const max = axisMax(Math.max(0, ...bars.filter((b) => !b.race).map((b) => Math.max(b.goal ?? 0, b.ran))));
   const pct = (miles: number) => Math.min(100, (miles / max) * 100);
   const selected = bars.findIndex((b) => b.offset === offset);
   // No week of the plan is on the page (the plan has not started, or it is finished): the tab stop is the bar nearest to today.
   const focusable = selected >= 0 ? selected : bars[0].when === 'later' ? 0 : bars.length - 1;
-  const stepNarrow = Math.ceil(bars.length / 6);
-  const stepWide = Math.ceil(bars.length / 24);
   const anyTaper = bars.some((b) => b.taper);
   const anyRace = bars.some((b) => b.race);
 
@@ -155,14 +179,15 @@ export default function BuildChart({ bars, raceName, offset, onSelect }: { bars:
         </p>
       </div>
       <div style={{ display: 'flex', gap: 6, fontVariantNumeric: T.nums }}>
-        <div aria-hidden="true" style={{ position: 'relative', flex: 'none', width: AXIS_W, height: PLOT_H, fontSize: 12, color: T.muted }}>
+        <div aria-hidden="true" style={{ position: 'relative', flex: 'none', width: AXIS_W, height: PLOT_H, marginTop: LABEL_H, fontSize: 12, color: T.muted }}>
           {[max, max / 2, 0].map((v) => (
             <span key={v} style={{ position: 'absolute', right: 0, bottom: `${(v / max) * 100}%`, transform: 'translateY(50%)', lineHeight: 1 }}>
               {v}
             </span>
           ))}
         </div>
-        <div style={{ flex: '1 1 0', minWidth: 0 }}>
+        <div ref={scroller} style={{ flex: '1 1 0', minWidth: 0, overflowX: 'auto', overflowY: 'hidden', paddingTop: LABEL_H, paddingBottom: 4 }}>
+          <div style={{ minWidth: bars.length * COL_MIN }}>
           <div role="group" aria-label="Weeks of the plan, by miles" onKeyDown={onKeyDown} style={{ position: 'relative', display: 'flex', height: PLOT_H }}>
             {[max, max / 2, 0].map((v) => (
               <span key={v} aria-hidden="true" style={{ position: 'absolute', left: 0, right: 0, bottom: `${(v / max) * 100}%`, borderTop: `1px solid ${v === 0 ? T.lineStrong : T.line}` }} />
@@ -177,7 +202,7 @@ export default function BuildChart({ bars, raceName, offset, onSelect }: { bars:
               const planText = b.race ? 'Race' : b.goal != null ? String(Math.round(b.goal)) : '';
               const ranText = b.ran > 0 ? String(Math.round(b.ran)) : '';
               const value = b.when === 'later' ? planText : b.when === 'now' && planText && !b.race ? `${ranText || 0}/${planText}` : ranText;
-              const bar = { position: 'absolute', left: '50%', bottom: 0, width: '70%', maxWidth: 30, transform: 'translateX(-50%)', borderRadius: '3px 3px 0 0', boxSizing: 'border-box' } as const;
+              const bar = { position: 'absolute', left: '50%', bottom: 0, width: '78%', maxWidth: 44, transform: 'translateX(-50%)', borderRadius: '3px 3px 0 0', boxSizing: 'border-box' } as const;
               return (
                 <button
                   key={b.num}
@@ -202,17 +227,17 @@ export default function BuildChart({ bars, raceName, offset, onSelect }: { bars:
               );
             })}
           </div>
-          <div aria-hidden="true" style={{ display: 'flex', marginTop: 8, height: 16 }}>
-            {bars.map((b, i) => (
+          <div aria-hidden="true" style={{ display: 'flex', marginTop: 10, height: 16 }}>
+            {bars.map((b) => (
               <span key={b.num} style={{ position: 'relative', flex: '1 1 0', minWidth: 0 }}>
                 <span
-                  className={`os-build-date${i % stepNarrow === 0 ? ' os-build-date--n' : ''}${i % stepWide === 0 ? ' os-build-date--w' : ''}`}
                   style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', fontSize: 12, lineHeight: '16px', whiteSpace: 'nowrap', color: b.when === 'now' ? T.text : T.muted, fontWeight: b.when === 'now' ? 700 : 400 }}
                 >
                   {shortDate(b.start)}
                 </span>
               </span>
             ))}
+          </div>
           </div>
         </div>
       </div>
