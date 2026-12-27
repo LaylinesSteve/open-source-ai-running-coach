@@ -27,6 +27,7 @@ import OsChat from './OsChat';
 import Tabs, { TABS_CSS, panelDomId, tabDomId, useHashView, type OsView, type TabId } from './Tabs';
 import TodayCard from './TodayCard';
 import PlanEdit from './PlanEdit';
+import { BuildPlanCard, TunePlanCard } from './PlanSetup';
 import WeekStrip, { WeekPlan } from './WeekStrip';
 import { gymPicks, lowDayReason } from '@/lib/gym-picks';
 import { postJson, runGymImport } from './gym-import';
@@ -126,6 +127,8 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
   const [planSyncing, setPlanSyncing] = useState(false);
   // One plan change at a time: the coach form and the miles form of a day lock each other and the sync.
   const [planEditing, setPlanEditing] = useState(false);
+  /** A request from "Tune your plan" for the coach form. */
+  const [planSeed, setPlanSeed] = useState<{ text: string; n: number } | undefined>(undefined);
   const [daySaving, setDaySaving] = useState(false);
   const planId = initial.plan?.id;
   const [importing, setImporting] = useState(false);
@@ -509,10 +512,23 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
 
         <div {...panel('plan')}>
           <WeekPlan goalMiles={initial.account === 'user' ? (initial.weekGoalMiles ?? 0) : undefined} week={initial.week} past={initial.pastWeeks} later={initial.planWeeks} picks={picks} busy={syncing || planSyncing || planEditing} onSaving={setDaySaving} today={initial.today} plan={initial.plan} intents={intents} />
-          {initial.plan && (
+          {initial.plan ? (
             <div className="os-col os-side">
-              <PlanEdit planId={initial.plan.id} today={today} busy={syncing || planSyncing || daySaving} onWorking={setPlanEditing} />
+              <PlanEdit planId={initial.plan.id} today={today} busy={syncing || planSyncing || daySaving} onWorking={setPlanEditing} seed={planSeed} />
+              {initial.planProfile && (
+                <TunePlanCard
+                  profile={initial.planProfile}
+                  busy={syncing || planSyncing || daySaving || planEditing}
+                  onAsk={(text) => setPlanSeed((old) => ({ text, n: (old?.n ?? 0) + 1 }))}
+                />
+              )}
             </div>
+          ) : (
+            initial.planOffer && (
+              <div className="os-col os-side">
+                <BuildPlanCard offer={initial.planOffer} today={today} busy={syncing} />
+              </div>
+            )
           )}
         </div>
 
