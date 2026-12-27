@@ -7,7 +7,7 @@ import { getOnboard } from '@/lib/os-onboard';
 import { DISTANCES } from '@/lib/plan-setup';
 import { hasStore, setPlan, type PlanRecord } from '@/lib/store';
 import { addDaysYmd } from '@/lib/training-log';
-import { buildUserPlan, currentUserPlan, newUserPlanId, setupFromOnboard, withPlanBuildSlot } from '@/lib/user-plan';
+import { RACE_LENGTH_ERROR, buildUserPlan, checkFormPlan, currentUserPlan, lengthNote, newUserPlanId, savedUltraMiles, setupFromOnboard, withPlanBuildSlot } from '@/lib/user-plan';
 import type { UserRecord } from '@/lib/users';
 import { clampPlanWeeks, getDefaultWeeksForDistance } from '@/lib/race-distances';
 import { randomUUID } from 'crypto';
@@ -32,6 +32,7 @@ export async function GET() {
     return NextResponse.json({
       account: 'user',
       fields: setupFromOnboard(user, onboard, trainingFindings(entries, today).avgWeekMiles),
+      ultraMiles: savedUltraMiles(onboard),
       ...(plan ? { currentPlan: plan.raceName } : {}),
     });
   });
@@ -52,18 +53,24 @@ async function createForUser(user: UserRecord, plan: PlanRecord, replace: boolea
       { status: 409 }
     );
   }
-  const useAi = !!process.env.GEMINI_API_KEY && (await aiBudgetLeft());
-  // The text goes to the coach, so it has a limit for an account.
-  const short = Object.fromEntries(
-    Object.entries(plan).map(([key, value]) => [key, typeof value === 'string' ? value.slice(0, key === 'additionalInfo' ? 1000 : 300) : value])
-  ) as unknown as PlanRecord;
+  const aiOn = !!process.env.GEMINI_API_KEY;
+  const useAi = aiOn && (await aiBudgetLeft());
+  // With no AI call left, the new plan is a template. It must not take the place of a plan that the user has.
+  if (aiOn && !useAi && current) {
+    return NextResponse.json(
+      { error: 'Your coach has reached its limit for this hour, so we kept your current plan. Try again in an hour.', code: 'ai_limit' },
+      { status: 429 }
+    );
+  }
+  const id = newUserPlanId();
   const result = await buildUserPlan(
     user,
-    { ...short, id: newUserPlanId(), ownerUserId: user.id, firstName: plan.firstName ?? user.firstName, lastName: plan.lastName ?? user.lastName },
+    { ...plan, id, ownerUserId: user.id, firstName: plan.firstName ?? user.firstName, lastName: plan.lastName ?? user.lastName },
     { useAi, replaces: current?.id }
   );
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
-  return NextResponse.json({ planId: result.planId, account: 'user' });
+  // template: the coach did not write this plan, and the form says so. Another tab can have made the plan: then it is not this one.
+  return NextResponse.json({ planId: result.planId, account: 'user', template: !useAi && result.planId === id });
 }
 
 export async function POST(request: NextRequest) {
@@ -140,10 +147,14 @@ export async function POST(request: NextRequest) {
   const who = hasStore() ? await resolveOsActor() : null;
   const user = who?.actor.kind === 'user' ? who.user : undefined;
   if (who && user) {
-    return runAsActor(who.actor, () => withPlanBuildSlot(() => createForUser(user, plan, body.replacePlan === true)));
+    const checked = checkFormPlan(plan, body.raceMiles);
+    if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 400 });
+    return runAsActor(who.actor, () => withPlanBuildSlot(() => createForUser(user, checked.plan, body.replacePlan === true)));
   }
 
-  await setPlan(plan);
+  const note = lengthNote(plan.distance, body.raceMiles);
+  if (note === null) return NextResponse.json({ error: RACE_LENGTH_ERROR }, { status: 400 });
+  await setPlan(note ? { ...plan, additionalInfo: [note, plan.additionalInfo].filter(Boolean).join(' ') } : plan);
 
   return NextResponse.json({ planId: id });
 }
