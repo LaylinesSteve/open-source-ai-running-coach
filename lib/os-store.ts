@@ -1,5 +1,6 @@
 import 'server-only';
 import { cleanGymIntents, intentDateOk } from '@/lib/gym';
+import { osKey } from '@/lib/os-actor';
 import { countAttempt, deleteKeys, getJson, setJson } from '@/lib/store';
 import {
   EMPTY_GYM_STATE,
@@ -23,7 +24,7 @@ import {
   type StravaEntry,
 } from '@/lib/os-types';
 
-/** Redis accessors of the Fitness OS. The OS is an owner singleton, so the keys are fixed. */
+/** Redis accessors of the Fitness OS. Each key is the key of the current actor (osKey): the owner keeps the fixed names, a user gets a prefix. */
 
 /** Months 'YYYY-MM' from the month of fromYmd to the month of toYmd, ascending. */
 export function monthsBetween(fromYmd: string, toYmd: string): string[] {
@@ -54,15 +55,15 @@ async function getList<T>(key: string): Promise<T[]> {
 // ---- Gym ----
 
 export function getGymAuth(): Promise<GymAuthCache | null> {
-  return getJson<GymAuthCache>(OS_KEYS.gymAuth);
+  return getJson<GymAuthCache>(osKey(OS_KEYS.gymAuth));
 }
 
 export function setGymAuth(auth: GymAuthCache | null): Promise<void> {
-  return auth ? setJson(OS_KEYS.gymAuth, auth, OS_TTL_SEC.gymAuth) : deleteKeys(OS_KEYS.gymAuth);
+  return auth ? setJson(osKey(OS_KEYS.gymAuth), auth, OS_TTL_SEC.gymAuth) : deleteKeys(osKey(OS_KEYS.gymAuth));
 }
 
 export async function getGymState(): Promise<GymSyncState> {
-  const stored = await getJson<GymSyncState>(OS_KEYS.gymState);
+  const stored = await getJson<GymSyncState>(osKey(OS_KEYS.gymState));
   // The nested objects are copied, so a caller cannot change EMPTY_GYM_STATE.
   return {
     ...EMPTY_GYM_STATE,
@@ -73,17 +74,17 @@ export async function getGymState(): Promise<GymSyncState> {
 }
 
 export function setGymState(state: GymSyncState): Promise<void> {
-  return setJson(OS_KEYS.gymState, state, OS_TTL_SEC.log);
+  return setJson(osKey(OS_KEYS.gymState), state, OS_TTL_SEC.log);
 }
 
 export async function getGymMonth(ym: string): Promise<GymClass[]> {
   if (!OS_MONTH_RE.test(ym)) return [];
-  return getList<GymClass>(OS_KEYS.gymMonth + ym);
+  return getList<GymClass>(osKey(OS_KEYS.gymMonth + ym));
 }
 
 export async function setGymMonth(ym: string, classes: GymClass[]): Promise<void> {
   if (!OS_MONTH_RE.test(ym)) return;
-  await setJson(OS_KEYS.gymMonth + ym, classes, OS_TTL_SEC.log);
+  await setJson(osKey(OS_KEYS.gymMonth + ym), classes, OS_TTL_SEC.log);
 }
 
 export async function getGymClassesBetween(fromYmd: string, toYmd: string): Promise<GymClass[]> {
@@ -95,16 +96,16 @@ export async function getGymClassesBetween(fromYmd: string, toYmd: string): Prom
 }
 
 export function getGymUpcoming(): Promise<GymUpcoming | null> {
-  return getJson<GymUpcoming>(OS_KEYS.gymUpcoming);
+  return getJson<GymUpcoming>(osKey(OS_KEYS.gymUpcoming));
 }
 
 export function setGymUpcoming(value: GymUpcoming): Promise<void> {
-  return setJson(OS_KEYS.gymUpcoming, value, OS_TTL_SEC.gymUpcoming);
+  return setJson(osKey(OS_KEYS.gymUpcoming), value, OS_TTL_SEC.gymUpcoming);
 }
 
 /** The owner's choices for the class days. {} when there are none. */
 export async function getGymIntents(): Promise<GymIntents> {
-  return cleanGymIntents(await getJson<unknown>(OS_KEYS.gymIntent));
+  return cleanGymIntents(await getJson<unknown>(osKey(OS_KEYS.gymIntent)));
 }
 
 /**
@@ -112,42 +113,42 @@ export async function getGymIntents(): Promise<GymIntents> {
  * Returns the new map. A date outside the window makes no change.
  */
 export async function setGymIntent(date: string, intent: GymIntent | null, today: string): Promise<GymIntents> {
-  const next = cleanGymIntents(await getJson<unknown>(OS_KEYS.gymIntent), today);
+  const next = cleanGymIntents(await getJson<unknown>(osKey(OS_KEYS.gymIntent)), today);
   if (intentDateOk(date, today)) {
     if (intent === 'yes' || intent === 'no') next[date] = intent;
     else delete next[date];
   }
-  if (Object.keys(next).length) await setJson(OS_KEYS.gymIntent, next, OS_TTL_SEC.gymIntent);
-  else await deleteKeys(OS_KEYS.gymIntent);
+  if (Object.keys(next).length) await setJson(osKey(OS_KEYS.gymIntent), next, OS_TTL_SEC.gymIntent);
+  else await deleteKeys(osKey(OS_KEYS.gymIntent));
   return next;
 }
 
 // ---- Strava copy ----
 
 export function getOsStravaAuth(): Promise<OsStravaAuth | null> {
-  return getJson<OsStravaAuth>(OS_KEYS.stravaAuth);
+  return getJson<OsStravaAuth>(osKey(OS_KEYS.stravaAuth));
 }
 
 export function setOsStravaAuth(auth: OsStravaAuth | null): Promise<void> {
-  return auth ? setJson(OS_KEYS.stravaAuth, auth, OS_TTL_SEC.stravaAuth) : deleteKeys(OS_KEYS.stravaAuth);
+  return auth ? setJson(osKey(OS_KEYS.stravaAuth), auth, OS_TTL_SEC.stravaAuth) : deleteKeys(osKey(OS_KEYS.stravaAuth));
 }
 
 export async function getOsStravaState(): Promise<OsStravaState> {
-  return (await getJson<OsStravaState>(OS_KEYS.stravaState)) ?? {};
+  return (await getJson<OsStravaState>(osKey(OS_KEYS.stravaState))) ?? {};
 }
 
 export function setOsStravaState(state: OsStravaState): Promise<void> {
-  return setJson(OS_KEYS.stravaState, state, OS_TTL_SEC.log);
+  return setJson(osKey(OS_KEYS.stravaState), state, OS_TTL_SEC.log);
 }
 
 export async function getStravaMonth(ym: string): Promise<StravaEntry[]> {
   if (!OS_MONTH_RE.test(ym)) return [];
-  return getList<StravaEntry>(OS_KEYS.stravaMonth + ym);
+  return getList<StravaEntry>(osKey(OS_KEYS.stravaMonth + ym));
 }
 
 export async function setStravaMonth(ym: string, rows: StravaEntry[]): Promise<void> {
   if (!OS_MONTH_RE.test(ym)) return;
-  await setJson(OS_KEYS.stravaMonth + ym, rows, OS_TTL_SEC.log);
+  await setJson(osKey(OS_KEYS.stravaMonth + ym), rows, OS_TTL_SEC.log);
 }
 
 export async function getStravaEntriesBetween(fromYmd: string, toYmd: string): Promise<StravaEntry[]> {
@@ -161,28 +162,28 @@ export async function getStravaEntriesBetween(fromYmd: string, toYmd: string): P
 // ---- Links, brief, chat ----
 
 export async function getOsLinks(): Promise<OsLinks> {
-  const links = await getJson<OsLinks>(OS_KEYS.links);
+  const links = await getJson<OsLinks>(osKey(OS_KEYS.links));
   return { splits: Array.isArray(links?.splits) ? links.splits : [] };
 }
 
 export function setOsLinks(links: OsLinks): Promise<void> {
-  return setJson(OS_KEYS.links, links, OS_TTL_SEC.log);
+  return setJson(osKey(OS_KEYS.links), links, OS_TTL_SEC.log);
 }
 
 export function getOsBrief(): Promise<OsBrief | null> {
-  return getJson<OsBrief>(OS_KEYS.brief);
+  return getJson<OsBrief>(osKey(OS_KEYS.brief));
 }
 
 export function setOsBrief(brief: OsBrief): Promise<void> {
-  return setJson(OS_KEYS.brief, brief, OS_TTL_SEC.brief);
+  return setJson(osKey(OS_KEYS.brief), brief, OS_TTL_SEC.brief);
 }
 
 export function getOsChat(): Promise<OsChatMessage[]> {
-  return getList<OsChatMessage>(OS_KEYS.chat);
+  return getList<OsChatMessage>(osKey(OS_KEYS.chat));
 }
 
 export function setOsChat(messages: OsChatMessage[]): Promise<void> {
-  return messages.length ? setJson(OS_KEYS.chat, messages, OS_TTL_SEC.chat) : deleteKeys(OS_KEYS.chat);
+  return messages.length ? setJson(osKey(OS_KEYS.chat), messages, OS_TTL_SEC.chat) : deleteKeys(osKey(OS_KEYS.chat));
 }
 
 /**
@@ -190,7 +191,7 @@ export function setOsChat(messages: OsChatMessage[]): Promise<void> {
  * so it frees itself when the holder stops before the delete.
  */
 export async function withOsLock<T>(name: 'gym' | 'strava', fn: () => Promise<T>): Promise<T | 'locked'> {
-  const key = name === 'gym' ? OS_COUNTERS.gymLock : OS_COUNTERS.stravaLock;
+  const key = osKey(name === 'gym' ? OS_COUNTERS.gymLock : OS_COUNTERS.stravaLock);
   const n = await countAttempt(key, OS_LIMITS.lockSec);
   // The key belongs to the other caller here, so it stays.
   if (n > 1) return 'locked';

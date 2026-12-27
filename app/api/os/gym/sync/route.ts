@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { hasAccess } from '@/lib/auth';
+import { osRoute } from '@/lib/os-access';
+import { osKey } from '@/lib/os-actor';
 import { OS_COUNTERS, OS_DATE_RE, OS_LIMITS, type GymSyncRequest, type GymSyncResponse } from '@/lib/os-types';
 import { countAttempt, hasStore } from '@/lib/store';
 import { StreamfitError, streamfitConfigured, streamfitSetupError, syncGym } from '@/lib/streamfit';
@@ -8,10 +9,7 @@ export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
 
 /** One gym sync call. The page repeats a full call until `done` is true (the history import). */
-export async function POST(request: Request) {
-  if (!(await hasAccess())) {
-    return NextResponse.json({ error: 'Enter your passkey to continue.' }, { status: 401 });
-  }
+async function handlePOST(request: Request) {
   if (!hasStore()) {
     return NextResponse.json({ error: 'Storage is not configured.', code: 'no_store' }, { status: 503 });
   }
@@ -20,7 +18,7 @@ export async function POST(request: Request) {
     const setup = streamfitSetupError();
     return NextResponse.json({ error: setup.message, code: setup.code }, { status: 503 });
   }
-  if ((await countAttempt(OS_COUNTERS.gymSync, 3600)) > OS_LIMITS.gymSyncPerHour) {
+  if ((await countAttempt(osKey(OS_COUNTERS.gymSync), 3600)) > OS_LIMITS.gymSyncPerHour) {
     return NextResponse.json(
       { error: 'Too many gym syncs in one hour. Try again later.', code: 'limit' },
       { status: 429 }
@@ -50,3 +48,5 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'The gym sync failed. Try again.' }, { status: 500 });
   }
 }
+
+export const POST = osRoute(handlePOST, { ownerOnly: true });

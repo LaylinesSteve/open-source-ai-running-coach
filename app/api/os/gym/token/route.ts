@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { hasAccess } from '@/lib/auth';
+import { osRoute } from '@/lib/os-access';
+import { osKey } from '@/lib/os-actor';
 import { parseGymTokenInput } from '@/lib/gym';
 import { OS_COUNTERS, OS_LIMITS, type GymTokenResponse, type OsApiError } from '@/lib/os-types';
 import { countAttempt, hasStore } from '@/lib/store';
@@ -42,7 +43,6 @@ function originAllowed(request: Request): boolean {
 
 /** The checks that POST and DELETE share. null: the request can continue. */
 async function guard(request: Request): Promise<NextResponse | null> {
-  if (!(await hasAccess())) return fail(401, 'Enter your passkey to continue.');
   if (!hasStore()) return fail(503, 'Storage is not configured.', 'no_store');
   if (!originAllowed(request)) return fail(403, 'This request did not come from the app.', 'forbidden');
   return null;
@@ -53,12 +53,12 @@ async function guard(request: Request): Promise<NextResponse | null> {
  * /app/os/connect. The token is checked with one StreamFit request, then stored sealed in Redis.
  * No token value goes into a log line or a response.
  */
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const blocked = await guard(request);
   if (blocked) return blocked;
   const type = request.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
   if (type !== 'application/json') return fail(415, 'Send the values as JSON.', 'bad_request');
-  if ((await countAttempt(OS_COUNTERS.gymToken, 3600)) > OS_LIMITS.gymTokenPerHour) {
+  if ((await countAttempt(osKey(OS_COUNTERS.gymToken), 3600)) > OS_LIMITS.gymTokenPerHour) {
     return fail(429, 'Too many connect attempts in one hour. Try again later.', 'limit');
   }
 
@@ -91,7 +91,7 @@ export async function POST(request: Request) {
 }
 
 /** Remove the stored token ("Disconnect"). The STREAMFIT env values, when set, stay in use. */
-export async function DELETE(request: Request) {
+async function handleDELETE(request: Request) {
   const blocked = await guard(request);
   if (blocked) return blocked;
   try {
@@ -102,3 +102,6 @@ export async function DELETE(request: Request) {
     return fail(500, 'The token was not removed. Try again.');
   }
 }
+
+export const POST = osRoute(handlePOST, { ownerOnly: true });
+export const DELETE = osRoute(handleDELETE, { ownerOnly: true });

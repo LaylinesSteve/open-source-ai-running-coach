@@ -370,7 +370,7 @@ export interface OsStravaState {
   lastFullAt?: string;
   /** Start (epoch seconds) of the newest stored activity. */
   newestStartEpoch?: number;
-  source?: 'plan' | 'env';
+  source?: StravaSource;
   lastError?: string;
 }
 
@@ -378,13 +378,17 @@ export interface OsStravaState {
  * The text for a 401 or 403 on the Strava activities list, by the source of the token.
  * env: the refresh token from Strava's API settings page has the scope 'read' only.
  */
-export const STRAVA_DENIED_TEXT: Record<'plan' | 'env', string> = {
+/** Where a Strava token comes from: the owner's plan, the owner's env value, or the account of a user. */
+export type StravaSource = 'plan' | 'env' | 'user';
+
+export const STRAVA_DENIED_TEXT: Record<StravaSource, string> = {
   env: 'The Strava token can read your profile but not your activities. Link a plan that has Strava connected (OS_PLAN_ID), or create a refresh token with the activity:read_all scope.',
   plan: 'The Strava connection of the linked plan has expired. Open the plan and connect Strava again.',
+  user: 'Strava did not let the app read your activities. Connect Strava again and keep the activity box ticked.',
 };
 
 export interface StravaSyncResult {
-  source: 'plan' | 'env';
+  source: StravaSource;
   fetched: number;
   added: number;
   updated: number;
@@ -635,7 +639,7 @@ export interface OsStatus {
     lastError?: { code: StreamfitErrorCode; message: string; at: string };
   };
   strava: {
-    source: 'plan' | 'env' | null;
+    source: StravaSource | null;
     lastSyncAt?: string;
     lastError?: string;
   };

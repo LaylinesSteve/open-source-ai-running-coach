@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { hasAccess } from '@/lib/auth';
+import { aiBudgetLeft, osRoute } from '@/lib/os-access';
 import { GeminiLimitError } from '@/lib/gemini';
 import { osChat } from '@/lib/os-coach';
 import { loadOsSnapshot } from '@/lib/os-data';
@@ -12,9 +12,6 @@ export const dynamic = 'force-dynamic';
 
 /** The guards that POST and DELETE share. Null when the request can continue. */
 async function denied(needsAi: boolean): Promise<NextResponse | null> {
-  if (!(await hasAccess())) {
-    return NextResponse.json({ error: 'Enter your passkey to continue.' }, { status: 401 });
-  }
   if (!hasStore()) {
     return NextResponse.json({ error: 'Storage is not configured.', code: 'no_store' }, { status: 503 });
   }
@@ -24,7 +21,7 @@ async function denied(needsAi: boolean): Promise<NextResponse | null> {
   return null;
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const stop = await denied(true);
   if (stop) return stop;
 
@@ -35,6 +32,10 @@ export async function POST(request: Request) {
   }
   if (message.length > OS_VIEW.messageMax) {
     return NextResponse.json({ error: 'The message is too long.' }, { status: 400 });
+  }
+
+  if (!(await aiBudgetLeft())) {
+    return NextResponse.json({ error: 'You reached the coach limit for this hour. Try again later.', code: 'limit' }, { status: 429 });
   }
 
   try {
@@ -60,10 +61,13 @@ export async function POST(request: Request) {
   }
 }
 
-export async function DELETE() {
+async function handleDELETE() {
   // To clear the thread needs no AI key.
   const stop = await denied(false);
   if (stop) return stop;
   await setOsChat([]);
   return NextResponse.json({ ok: true });
 }
+
+export const POST = osRoute(handlePOST);
+export const DELETE = osRoute(handleDELETE);

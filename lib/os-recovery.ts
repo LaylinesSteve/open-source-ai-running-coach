@@ -12,6 +12,7 @@ import {
   type RecoverySources,
   type RecoveryStore,
 } from '@/lib/recovery-types';
+import { isOwnerActor, osKey } from '@/lib/os-actor';
 import { getJson, setJson } from '@/lib/store';
 
 const STORE_TTL_SEC = 365 * 24 * 60 * 60;
@@ -21,7 +22,8 @@ const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TREND_DAYS = 7;
 
 export function recoveryConfigured(): boolean {
-  return Boolean(process.env.GARMIN_PERSONAL_API_KEY?.trim());
+  // The Garmin key in env is the owner's watch. No other actor has recovery data from it.
+  return isOwnerActor() && Boolean(process.env.GARMIN_PERSONAL_API_KEY?.trim());
 }
 
 function shift(ymd: string, days: number): string {
@@ -36,7 +38,7 @@ function cleanDays(value: unknown): RecoveryDay[] {
 }
 
 export async function getRecoveryStore(): Promise<RecoveryStore> {
-  const stored = await getJson<RecoveryStore>(RECOVERY_KEYS.days);
+  const stored = await getJson<RecoveryStore>(osKey(RECOVERY_KEYS.days));
   if (!stored || typeof stored !== 'object') return { days: [] };
   return { ...stored, days: cleanDays(stored.days) };
 }
@@ -96,7 +98,7 @@ export async function syncRecovery(today: string): Promise<{ ok: boolean; days: 
     // The athlete's day of this fetch: it tells a row with final values from a row that was read during its own day.
     const days = mergeDays(store.days, fresh.map((day) => ({ ...day, fetchedOn: today })), today);
     await setJson(
-      RECOVERY_KEYS.days,
+      osKey(RECOVERY_KEYS.days),
       { days, lastSyncAt: new Date().toISOString(), sources } satisfies RecoveryStore,
       STORE_TTL_SEC
     );
@@ -104,7 +106,7 @@ export async function syncRecovery(today: string): Promise<{ ok: boolean; days: 
   } catch (e) {
     // Garmin messages have a status code and a path, never the key or the token.
     const error = (e instanceof Error && e.message ? e.message : 'Garmin sync failed.').slice(0, 200);
-    await setJson(RECOVERY_KEYS.days, { ...store, lastError: error, sources } satisfies RecoveryStore, STORE_TTL_SEC).catch(() => {});
+    await setJson(osKey(RECOVERY_KEYS.days), { ...store, lastError: error, sources } satisfies RecoveryStore, STORE_TTL_SEC).catch(() => {});
     return { ok: false, days: 0, error };
   }
 }
