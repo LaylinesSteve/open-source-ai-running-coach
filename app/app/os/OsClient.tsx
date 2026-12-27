@@ -577,7 +577,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
           <button ref={backButton} type="button" className="os-text-btn" onClick={closeConnections} style={{ ...textControl, alignSelf: 'flex-start' }}>
             <span aria-hidden="true">←&nbsp;</span>Back
           </button>
-          <Connections account={initial.account} status={status} plan={initial.plan} recovery={initial.recovery} onImport={() => void importHistory()} importing={importing} importProgress={importProgress} />
+          <Connections account={initial.account} today={initial.today} status={status} plan={initial.plan} recovery={initial.recovery} onImport={() => void importHistory()} importing={importing} importProgress={importProgress} />
         </section>
       </div>
     </div>

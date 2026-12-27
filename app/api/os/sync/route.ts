@@ -54,13 +54,16 @@ async function handlePOST(request: Request) {
   const stravaAllowed =
     isOwnerActor() || ((await countAttempt(osKey('os-sync-hour'), 3600)) <= 12 && (await countAttempt('os-sync-users', 900)) <= 30);
 
+  // The same hourly budget as the recovery route: a user's watch is read 20 times an hour at most.
+  const garminAllowed = isOwnerActor() || !recoveryConfigured() || (await countAttempt(osKey('os-recovery'), 3600)) <= 20;
+
   const gymOn = (await streamfitConfigured()) !== null;
   const [stravaDone, gymDone, recoveryDone] = await Promise.allSettled([
     stravaAllowed ? syncOwnerStrava() : Promise.reject(new Error('Too many Strava syncs. Try again in a few minutes.')),
     // A light sync: the history import has its own route and its own budget.
     gymOn ? syncGym({ today, light: true }) : Promise.resolve(null),
     // Garmin recovery data. syncRecovery does not throw, and a failure here stays in its own field.
-    recoveryConfigured() ? syncRecovery(today) : Promise.resolve(null),
+    recoveryConfigured() && garminAllowed ? syncRecovery(today) : Promise.resolve(null),
   ]);
 
   const strava = toPart<StravaSyncResult>(stravaDone, 'Strava sync failed.');

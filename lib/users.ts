@@ -14,6 +14,7 @@ import { refreshStravaToken, type StravaAthleteProfile } from '@/lib/strava';
  *   user:<userId>                  UserRecord
  *   user-by-strava:<athleteId>     the userId of that Strava athlete
  *   user-session:<userId>          a counter. A session cookie holds its value; "sign out everywhere" adds 1
+ *   user-garmin:<userId>           the user's Garmin personal API key, sealed. Its own key, so no write of the record can restore or drop it
  *   signin-state:<nonce>           one-time OAuth state, 10 minutes
  */
 
@@ -136,6 +137,22 @@ export async function upsertStravaUser(
   return record;
 }
 
+const garminKeyOf = (id: string) => `user-garmin:${id}`;
+
+/** Stores the user's Garmin key (sealed here), or removes it with null. One write, with no read before it. */
+export async function setUserGarminKey(userId: string, key: string | null): Promise<void> {
+  if (!USER_ID_RE.test(userId)) return;
+  if (key) await setJson(garminKeyOf(userId), sealToken(key), USER_TTL_SEC);
+  else await deleteKeys(garminKeyOf(userId));
+}
+
+/** The sealed Garmin key of the user, or undefined. It is never sent to the browser. */
+export async function getUserGarminKey(userId: string): Promise<string | undefined> {
+  if (!USER_ID_RE.test(userId)) return undefined;
+  const sealed = await getJson<string>(garminKeyOf(userId));
+  return typeof sealed === 'string' && sealed ? sealed : undefined;
+}
+
 /** Links a plan to the user. */
 export async function setUserPlanId(userId: string, planId: string): Promise<void> {
   const user = await getUser(userId);
@@ -221,8 +238,8 @@ export async function endAllSessions(userId: string): Promise<void> {
   if (USER_ID_RE.test(userId)) await countAttempt(sessionKey(userId), USER_TTL_SEC);
 }
 
-export function actorOf(user: UserRecord): OsActor {
-  return { kind: 'user', userId: user.id, planId: user.planId, timeZone: user.timeZone };
+export function actorOf(user: UserRecord, garminKey?: string): OsActor {
+  return { kind: 'user', userId: user.id, planId: user.planId, timeZone: user.timeZone, garminKey };
 }
 
 // ---- One-time sign-in state ----

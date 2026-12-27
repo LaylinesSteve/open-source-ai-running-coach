@@ -8,6 +8,7 @@ import { GYM_CONNECT_PATH, STRAVA_DENIED_TEXT, type OsPlanInfo, type OsStatus } 
 import { recoverySourceLines } from '@/lib/recovery';
 import type { RecoverySnapshot } from '@/lib/recovery-types';
 import ConnectBookmark from './ConnectBookmark';
+import GarminConnect from './GarminConnect';
 import { T, buttonSecondary, card, cardTitle } from './theme';
 
 const muted = { margin: 0, color: T.muted, fontSize: 14 } as const;
@@ -163,6 +164,7 @@ function Row({ title, conn, children }: { title: string; conn?: Conn; children: 
 
 export default function Connections({
   account,
+  today,
   status,
   plan,
   recovery,
@@ -170,8 +172,10 @@ export default function Connections({
   importing,
   importProgress,
 }: {
-  /** 'user': a signed-in user. Only the Strava row shows: the gym and watch rows are the owner's setup. */
+  /** 'user': a signed-in user. The Strava row and the user's own Garmin row show. The gym row and the owner's setup texts do not. */
   account?: 'user';
+  /** The athlete's day, for the first read of the watch after a connect. */
+  today: string;
   status: OsStatus;
   plan: OsPlanInfo | null;
   recovery: RecoverySnapshot;
@@ -382,6 +386,16 @@ export default function Connections({
           )}
         </Row>
 
+        {isUser && (
+          <Row title="Garmin recovery" conn={garminConn}>
+            <GarminConnect connected={recovery.configured} today={today} lastError={recovery.lastError} onChange={() => window.location.reload()} />
+            {recovery.configured && recovery.lastError && (
+              <p role="alert" style={alert}>
+                {recovery.lastError}
+              </p>
+            )}
+          </Row>
+        )}
         {!isUser && (
         <Row title="Garmin recovery" conn={garminConn}>
           {recovery.configured ? (
