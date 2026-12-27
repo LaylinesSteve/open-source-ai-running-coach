@@ -149,7 +149,9 @@ export function setupFromRace(race: RaceFacts, previous: RaceSetup): RaceSetup {
   const analysis = analyzeStops(race.stops);
   // A first guess: most runners finish between half of the time limit and the limit.
   // A course with no limit keeps the goal that the runner has.
-  const goalHours = race.limitHours > 0 ? Math.round(race.limitHours * 0.8) : previous.goalHours || EMPTY_SETUP.goalHours;
+  // With no limit, the goal moves with the length of the race: 12 hours for 50 miles is 24 hours for 100 miles.
+  const scaled = previous.distanceMi > 0 && race.distance > 0 ? Math.max(1, Math.round(((previous.goalHours || EMPTY_SETUP.goalHours) * race.distance) / previous.distanceMi)) : previous.goalHours || EMPTY_SETUP.goalHours;
+  const goalHours = race.limitHours > 0 ? Math.round(race.limitHours * 0.8) : scaled;
   return {
     ...previous,
     raceSlug: race.slug,
@@ -769,6 +771,12 @@ export function applySetupPatch(
       delete rest[key];
     }
     if (goalHours !== undefined) rest.goalHours = goalHours;
+  } else if (/^u-[a-f0-9]{10}$/.test(setup.raceSlug) && races.some((r) => r.slug === setup.raceSlug)) {
+    // The race is one that a runner added to the race list. The AI does not know it, so it cannot name it:
+    // the race and the facts of its course stay, and the other fields of the answer apply.
+    for (const key of ['raceName', 'location', 'distanceMi', 'climbFt', 'startTime', 'longestGapMi', 'dropBagCount'] as const) {
+      delete rest[key];
+    }
   } else if (rest.raceName && rest.raceName !== setup.raceName) {
     // The runner named a race without a course map.
     next.raceSlug = '';

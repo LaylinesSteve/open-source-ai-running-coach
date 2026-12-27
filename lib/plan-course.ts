@@ -18,15 +18,19 @@ export interface RaceListItem {
   kind: 'site' | 'added';
   /** The caller added this race. */
   mine?: boolean;
+  /** The length of the race in miles, when it is known. */
+  miles?: number;
 }
 
 /** Words that many race names share: they do not tell two races apart. */
-const COMMON = new Set(['the', 'trail', 'trails', 'run', 'race', 'ultra', 'endurance', 'mile', 'miles', 'miler', 'mi', 'k', 'km', 'marathon', 'of', 'and', 'at']);
+const COMMON = new Set(['the', 'trail', 'trails', 'run', 'race', 'ultra', 'endurance', 'mile', 'miles', 'miler', 'mi', 'km', 'marathon', 'of', 'and', 'at']);
 
 function nameTokens(name: string): string[] {
   return name
     .toLowerCase()
-    .replace(/(\d)\s*(k|km|mi|miles?|miler)\b/g, '$1 ')
+    // A metric length stays one word ("50k"), so a 50K is not the 50 mile race of the same event.
+    .replace(/(\d)\s*(k|km)\b/g, '$1k ')
+    .replace(/(\d)\s*(mi|miles?|miler)\b/g, '$1 ')
     .split(/[^a-z0-9]+/)
     .filter((t) => t && !COMMON.has(t));
 }
@@ -34,18 +38,21 @@ function nameTokens(name: string): string[] {
 /**
  * The race of the list that a typed race name most likely means, or null. "Ice Age 50" gives "Ice Age Trail 50".
  * A match needs every word of the shorter name in the other name, with two words or more, so "50" alone is no match.
+ * `miles`: the length of the plan's race. A race of the list with a length more than 15% away is not offered.
  */
-export function matchRace(name: string | undefined, races: RaceListItem[]): RaceListItem | null {
+export function matchRace(name: string | undefined, races: RaceListItem[], miles?: number): RaceListItem | null {
   const want = nameTokens(name ?? '');
   if (want.length < 2) return null;
   let best: RaceListItem | null = null;
   let bestScore = 0;
   for (const race of races) {
+    if (miles && race.miles && Math.abs(race.miles - miles) / miles > 0.15) continue;
     const have = nameTokens(race.name);
     const [short, long] = want.length <= have.length ? [want, have] : [have, want];
     if (short.length < 2 || !short.every((t) => long.includes(t))) continue;
     const score = short.length / long.length;
-    if (score > bestScore) {
+    // With the same score, a race of the site comes before a race that a runner added.
+    if (score > bestScore || (score === bestScore && best?.kind === 'added' && race.kind === 'site')) {
       best = race;
       bestScore = score;
     }

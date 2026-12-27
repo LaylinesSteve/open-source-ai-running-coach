@@ -34,17 +34,28 @@ type Saved = { setup: RaceSetup; items: PackItem[]; chat: ChatMessage[]; planId?
 
 /** The setup with the race of the athlete's plan: the course facts when the plan has a 3D course, and the plan's name, date and length. */
 function withPreset(setup: RaceSetup, preset: PackingPreset): RaceSetup {
+  // The same race again: the values that the runner typed stay.
+  const same = !!preset.race && preset.race.slug === setup.raceSlug;
   // With no race from the list, the numbers of another race (town, climb, gaps) do not stay under the plan's name.
-  const other = !preset.race && (!!setup.raceSlug || (!!setup.raceName && setup.raceName !== preset.raceName));
-  const base = preset.race ? setupFromRace(preset.race, setup) : other ? { ...EMPTY_SETUP, preferences: setup.preferences, requiredGear: setup.requiredGear } : { ...setup, raceSlug: '' };
+  const other = !preset.race && !!setup.raceName && setup.raceName !== preset.raceName;
+  const base = preset.race
+    ? setupFromRace(preset.race, setup)
+    : other
+      ? { ...EMPTY_SETUP, preferences: setup.preferences }
+      : setup;
+  const date = preset.date || base.date;
+  // The weather belongs to a place and a date: it stays only for the same race on the same date.
+  const keepWeather = (same || (!preset.race && !other)) && date === setup.date;
   return {
     ...base,
-    // The weather belongs to a place and a date: it is read again for the plan's race.
-    highF: null,
-    lowF: null,
-    rainChance: null,
+    ...(same ? { goalHours: setup.goalHours, startTime: setup.startTime } : {}),
+    // The rules of one race are not the rules of another.
+    ...(preset.race && !same ? { requiredGear: '' } : {}),
+    highF: keepWeather ? setup.highF : null,
+    lowF: keepWeather ? setup.lowF : null,
+    rainChance: keepWeather ? setup.rainChance : null,
     raceName: preset.raceName || base.raceName,
-    date: preset.date || base.date,
+    date,
     distanceMi: preset.race ? base.distanceMi : (preset.distanceMi ?? base.distanceMi),
   };
 }
@@ -131,7 +142,9 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
           // The list of this plan. A race that the plan got after the list started brings its aid stations one time.
           // The goal stays, and a race that the runner picked by hand after that is not replaced.
           if (preset.race && saved?.courseSlug !== preset.race.slug) {
-            next = { ...withPreset(next, preset), goalHours: next.goalHours || EMPTY_SETUP.goalHours };
+            // A goal that the runner typed stays. The default goal is no choice of the runner: the race gives a better one.
+            const applied = withPreset(next, preset);
+            next = { ...applied, goalHours: next.goalHours && next.goalHours !== EMPTY_SETUP.goalHours ? next.goalHours : applied.goalHours };
             course = preset.race.slug;
           } else if (!next.date && preset.date) next = { ...next, date: preset.date };
         } else if (!hasList) {
@@ -283,7 +296,9 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
         if (fields.filled.length) changes.push(`Filled in ${fields.filled.join(', ')}`);
 
         // An empty list starts from the stock list that fits the race. Then the AI fits it to the runner.
-        if (!items.length && fields.filled.length && fields.setup.distanceMi > 0) {
+        // The race can be known already (from the plan), with no field to fill in the first answer.
+        const known = fields.filled.length > 0 || !!fields.setup.raceSlug || !!fields.setup.raceName;
+        if (!items.length && known && fields.setup.distanceMi > 0) {
           const stock = STOCK_LISTS.find((entry) => entry.key === suggestedStockKey(fields.setup)) ?? STOCK_LISTS[0];
           list = { items: buildList(stock.key, fields.setup), changes: [`Loaded the ${stock.name} stock list`] };
           const second = await ask({
@@ -517,7 +532,11 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
                 <p style={{ margin: '0 0 0.75rem', color: '#a3a3a3', fontSize: '0.9rem' }}>
                   From your plan: {preset.raceName}
                   {preset.date ? `, ${preset.date}` : ''}
-                  {preset.race ? `, with the ${preset.race.stops.length} stops of the course` : '. Pick your race on the Plan tab to add its aid stations here.'}
+                  {preset.race
+                    ? setup.raceSlug === preset.race.slug
+                      ? `, with the ${preset.race.stops.length} stops of the course`
+                      : '. This list uses another race now.'
+                    : '. Pick your race on the Plan tab to add its aid stations here.'}
                 </p>
               )}
               <div className="pack-fields">

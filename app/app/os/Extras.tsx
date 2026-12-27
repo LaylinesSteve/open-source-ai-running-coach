@@ -72,7 +72,7 @@ interface RaceAnswer {
  * and goes into the list. The 3D view and the packing list then read that one race.
  * `active`: the Plan tab is open. The list is read, and a visit counts, one time for each load of the page.
  */
-export function RaceCourseCard({ plan, active }: { plan: OsPlanInfo; active: boolean }) {
+export function RaceCourseCard({ plan, active, ultra }: { plan: OsPlanInfo; active: boolean; ultra?: boolean }) {
   const router = useRouter();
   const visitsKey = `os-plan-visits:${plan.id}`;
   const urlKey = `os-course-url:${plan.id}`;
@@ -86,13 +86,30 @@ export function RaceCourseCard({ plan, active }: { plan: OsPlanInfo; active: boo
   const [error, setError] = useState('');
   const [warnings, setWarnings] = useState<string[]>([]);
   const started = useRef(false);
+  /** A course that is made but not on the plan: from an older version, or after a save that failed. */
+  const [pending, setPending] = useState('');
+  const title = useRef<HTMLHeadingElement>(null);
+  /** One place for a change of mode: the old error goes with it. */
+  const go = (next: 'view' | 'pick' | 'add') => {
+    setError('');
+    setMode(next);
+  };
+  // A new mode starts at the title of the card, for a keyboard and a screen reader.
+  const moved = useRef(false);
+  useEffect(() => {
+    if (moved.current) title.current?.focus();
+  }, [mode]);
 
   /** Sets the race of the plan. A new course goes into the list on the way. */
   async function link(body: { raceRef: string } | { courseId: string }): Promise<boolean> {
     const res = await fetch('/api/os/plan/race', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
     if (!res?.ok) return false;
-    const fresh = (await fetch('/api/os/plan/race').then((r) => (r.ok ? r.json() : null)).catch(() => null)) as RaceAnswer | null;
-    if (fresh) setData(fresh);
+    const saved = (await res.json().catch(() => null)) as { current?: RaceListItem | null } | null;
+    const item = saved?.current;
+    if (!item) return false;
+    // The answer has the race, so the card needs no second read. A new race also goes into the list of the card.
+    setData((d) => ({ races: d && !d.races.some((r) => r.ref === item.ref) ? [...d.races, item] : (d?.races ?? [item]), current: item, suggestion: null }));
+    setWarnings([]);
     // The Packing tab and the plan read the race from the page data.
     router.refresh();
     return true;
@@ -109,11 +126,15 @@ export function RaceCourseCard({ plan, active }: { plan: OsPlanInfo; active: boo
     setHidden(hiddenAt > 0 && count < hiddenAt + 6);
     void (async () => {
       const got = (await fetch('/api/os/plan/race').then((r) => (r.ok ? r.json() : null)).catch(() => null)) as RaceAnswer | null;
-      if (!got) return;
+      if (!got) {
+        // The next open of the tab reads the list again.
+        started.current = false;
+        return;
+      }
       setData(got);
-      // A course that an older version kept on this device only: it goes into the list and onto the plan now.
+      // A course that an older version kept on this device only. The runner says if it goes into the shared list.
       const local = /^\/race\/(u-[a-f0-9]{10})$/.exec(readLocal(urlKey));
-      if (!got.current && local) await link({ courseId: local[1] });
+      if (!got.current && local) setPending(local[1]);
     })();
     // The effect runs one time for a load: 'link' reads no state that changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -121,13 +142,35 @@ export function RaceCourseCard({ plan, active }: { plan: OsPlanInfo; active: boo
 
   if (!data) return null;
   const { races, current, suggestion } = data;
-  if (!current && mode === 'view' && !suggestion && (hidden || visits < COURSE_VISITS)) return null;
+  // An ultra plan has the Packing tab, which sends the runner here for the race: its card shows from the first visit.
+  const quiet = !current && mode === 'view' && !pending && (hidden || (!suggestion && !ultra && visits < COURSE_VISITS));
+  if (quiet && !ultra) return null;
+  if (quiet) {
+    // "Not now" keeps the question away, and one line stays as the way back.
+    return (
+      <section style={{ ...card, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <span style={muted}>No race picked for this plan.</span>
+        <button
+          type="button"
+          className="os-btn"
+          onClick={() => {
+            moved.current = true;
+            go('pick');
+          }}
+          style={buttonSecondary}
+        >
+          Pick your race
+        </button>
+      </section>
+    );
+  }
+  moved.current = true;
 
   async function choose(raceRef: string) {
     if (working || !raceRef) return;
     setError('');
     setWorking(true);
-    if (await link({ raceRef })) setMode('view');
+    if (await link({ raceRef })) go('view');
     else setError('The race was not saved. Try again.');
     setWorking(false);
   }
@@ -153,8 +196,12 @@ export function RaceCourseCard({ plan, active }: { plan: OsPlanInfo; active: boo
       else {
         writeLocal(urlKey, made.url as string);
         setWarnings(Array.isArray(made.warnings) ? made.warnings.slice(0, 6) : []);
-        if (await link({ courseId: id })) setMode('view');
-        else setError('The race is made, but it was not saved on your plan. Reload the page to try again.');
+        if (await link({ courseId: id })) go('view');
+        else {
+          // The course exists: a second try needs no new upload.
+          setPending(id);
+          go('view');
+        }
       }
     } catch {
       setError('The race was not made. Check your connection and try again.');
@@ -168,10 +215,49 @@ export function RaceCourseCard({ plan, active }: { plan: OsPlanInfo; active: boo
     </p>
   );
 
+  if (pending && mode === 'view') {
+    return (
+      <section style={{ ...card, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <h2 ref={title} tabIndex={-1} style={cardTitle}>ADD YOUR COURSE TO THE RACE LIST?</h2>
+        <p style={muted}>You made a 3D course for {plan.raceName}. With it in the race list, your packing list gets its aid stations, and every runner can pick the race.</p>
+        {alert}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <button
+            type="button"
+            className="os-btn"
+            disabled={working}
+            onClick={async () => {
+              setError('');
+              setWorking(true);
+              if (await link({ courseId: pending })) setPending('');
+              else setError('The race was not saved. Try again.');
+              setWorking(false);
+            }}
+            style={{ ...buttonPrimary, opacity: working ? 0.6 : 1 }}
+          >
+            {working ? 'Saving…' : 'Add it'}
+          </button>
+          <button
+            type="button"
+            className="os-btn"
+            disabled={working}
+            onClick={() => {
+              writeLocal(urlKey, '');
+              setPending('');
+            }}
+            style={buttonSecondary}
+          >
+            No
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   if (current && mode === 'view') {
     return (
       <section style={{ ...card, display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <h2 style={cardTitle}>YOUR RACE</h2>
+        <h2 ref={title} tabIndex={-1} style={cardTitle}>YOUR RACE</h2>
         <p style={{ margin: 0, fontSize: 19, lineHeight: 1.3, fontWeight: 700, overflowWrap: 'anywhere' }}>{current.name}</p>
         {current.detail && <p style={muted}>{current.detail}</p>}
         <p style={muted}>The 3D course and your packing list use the same aid stations.</p>
@@ -179,7 +265,7 @@ export function RaceCourseCard({ plan, active }: { plan: OsPlanInfo; active: boo
           <a href={`/race/${current.ref}`} className="os-btn" style={linkButton}>
             Open the 3D course
           </a>
-          <button type="button" className="os-btn" onClick={() => setMode('pick')} style={buttonSecondary}>
+          <button type="button" className="os-btn" onClick={() => go('pick')} style={buttonSecondary}>
             Change race
           </button>
         </div>
@@ -206,7 +292,7 @@ export function RaceCourseCard({ plan, active }: { plan: OsPlanInfo; active: boo
   if (mode === 'add') {
     return (
       <section style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <h2 style={cardTitle}>ADD YOUR RACE</h2>
+        <h2 ref={title} tabIndex={-1} style={cardTitle}>ADD YOUR RACE</h2>
         <p style={muted}>Give us the course of {plan.raceName}. We draw it in 3D and add it to the race list, where every runner can pick it.</p>
         <form onSubmit={make} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {/* The name and the distance tell the course maker which race of the event this is. */}
@@ -230,7 +316,7 @@ export function RaceCourseCard({ plan, active }: { plan: OsPlanInfo; active: boo
             <button type="submit" className="os-btn" disabled={working} style={{ ...buttonPrimary, opacity: working ? 0.6 : 1 }}>
               {working ? 'Drawing your course…' : 'Add my race'}
             </button>
-            <button type="button" className="os-btn" disabled={working} onClick={() => setMode(current ? 'view' : 'pick')} style={buttonSecondary}>
+            <button type="button" className="os-btn" disabled={working} onClick={() => go(current ? 'view' : 'pick')} style={buttonSecondary}>
               Cancel
             </button>
           </div>
@@ -248,27 +334,27 @@ export function RaceCourseCard({ plan, active }: { plan: OsPlanInfo; active: boo
   const asking = mode === 'view' && suggestion;
   return (
     <section style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <h2 style={cardTitle}>{asking ? 'IS THIS YOUR RACE?' : 'PICK YOUR RACE'}</h2>
+      <h2 ref={title} tabIndex={-1} style={cardTitle}>{asking ? 'IS THIS YOUR RACE?' : 'PICK YOUR RACE'}</h2>
       {asking && suggestion ? (
-        <>
+        <div key="ask" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div>
             <p style={{ margin: 0, fontSize: 19, lineHeight: 1.3, fontWeight: 700, overflowWrap: 'anywhere' }}>{suggestion.name}</p>
             {suggestion.detail && <p style={muted}>{suggestion.detail}</p>}
             {suggestion.kind === 'added' && <p style={{ ...muted, fontSize: 13 }}>Added by a runner.</p>}
           </div>
-          <p style={muted}>We have this course in 3D, with every climb and aid station. Your packing list gets its aid stations too.</p>
+          <p style={muted}>This course is in 3D here, with its climbs and aid stations. Your packing list gets its aid stations too.</p>
           {alert}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             <button type="button" className="os-btn" disabled={working} onClick={() => void choose(suggestion.ref)} style={{ ...buttonPrimary, opacity: working ? 0.6 : 1 }}>
               {working ? 'Saving…' : 'Yes, that is my race'}
             </button>
-            <button type="button" className="os-btn" disabled={working} onClick={() => setMode('pick')} style={buttonSecondary}>
+            <button type="button" className="os-btn" disabled={working} onClick={() => go('pick')} style={buttonSecondary}>
               No, another race
             </button>
           </div>
-        </>
+        </div>
       ) : (
-        <>
+        <div key="pick" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <p style={muted}>Pick {plan.raceName} from the races we have. You then see it in 3D, and your packing list gets its aid stations.</p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <label htmlFor="os-race-pick" style={label}>RACE</label>
@@ -288,11 +374,11 @@ export function RaceCourseCard({ plan, active }: { plan: OsPlanInfo; active: boo
             <button type="button" className="os-btn" disabled={working || !picked} onClick={() => void choose(picked)} style={{ ...buttonPrimary, opacity: working || !picked ? 0.6 : 1 }}>
               {working ? 'Saving…' : 'Use this race'}
             </button>
-            <button type="button" className="os-btn" disabled={working} onClick={() => setMode('add')} style={buttonSecondary}>
+            <button type="button" className="os-btn" disabled={working} onClick={() => go('add')} style={buttonSecondary}>
               My race is not here
             </button>
             {current ? (
-              <button type="button" className="os-btn" disabled={working} onClick={() => setMode('view')} style={buttonSecondary}>
+              <button type="button" className="os-btn" disabled={working} onClick={() => go('view')} style={buttonSecondary}>
                 Cancel
               </button>
             ) : (
@@ -303,9 +389,7 @@ export function RaceCourseCard({ plan, active }: { plan: OsPlanInfo; active: boo
                 onClick={() => {
                   writeLocal(hideKey, String(visits));
                   setHidden(true);
-                  setMode('view');
-                  // With a match in the list the card stays, so the question goes away with the data.
-                  setData({ ...data, suggestion: null });
+                  go('view');
                 }}
                 style={buttonSecondary}
               >
@@ -313,7 +397,7 @@ export function RaceCourseCard({ plan, active }: { plan: OsPlanInfo; active: boo
               </button>
             )}
           </div>
-        </>
+        </div>
       )}
     </section>
   );

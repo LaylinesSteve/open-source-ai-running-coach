@@ -387,8 +387,9 @@ export function getCourse(id: string): Promise<Record<string, unknown> | null> {
   return getJson<Record<string, unknown>>(COURSE_PREFIX + id);
 }
 
-export function setCourse(id: string, data: unknown): Promise<void> {
-  return setJson(COURSE_PREFIX + id, data);
+/** ttlSec: a course of the shared race list lives as long as its list entry. */
+export function setCourse(id: string, data: unknown, ttlSec?: number): Promise<void> {
+  return ttlSec ? setJson(COURSE_PREFIX + id, data, ttlSec) : setJson(COURSE_PREFIX + id, data);
 }
 
 /** Count an event under a key that expires ttlSec after the first event. */

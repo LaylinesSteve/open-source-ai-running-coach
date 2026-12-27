@@ -538,7 +538,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
           {initial.plan ? (
             <div className="os-col os-side">
               <PlanEdit planId={initial.plan.id} today={today} busy={syncing || planSyncing || daySaving} onWorking={setPlanEditing} seed={planSeed} />
-              <RaceCourseCard plan={initial.plan} active={view === 'plan'} />
+              <RaceCourseCard plan={initial.plan} active={view === 'plan'} ultra={ultra} />
               {initial.planProfile && (
                 <TunePlanCard
                   profile={initial.planProfile}
