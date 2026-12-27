@@ -18,6 +18,7 @@ import {
   getStravaEntriesBetween,
 } from '@/lib/os-store';
 import { currentActor, osKey, ownerEnv } from '@/lib/os-actor';
+import { getOnboard } from '@/lib/os-onboard';
 import { ownerPlanId } from '@/lib/os-strava';
 import { parseWeeklyMilesRange } from '@/lib/plan-progress';
 import {
@@ -438,6 +439,10 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
     {},
   );
 
+  // A user with no plan has the week goal of the onboarding, for the week it was set for.
+  const onboard = actor.kind === 'user' && !info ? await soft(() => getOnboard(), {} as Awaited<ReturnType<typeof getOnboard>>) : null;
+  const weekGoalMiles = onboard?.weekGoal?.weekStart === monday ? onboard.weekGoal.miles : undefined;
+
   const attendedToday = all.find((e) => e.date === today && e.kind === 'gym' && e.gym)?.gym;
   const gymToday = attendedToday ?? upcomingByDate.get(today) ?? null;
 
@@ -468,6 +473,8 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
     gymIntent,
     gymPlanDates: [...gymDates].sort(),
     ...(Object.keys(picks).length ? { gymPicks: picks } : {}),
+    ...(actor.kind === 'user' ? { account: 'user' as const } : {}),
+    ...(weekGoalMiles ? { weekGoalMiles } : {}),
     week,
     ...(planWeeks.length ? { planWeeks } : {}),
     ...(pastWeeks.length ? { pastWeeks } : {}),

@@ -503,12 +503,12 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
           />
           </div>
           <div className="os-col os-side os-side-card">
-            <WeekStrip week={initial.week} load={week} today={initial.today} plan={initial.plan} intents={intents} />
+            <WeekStrip week={initial.week} load={week} today={initial.today} plan={initial.plan} intents={intents} goalMiles={initial.weekGoalMiles} />
           </div>
         </div>
 
         <div {...panel('plan')}>
-          <WeekPlan week={initial.week} past={initial.pastWeeks} later={initial.planWeeks} picks={picks} busy={syncing || planSyncing || planEditing} onSaving={setDaySaving} today={initial.today} plan={initial.plan} intents={intents} />
+          <WeekPlan goalMiles={initial.account === 'user' ? (initial.weekGoalMiles ?? 0) : undefined} week={initial.week} past={initial.pastWeeks} later={initial.planWeeks} picks={picks} busy={syncing || planSyncing || planEditing} onSaving={setDaySaving} today={initial.today} plan={initial.plan} intents={intents} />
           {initial.plan && (
             <div className="os-col os-side">
               <PlanEdit planId={initial.plan.id} today={today} busy={syncing || planSyncing || daySaving} onWorking={setPlanEditing} />
@@ -518,7 +518,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
 
         <div {...panel('trends')}>
           <LoadChart load={initial.load} />
-          <FitnessCard training={initial.training ?? null} />
+          <FitnessCard training={initial.training ?? null} account={initial.account} />
         </div>
 
         <div {...panel('log')}>
@@ -530,7 +530,13 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
             <OsChat initial={initial.chat} today={initial.today} active={view === 'coach'} />
           ) : (
             <p style={{ ...card, margin: 0, color: T.muted }}>
-              The coach is off. Set <code>GEMINI_API_KEY</code>, then redeploy.
+              {initial.account === 'user' ? (
+                'The coach is not available yet.'
+              ) : (
+                <>
+                  The coach is off. Set <code>GEMINI_API_KEY</code>, then redeploy.
+                </>
+              )}
             </p>
           )}
         </div>
@@ -539,7 +545,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
           <button ref={backButton} type="button" className="os-text-btn" onClick={closeConnections} style={{ ...textControl, alignSelf: 'flex-start' }}>
             <span aria-hidden="true">←&nbsp;</span>Back
           </button>
-          <Connections status={status} plan={initial.plan} recovery={initial.recovery} onImport={() => void importHistory()} importing={importing} importProgress={importProgress} />
+          <Connections account={initial.account} status={status} plan={initial.plan} recovery={initial.recovery} onImport={() => void importHistory()} importing={importing} importProgress={importProgress} />
         </section>
       </div>
     </div>

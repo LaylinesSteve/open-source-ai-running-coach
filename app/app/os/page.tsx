@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { resolveOsActor } from '@/lib/os-access';
 import { runAsActor } from '@/lib/os-actor';
+import { getOnboard } from '@/lib/os-onboard';
 import { signupOpen } from '@/lib/users';
 import { loadOsSnapshot } from '@/lib/os-data';
 import { hasStore } from '@/lib/store';
@@ -54,6 +55,8 @@ export default async function OsPage() {
       </div>
     );
   }
+  // A new user does the setup first: the findings, then four short questions.
+  if (who.actor.kind === 'user' && !(await runAsActor(who.actor, () => getOnboard())).doneAt) redirect('/app/os/start');
   const snapshot = await runAsActor(who.actor, () => loadOsSnapshot());
   return <OsClient initial={snapshot} />;
 }
