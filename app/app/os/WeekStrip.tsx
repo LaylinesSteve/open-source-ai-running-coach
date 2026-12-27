@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { classPlan } from '@/lib/gym';
-import type { GymIntents, GymPlan, OsPlanInfo, OsPlanWeek, OsWeekDay, WeekLoad } from '@/lib/os-types';
+import type { GymIntents, GymPick, GymPicks, GymPlan, OsPlanInfo, OsPlanWeek, OsWeekDay, WeekLoad } from '@/lib/os-types';
 import BuildChart, { buildBars } from './BuildChart';
 import { clock, pill } from './GymWorkout';
 import { SERIES_COLOR, T, buttonPrimary, buttonSecondary, card, cardTitle, eyebrow } from './theme';
@@ -300,7 +300,7 @@ function MilesForm({ day, edit }: { day: OsWeekDay; edit: DayEdit }) {
   );
 }
 
-function PlanDay({ day, isToday, hasPlan, intents, edit }: { day: OsWeekDay; isToday: boolean; hasPlan: boolean; intents?: GymIntents; edit?: DayEdit }) {
+function PlanDay({ day, isToday, hasPlan, intents, pick, edit }: { day: OsWeekDay; isToday: boolean; hasPlan: boolean; intents?: GymIntents; pick?: GymPick; edit?: DayEdit }) {
   const gymPlan = gymPlanOf(day, intents);
   const dayOfMonth = Number(day.date.slice(8)) || '';
   const editButton = edit && !edit.open && (
@@ -346,7 +346,20 @@ function PlanDay({ day, isToday, hasPlan, intents, edit }: { day: OsWeekDay; isT
             )}
           </PlanLine>
         )}
-        {day.gym && gymPlan && (
+        {day.gym && gymPlan === 'available' && pick ? (
+          pick.pick ? (
+            // A gym day that the app suggests: the class, then the reason.
+            <PlanLine label="Gym">
+              {clock(day.gym.startLocal)} {day.gym.name}
+              <span style={{ display: 'block', color: T.greenText, fontWeight: 600 }}>Good gym day: {pick.reason.charAt(0).toLowerCase() + pick.reason.slice(1)}</span>
+            </PlanLine>
+          ) : (
+            // Not a gym day of this week: a small grey line with no label.
+            <span style={{ paddingLeft: hasPlan ? 60 : 0, color: T.muted, fontSize: 13, overflowWrap: 'anywhere', ...nums }}>
+              Class: {clock(day.gym.startLocal)} {day.gym.name}
+            </span>
+          )
+        ) : day.gym && gymPlan && (
           <PlanLine label="Gym">
             {clock(day.gym.startLocal)} {day.gym.name}
             <span style={{ color: T.muted }}>
@@ -422,9 +435,12 @@ export function WeekPlan({
   today,
   plan,
   intents,
+  picks,
   busy,
   onSaving,
 }: {
+  /** The gym days that the app suggests, by date. */
+  picks?: GymPicks;
   week: OsWeekDay[];
   /** The plan weeks before the current week. */
   past?: OsPlanWeek[];
@@ -624,7 +640,7 @@ export function WeekPlan({
       {days.length > 0 && (
         <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
           {days.map((day) => (
-            <PlanDay key={day.date} day={day} isToday={day.date === today} hasPlan={!!plan} intents={intents} edit={editOf(day)} />
+            <PlanDay key={day.date} day={day} isToday={day.date === today} hasPlan={!!plan} intents={intents} pick={picks?.[day.date]} edit={editOf(day)} />
           ))}
         </ol>
       )}

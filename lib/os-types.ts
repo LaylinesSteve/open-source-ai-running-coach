@@ -204,6 +204,18 @@ export const GYM_INTENT_DAYS = { back: 2, ahead: 14 } as const;
  */
 export type GymPlan = 'done' | 'planned' | 'declined' | 'available';
 
+/**
+ * The app's own view of a class that the owner has no choice for (lib/gym-picks.ts).
+ * pick true: the class fits the run plan of the week, so the page suggests it. pick false: the page shows it as a quiet line.
+ * 'reason' is a short text for the owner, with no period: "Rest day on your run plan", "Long run tomorrow".
+ */
+export interface GymPick {
+  pick: boolean;
+  reason: string;
+}
+/** Date 'YYYY-MM-DD' to the pick. Only the dates with an 'available' class of today or a later day. */
+export type GymPicks = Record<string, GymPick>;
+
 /** The three token values of devise_token_auth. This object is what GymAuthCache.sealed holds as JSON. */
 export interface StreamfitTokens {
   accessToken: string;
@@ -648,6 +660,8 @@ export interface OsSnapshot {
   gymIntent: GymIntents;
   /** Dates (YYYY-MM-DD) on which a row of the linked training plan names the gym. Information only: it does not make a class planned. */
   gymPlanDates?: string[];
+  /** The gym days that the app suggests, from the stored choices and the STREAMFIT_LEVEL level. The page makes its own copy with the live choices. */
+  gymPicks?: GymPicks;
   /** Monday to Sunday of the current week, 7 items. */
   week: OsWeekDay[];
   /** The plan weeks after the current week, in order. Absent when no plan is linked or the plan has no later week. */

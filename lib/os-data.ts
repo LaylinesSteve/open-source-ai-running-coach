@@ -2,6 +2,7 @@ import 'server-only';
 
 import { isPrivatePlan } from '@/lib/auth';
 import { classPlan, cleanGymIntents, parseGymLevel, planNamesGym } from '@/lib/gym';
+import { gymPicks, lowDayReason } from '@/lib/gym-picks';
 import type { LoadSnapshot } from '@/lib/load-types';
 import { notesSignature, rulesNotes } from '@/lib/os-coach';
 import { loadTrainingSnapshot } from '@/lib/os-load';
@@ -423,6 +424,16 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
     days: w.days.map((d) => ({ ...d, entries: pastLog.filter((e) => e.date === d.date).map(slimEntry) })),
   }));
 
+  // The gym days that fit the run plan: the current week and the later weeks with a class on the schedule.
+  const picks = await soft(
+    async () =>
+      gymPicks(
+        [{ days: week, phase: info?.weekPhase, raceWeek: info?.weekRace }, ...planWeeks.map((w) => ({ days: w.days, phase: w.phase, raceWeek: w.raceWeek }))],
+        { today, intents: gymIntent, level: gymLevel, raceDate: info?.raceDate, before: pastWeeks.at(-1)?.days, lowToday: lowDayReason(recovery, training) },
+      ),
+    {},
+  );
+
   const attendedToday = all.find((e) => e.date === today && e.kind === 'gym' && e.gym)?.gym;
   const gymToday = attendedToday ?? upcomingByDate.get(today) ?? null;
 
@@ -452,6 +463,7 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
     gymTodayPlan: gymToday ? (attendedToday ? 'done' : classPlan(gymToday, gymIntent[today])) : null,
     gymIntent,
     gymPlanDates: [...gymDates].sort(),
+    ...(Object.keys(picks).length ? { gymPicks: picks } : {}),
     week,
     ...(planWeeks.length ? { planWeeks } : {}),
     ...(pastWeeks.length ? { pastWeeks } : {}),
