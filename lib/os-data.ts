@@ -123,12 +123,18 @@ async function readSources(fromYmd: string, toYmd: string, tolerant: boolean): P
   const from = addDaysYmd(fromYmd, -1);
   const to = addDaysYmd(toYmd, 1);
   const planId = ownerPlanId();
+  const actor = currentActor();
+  // A user sees only a plan that belongs to them, whatever id the user record holds.
+  const readPlan = async (id: string) => {
+    const found = await getPlan(id);
+    return actor.kind === 'owner' || found?.ownerUserId === actor.userId ? found : null;
+  };
   const strengthId = ownerEnv('OS_STRENGTH_ID');
   const [gym, strava, links, plan, strengthRecord] = await Promise.all([
     read<GymClass[]>(() => getGymClassesBetween(from, to), []),
     read<StravaEntry[]>(() => getStravaEntriesBetween(from, to), []),
     read<OsLinks>(() => getOsLinks(), { splits: [] }),
-    read<PlanRecord | null>(() => (planId ? getPlan(planId) : Promise.resolve(null)), null),
+    read<PlanRecord | null>(() => (planId ? readPlan(planId) : Promise.resolve(null)), null),
     read<StrengthRecord | null>(
       () => (/^[a-f0-9]{12}$/.test(strengthId) ? getStrengthRecord(strengthId) : Promise.resolve(null)),
       null

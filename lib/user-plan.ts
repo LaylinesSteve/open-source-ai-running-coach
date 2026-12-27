@@ -1,16 +1,19 @@
 import 'server-only';
 import { randomBytes } from 'node:crypto';
+import { NextResponse } from 'next/server';
 import { buildStravaContextForPlan, generatePlanWithAI } from '@/lib/ai-plan';
 import type { OnboardState } from '@/lib/onboard-types';
+import { osKey } from '@/lib/os-actor';
 import { planDistance } from '@/lib/plan-distance';
+import type { PlanSetupFields } from '@/lib/plan-setup';
 import { generatePlanWeeks, planWeeksToHtml } from '@/lib/plan-generator';
 import { MAX_PLAN_WEEKS, MIN_PLAN_WEEKS, getDefaultWeeksForDistance } from '@/lib/race-distances';
-import { getPlan, setPlan, type PlanRecord } from '@/lib/store';
+import { countAttempt, deleteKeys, getPlan, setPlan, type PlanRecord } from '@/lib/store';
 import { fetchStravaActivities } from '@/lib/strava';
 import { getUser, setUserPlanId, userStravaToken, type UserRecord } from '@/lib/users';
 
 /**
- * The first plan of an Athlete OS user, made from the onboarding answers.
+ * The plans of an Athlete OS user: the first plan from the onboarding answers, or a plan from the full form.
  * The plan belongs to the user (ownerUserId): only that user and the site owner can open it.
  */
 
@@ -51,11 +54,72 @@ export interface FirstPlanInput {
 
 export type FirstPlanResult = { ok: true; planId: string; ai: boolean } | { ok: false; error: string; status: number };
 
+/** The linked plan of the user. null when there is none, or when the record is not a plan of this user. */
+export async function currentUserPlan(user: UserRecord): Promise<PlanRecord | null> {
+  const plan = user.planId ? await getPlan(user.planId) : null;
+  return plan?.ownerUserId === user.id ? plan : null;
+}
+
+/** An id for the plan of a user: 16 hex characters. The id of a private plan must not be easy to guess. */
+export function newUserPlanId(): string {
+  return randomBytes(8).toString('hex');
+}
+
+/**
+ * Runs one plan build for the current user. Both ways to make a plan (the short card and the full form) use it, so
+ * they share one limit and one lock.
+ */
+export async function withPlanBuildSlot(build: () => Promise<Response>): Promise<Response> {
+  // A plan build is one long AI call: a few an hour for one account is the most that a person needs.
+  if ((await countAttempt(osKey('os-plan-build'), 3600)) > 6) {
+    return NextResponse.json({ error: 'Too many plan builds. Try again in an hour.', code: 'limit' }, { status: 429 });
+  }
+  // One build at a time for an account: a second request (a double click, a second tab) waits for the first.
+  const lock = osKey('os-plan-lock');
+  if ((await countAttempt(lock, 180)) > 1) {
+    return NextResponse.json({ error: 'Your plan is being built. Wait a minute, then reload the page.', code: 'locked' }, { status: 409 });
+  }
+  try {
+    return await build();
+  } finally {
+    await deleteKeys(lock).catch(() => {});
+  }
+}
+
+/** The gym answer of the onboarding as plan details. The gym days are NOT run days (preferredDays), so they are text. */
+function gymDetails(onboard: OnboardState): Pick<PlanRecord, 'crossTraining' | 'crossTrainingType'> {
+  const gymDays = onboard.gym?.mode === 'days' ? onboard.gym.days.map((d) => DAYS[d]).filter(Boolean) : [];
+  return {
+    ...(onboard.gym ? { crossTraining: onboard.gym.mode !== 'no' } : {}),
+    ...(gymDays.length ? { crossTrainingType: `Gym on ${gymDays.join(', ')}`.slice(0, 80) } : {}),
+  };
+}
+
+function ultraNote(onboard: OnboardState): string {
+  return onboard.goal?.distance === 'Ultra' && onboard.goal.ultraMiles ? `The race is ${onboard.goal.ultraMiles} miles long.` : '';
+}
+
+/** The onboarding answers as fields of the full plan form. Only the fields that have an answer. */
+export function setupFromOnboard(user: UserRecord, onboard: OnboardState, avgWeekMiles: number): Partial<PlanSetupFields> {
+  const gym = gymDetails(onboard);
+  const distance = planDistance(onboard.goal);
+  const note = ultraNote(onboard);
+  return {
+    ...(user.firstName ? { firstName: user.firstName } : {}),
+    ...(user.lastName ? { lastName: user.lastName } : {}),
+    ...(distance ? { distance } : {}),
+    ...(onboard.goal && onboard.goal.type !== 'race' ? { goal: 'Stay consistent' } : {}),
+    ...(avgWeekMiles >= 1 ? { currentWeeklyMiles: `${Math.round(avgWeekMiles)}` } : {}),
+    ...(gym.crossTraining !== undefined ? { crossTraining: gym.crossTraining ? ('yes' as const) : ('no' as const) } : {}),
+    ...(gym.crossTrainingType ? { crossTrainingType: gym.crossTrainingType } : {}),
+    ...(note ? { additionalInfo: note } : {}),
+  };
+}
+
 export async function createFirstPlan(user: UserRecord, onboard: OnboardState, input: FirstPlanInput): Promise<FirstPlanResult> {
-  const mine = async (id: string | undefined) => (id && (await getPlan(id))?.ownerUserId === user.id ? id : null);
-  // One plan for each user for now: a second call returns the plan that exists.
-  const existing = await mine(user.planId);
-  if (existing) return { ok: true, planId: existing, ai: false };
+  // This way makes the first plan only: a second call returns the plan that exists. The full form can replace it.
+  const existing = await currentUserPlan(user);
+  if (existing) return { ok: true, planId: existing.id, ai: false };
   const distance = planDistance(onboard.goal);
   if (!distance) return { ok: false, error: 'Pick a race distance first.', status: 400 };
 
@@ -72,11 +136,9 @@ export async function createFirstPlan(user: UserRecord, onboard: OnboardState, i
     raceDate = defaultRaceDate(input.today, weeks);
   }
 
-  const gymDays = onboard.gym?.mode === 'days' ? onboard.gym.days.map((d) => DAYS[d]).filter(Boolean) : [];
-  const typed = onboard.goal?.distance === 'Ultra' && onboard.goal.ultraMiles ? `The race is ${onboard.goal.ultraMiles} miles long.` : '';
+  const typed = ultraNote(onboard);
   const plan: PlanRecord = {
-    // 16 hex characters: the id of a private plan must not be easy to guess.
-    id: randomBytes(8).toString('hex'),
+    id: newUserPlanId(),
     ownerUserId: user.id,
     raceUrl: '',
     raceName: (input.raceName ?? '').trim().slice(0, 80) || `My ${onboard.goal?.distance === 'Ultra' ? 'ultra' : distance}`,
@@ -86,18 +148,26 @@ export async function createFirstPlan(user: UserRecord, onboard: OnboardState, i
     lastName: user.lastName,
     distance,
     ...(input.avgWeekMiles && input.avgWeekMiles >= 1 ? { currentWeeklyMiles: `${Math.round(input.avgWeekMiles)}` } : {}),
-    ...(onboard.gym ? { crossTraining: onboard.gym.mode !== 'no' } : {}),
-    // The gym days are NOT run days: preferredDays means run days, so they go in the cross-training text.
-    ...(gymDays.length ? { crossTrainingType: `Gym on ${gymDays.join(', ')}`.slice(0, 80) } : {}),
+    ...gymDetails(onboard),
     ...(typed ? { additionalInfo: typed } : {}),
     createdAt: new Date().toISOString(),
   };
+  return buildUserPlan(user, plan, { useAi: input.useAi });
+}
 
+/**
+ * Makes the weeks of a new plan, saves the plan and links it to the user.
+ * The caller makes the record: its id is new, and ownerUserId is the signed-in user. Neither comes from a request.
+ * replaces: the id of the linked plan that this plan takes the place of. The old plan record stays.
+ */
+export async function buildUserPlan(user: UserRecord, plan: PlanRecord, options: { useAi: boolean; replaces?: string }): Promise<FirstPlanResult> {
+  const { raceDate, weeks } = plan;
+  const distance = plan.distance || 'Marathon';
   let planWeeks = generatePlanWeeks(new Date(`${raceDate}T12:00:00`), distance, weeks);
   let coachSummary: string | undefined;
   let tips: PlanRecord['tips'];
   let stravaSummaryText: string | undefined;
-  if (input.useAi) {
+  if (options.useAi) {
     // A failure here is an error for the user, with a way to try again. A template plan saved in silence would look
     // like the coach's plan, and a failed Strava read would tell the coach that the athlete has no runs.
     try {
@@ -117,8 +187,8 @@ export async function createFirstPlan(user: UserRecord, onboard: OnboardState, i
 
   // The build can take a minute: another request (a second tab) can have made the plan in that time.
   const fresh = await getUser(user.id);
-  const made = await mine(fresh?.planId);
-  if (made) return { ok: true, planId: made, ai: false };
+  const made = fresh ? await currentUserPlan(fresh) : null;
+  if (made && made.id !== options.replaces) return { ok: true, planId: made.id, ai: false };
 
   const now = new Date().toISOString();
   // One write: a plan record is never stored with no weeks.
@@ -132,5 +202,5 @@ export async function createFirstPlan(user: UserRecord, onboard: OnboardState, i
     ...(tips ? { tips } : {}),
   });
   await setUserPlanId(user.id, plan.id);
-  return { ok: true, planId: plan.id, ai: input.useAi };
+  return { ok: true, planId: plan.id, ai: options.useAi };
 }
