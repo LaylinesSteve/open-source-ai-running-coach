@@ -19,6 +19,7 @@ import {
 } from '@/lib/os-store';
 import { currentActor, osKey, ownerEnv } from '@/lib/os-actor';
 import { getOnboard } from '@/lib/os-onboard';
+import { RACE_REF_RE } from '@/lib/plan-course';
 import { planDistance } from '@/lib/plan-distance';
 import { ownerPlanId } from '@/lib/os-strava';
 import { parseWeeklyMilesRange } from '@/lib/plan-progress';
@@ -252,6 +253,8 @@ function planView(
     private: isPrivatePlan(plan.id),
   };
   if (plan.distance) info.distance = plan.distance;
+  if (typeof plan.raceRef === 'string' && RACE_REF_RE.test(plan.raceRef)) info.courseUrl = `/race/${plan.raceRef}`;
+  if (typeof plan.raceUrl === 'string' && /^https?:\/\//i.test(plan.raceUrl)) info.raceUrl = plan.raceUrl.slice(0, 300);
   if (week?.miles) info.weekMiles = week.miles;
   if (week?.phase) info.weekPhase = week.phase;
   const band = goalBand(week?.miles);

@@ -18,6 +18,7 @@ import {
   suggestedStockKey,
   type PackItem,
   type PackOp,
+  type PackingPreset,
   type RaceFacts,
   type RaceSetup,
 } from '@/lib/packing';
@@ -28,7 +29,25 @@ const MAX_MESSAGE_CHARS = 2000;
 const ORANGE = '#e85d04';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string; changes?: string[] };
-type Saved = { setup: RaceSetup; items: PackItem[]; chat: ChatMessage[] };
+/** planId: the plan that the list is for. courseSlug: the race of the plan that was applied. keptPlanId: the runner chose to keep a list of another race for this plan. */
+type Saved = { setup: RaceSetup; items: PackItem[]; chat: ChatMessage[]; planId?: string; courseSlug?: string; keptPlanId?: string };
+
+/** The setup with the race of the athlete's plan: the course facts when the plan has a 3D course, and the plan's name, date and length. */
+function withPreset(setup: RaceSetup, preset: PackingPreset): RaceSetup {
+  // With no race from the list, the numbers of another race (town, climb, gaps) do not stay under the plan's name.
+  const other = !preset.race && (!!setup.raceSlug || (!!setup.raceName && setup.raceName !== preset.raceName));
+  const base = preset.race ? setupFromRace(preset.race, setup) : other ? { ...EMPTY_SETUP, preferences: setup.preferences, requiredGear: setup.requiredGear } : { ...setup, raceSlug: '' };
+  return {
+    ...base,
+    // The weather belongs to a place and a date: it is read again for the plan's race.
+    highF: null,
+    lowF: null,
+    rainChance: null,
+    raceName: preset.raceName || base.raceName,
+    date: preset.date || base.date,
+    distanceMi: preset.race ? base.distanceMi : (preset.distanceMi ?? base.distanceMi),
+  };
+}
 
 const STARTERS = [
   'I’m running the Leadville 100 on August 21. My goal is 28 hours.',
@@ -74,7 +93,14 @@ function numberOrNull(value: string): number | null {
   return value.trim() === '' || !Number.isFinite(Number(value)) ? null : Number(value);
 }
 
-export default function PackingClient({ races }: { races: RaceFacts[] }) {
+/** `preset`: the race of the athlete's plan, when the page opens from the Athlete OS. */
+export default function PackingClient({ races, preset }: { races: RaceFacts[]; preset?: PackingPreset }) {
+  /** The plan that the list on this device is for. */
+  const [planId, setPlanId] = useState<string | undefined>(undefined);
+  /** A list of another race is on this device: the athlete chooses before the plan's race replaces it. */
+  const [offerPlan, setOfferPlan] = useState(false);
+  const [courseSlug, setCourseSlug] = useState<string | undefined>(undefined);
+  const [keptPlanId, setKeptPlanId] = useState<string | undefined>(undefined);
   const [setup, setSetup] = useState<RaceSetup>(EMPTY_SETUP);
   const [items, setItems] = useState<PackItem[]>([]);
   const [chat, setChat] = useState<ChatMessage[]>([]);
@@ -88,9 +114,38 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
 
   // The list lives on this device only.
   useEffect(() => {
+    // A storage that throws, or old data, gives no saved list. The race of the plan still applies.
+    let saved: Saved | null = null;
     try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Saved | null;
-      if (saved?.setup) setSetup({ ...EMPTY_SETUP, ...saved.setup });
+      saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Saved | null;
+    } catch {
+      saved = null;
+    }
+    try {
+      let next: RaceSetup = saved?.setup ? { ...EMPTY_SETUP, ...saved.setup } : EMPTY_SETUP;
+      let plan = typeof saved?.planId === 'string' ? saved.planId : undefined;
+      let course = typeof saved?.courseSlug === 'string' ? saved.courseSlug : undefined;
+      if (preset) {
+        const hasList = Array.isArray(saved?.items) && saved.items.length > 0;
+        if (plan === preset.planId) {
+          // The list of this plan. A race that the plan got after the list started brings its aid stations one time.
+          // The goal stays, and a race that the runner picked by hand after that is not replaced.
+          if (preset.race && saved?.courseSlug !== preset.race.slug) {
+            next = { ...withPreset(next, preset), goalHours: next.goalHours || EMPTY_SETUP.goalHours };
+            course = preset.race.slug;
+          } else if (!next.date && preset.date) next = { ...next, date: preset.date };
+        } else if (!hasList) {
+          next = withPreset(next, preset);
+          plan = preset.planId;
+          course = preset.race?.slug;
+        } else if (saved?.keptPlanId !== preset.planId) {
+          setOfferPlan(true);
+        }
+      }
+      setSetup(next);
+      setPlanId(plan);
+      setCourseSlug(course);
+      setKeptPlanId(typeof saved?.keptPlanId === 'string' ? saved.keptPlanId : undefined);
       if (Array.isArray(saved?.items)) setItems(saved.items.map((item) => ({ ...item, crew: item.crew ?? '' })));
       if (Array.isArray(saved?.chat)) setChat(saved.chat);
     } catch {
@@ -102,11 +157,11 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
   useEffect(() => {
     if (!loaded) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ setup, items, chat: chat.slice(-40) } satisfies Saved));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ setup, items, chat: chat.slice(-40), ...(planId ? { planId } : {}), ...(courseSlug ? { courseSlug } : {}), ...(keptPlanId ? { keptPlanId } : {}) } satisfies Saved));
     } catch {
       // Private mode or storage full: the page still works.
     }
-  }, [loaded, setup, items, chat]);
+  }, [loaded, setup, items, chat, planId, courseSlug, keptPlanId]);
 
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight });
@@ -281,7 +336,11 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
 
   function startOver() {
     if (!window.confirm('Clear the list, the race and the chat?')) return;
-    setSetup(EMPTY_SETUP);
+    // With a plan, the list starts again from the race of the plan.
+    setSetup(preset ? withPreset(EMPTY_SETUP, preset) : EMPTY_SETUP);
+    setPlanId(preset?.planId);
+    setCourseSlug(preset?.race?.slug);
+    setOfferPlan(false);
     setItems([]);
     setChat([]);
     setWeather({ busy: false, text: '', error: false });
@@ -420,6 +479,47 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
           <div style={{ display: 'grid', gap: 24, minWidth: 0 }}>
             <section className="pack-card" aria-labelledby="pack-race">
               <h2 id="pack-race" className="pack-h2">1. Your race</h2>
+              {preset && offerPlan && (
+                <div role="group" aria-label="Use the race of your plan?" style={{ border: '1px solid #333', borderRadius: 8, padding: '0.75rem', marginBottom: '0.75rem', display: 'grid', gap: '0.5rem' }}>
+                  <span>
+                    This device already has a packing list. Your plan is for <strong>{preset.raceName}</strong>
+                    {preset.date ? ` on ${preset.date}` : ''}.
+                  </span>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    <button
+                      type="button"
+                      className="pack-btn pack-btn-main"
+                      onClick={() => {
+                        setSetup((current) => withPreset(current, preset));
+                        setPlanId(preset.planId);
+                        setCourseSlug(preset.race?.slug);
+                        setOfferPlan(false);
+                        setWeather({ busy: false, text: '', error: false });
+                      }}
+                    >
+                      Use my plan&apos;s race
+                    </button>
+                    <button
+                      type="button"
+                      className="pack-btn"
+                      onClick={() => {
+                        // The answer is kept, so the question does not come back on each visit.
+                        setKeptPlanId(preset.planId);
+                        setOfferPlan(false);
+                      }}
+                    >
+                      Keep this list
+                    </button>
+                  </div>
+                </div>
+              )}
+              {preset && !offerPlan && planId === preset.planId && (
+                <p style={{ margin: '0 0 0.75rem', color: '#a3a3a3', fontSize: '0.9rem' }}>
+                  From your plan: {preset.raceName}
+                  {preset.date ? `, ${preset.date}` : ''}
+                  {preset.race ? `, with the ${preset.race.stops.length} stops of the course` : '. Pick your race on the Plan tab to add its aid stations here.'}
+                </p>
+              )}
               <div className="pack-fields">
                 <label className="pack-label" style={{ gridColumn: '1 / -1' }}>
                   Race
@@ -465,7 +565,7 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
                   <a href={`/race/${race.slug}`} style={{ color: '#d4d4d4' }}>
                     course map
                   </a>
-                  : {race.distance} miles, {race.climb.toLocaleString('en-US')} ft of climb, a {race.limitHours} hour limit and{' '}
+                  : {race.distance} miles, {race.climb.toLocaleString('en-US')} ft of climb, {race.limitHours > 0 ? `a ${race.limitHours} hour limit and ` : ''}
                   {analysis.aidCount} aid station visits. The longest gap is {analysis.longestGapMi} miles,{' '}
                   {analysis.longestGapFrom === analysis.longestGapTo
                     ? `out and back from ${analysis.longestGapFrom}`

@@ -527,6 +527,10 @@ export interface OsPlanInfo {
   totalWeeks: number;
   /** Plan week of today. 0 before week 1. Larger than totalWeeks after the race. */
   weekNum: number;
+  /** The page of the 3D race course of this plan (/race/<id>), when one was made. */
+  courseUrl?: string;
+  /** The race link of the plan, for the course form. */
+  raceUrl?: string;
   /** The current week's goal text, for example "32 mi". */
   weekMiles?: string;
   weekPhase?: string;
