@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { hasAccess } from '@/lib/auth';
+import { osRoute } from '@/lib/os-access';
+import { isOwnerActor, osKey } from '@/lib/os-actor';
 import { osToday } from '@/lib/os-data';
 import { recoveryConfigured, syncRecovery } from '@/lib/os-recovery';
 import { NoStravaError, syncOwnerStrava } from '@/lib/os-strava';
@@ -38,20 +39,24 @@ function gymOff(): OsSyncPart<GymSyncResult> {
 }
 
 /** Sync the sources. One failed source does not fail the other, so the answer is always 200. */
-export async function POST(request: Request) {
-  if (!(await hasAccess())) return NextResponse.json({ error: 'Enter your passkey to continue.' }, { status: 401 });
+async function handlePOST(request: Request) {
   if (!hasStore()) return NextResponse.json({ error: 'Storage is not configured.', code: 'no_store' }, { status: 503 });
 
-  if ((await countAttempt(OS_COUNTERS.osSync, 60)) > OS_LIMITS.osSyncPerMinute) {
+  if ((await countAttempt(osKey(OS_COUNTERS.osSync), 60)) > OS_LIMITS.osSyncPerMinute) {
     return NextResponse.json({ error: 'Too many syncs. Wait a minute, then try again.', code: 'limit' }, { status: 429 });
   }
 
   const body = (await request.json().catch(() => ({}))) as OsSyncRequest | null;
   const today = await osToday(body?.today);
 
+  // Strava counts its request limit for the whole app. A user has a slower budget, and all users together have one
+  // pool, so a part of the limit stays for the owner.
+  const stravaAllowed =
+    isOwnerActor() || ((await countAttempt(osKey('os-sync-hour'), 3600)) <= 12 && (await countAttempt('os-sync-users', 900)) <= 30);
+
   const gymOn = (await streamfitConfigured()) !== null;
   const [stravaDone, gymDone, recoveryDone] = await Promise.allSettled([
-    syncOwnerStrava(),
+    stravaAllowed ? syncOwnerStrava() : Promise.reject(new Error('Too many Strava syncs. Try again in a few minutes.')),
     // A light sync: the history import has its own route and its own budget.
     gymOn ? syncGym({ today, light: true }) : Promise.resolve(null),
     // Garmin recovery data. syncRecovery does not throw, and a failure here stays in its own field.
@@ -73,3 +78,5 @@ export async function POST(request: Request) {
   }
   return NextResponse.json(response);
 }
+
+export const POST = osRoute(handlePOST);

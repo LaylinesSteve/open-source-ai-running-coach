@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { hasAccess } from '@/lib/auth';
+import { resolveOsActor } from '@/lib/os-access';
+import { runAsActor } from '@/lib/os-actor';
+import { signupOpen } from '@/lib/users';
 import { loadOsSnapshot } from '@/lib/os-data';
 import { hasStore } from '@/lib/store';
 import OsClient from './OsClient';
@@ -29,8 +31,10 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: '#FFFFFF' };
 
 export default async function OsPage() {
-  if (!(await hasAccess())) {
-    redirect('/app/unlock?next=' + encodeURIComponent('/app/os'));
+  const who = await resolveOsActor();
+  if (!who) {
+    // With sign-up open, a new visitor starts at the welcome screen. Without it, only the owner's passkey opens the page.
+    redirect(signupOpen() ? '/app/os/welcome' : '/app/unlock?next=' + encodeURIComponent('/app/os'));
   }
   if (!hasStore()) {
     return (
@@ -50,6 +54,6 @@ export default async function OsPage() {
       </div>
     );
   }
-  const snapshot = await loadOsSnapshot();
+  const snapshot = await runAsActor(who.actor, () => loadOsSnapshot());
   return <OsClient initial={snapshot} />;
 }

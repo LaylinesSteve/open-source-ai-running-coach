@@ -1,4 +1,5 @@
 import 'server-only';
+import { ownerEnv } from '@/lib/os-actor';
 import { createHash } from 'node:crypto';
 import { openToken, sealToken } from '@/lib/garmin-oauth';
 import { mergeGymClasses, needsDetail, parseDetailWorkout, parseListWorkout } from '@/lib/gym';
@@ -61,7 +62,8 @@ const MSG = {
 } as const;
 
 function env(name: string): string {
-  return process.env[name]?.trim() ?? '';
+  // Every STREAMFIT_ value in env is the owner's gym account.
+  return ownerEnv(name);
 }
 
 function envTokens(): StreamfitTokens | null {

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { hasAccess } from '@/lib/auth';
+import { osRoute } from '@/lib/os-access';
 import { getOsLinks, setOsLinks } from '@/lib/os-store';
 import type { OsLinks, OsLinksResponse } from '@/lib/os-types';
 import { hasStore } from '@/lib/store';
@@ -13,8 +13,7 @@ function isId(value: unknown): value is number {
 }
 
 /** Mark a gym class and a Strava activity as two sessions ('split'), or remove that mark ('unsplit'). */
-export async function POST(request: Request) {
-  if (!(await hasAccess())) return NextResponse.json({ error: 'Enter your passkey to continue.' }, { status: 401 });
+async function handlePOST(request: Request) {
   if (!hasStore()) return NextResponse.json({ error: 'Storage is not configured.', code: 'no_store' }, { status: 503 });
 
   const body = ((await request.json().catch(() => ({}))) ?? {}) as Record<string, unknown>;
@@ -35,3 +34,5 @@ export async function POST(request: Request) {
   const response: OsLinksResponse = { ok: true, links };
   return NextResponse.json(response);
 }
+
+export const POST = osRoute(handlePOST);

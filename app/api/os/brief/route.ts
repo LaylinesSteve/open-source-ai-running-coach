@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { hasAccess } from '@/lib/auth';
+import { aiBudgetLeft, osRoute } from '@/lib/os-access';
 import { rulesNotes, todayNotes } from '@/lib/os-coach';
 import { loadOsSnapshot, setStoredNotes } from '@/lib/os-data';
 import { hasStore } from '@/lib/store';
@@ -9,10 +9,7 @@ export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
 
 /** Today's notes. The path keeps its old name (it returned the coach brief before). */
-export async function POST(request: Request) {
-  if (!(await hasAccess())) {
-    return NextResponse.json({ error: 'Enter your passkey to continue.' }, { status: 401 });
-  }
+async function handlePOST(request: Request) {
   if (!hasStore()) {
     return NextResponse.json({ error: 'Storage is not configured.', code: 'no_store' }, { status: 503 });
   }
@@ -31,6 +28,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, notes: rulesNotes(s), cached: false } satisfies OsBriefResponse);
     }
 
+    // A user with no AI budget left gets the rule notes, as with no AI key.
+    if (!(await aiBudgetLeft())) {
+      return NextResponse.json({ ok: true, notes: rulesNotes(s), cached: false } satisfies OsBriefResponse);
+    }
+
     // todayNotes does not throw: a failed AI call gives the rule notes.
     const notes = await todayNotes(s);
     // Only coach notes are stored, so a failed call is tried again on the next visit.
@@ -41,3 +43,5 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
+
+export const POST = osRoute(handlePOST);

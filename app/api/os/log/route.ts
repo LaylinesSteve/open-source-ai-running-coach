@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { hasAccess } from '@/lib/auth';
+import { osRoute } from '@/lib/os-access';
 import { loadLogEntries, osToday } from '@/lib/os-data';
 import { OS_DATE_RE, OS_VIEW, type OsLogResponse } from '@/lib/os-types';
 import { hasStore } from '@/lib/store';
@@ -8,8 +8,7 @@ import { addDaysYmd } from '@/lib/training-log';
 export const dynamic = 'force-dynamic';
 
 /** One page of the merged log: the OS_VIEW.logPageDays days before `before`. */
-export async function GET(request: NextRequest) {
-  if (!(await hasAccess())) return NextResponse.json({ error: 'Enter your passkey to continue.' }, { status: 401 });
+async function handleGET(request: NextRequest) {
   if (!hasStore()) return NextResponse.json({ error: 'Storage is not configured.', code: 'no_store' }, { status: 503 });
 
   const param = request.nextUrl.searchParams.get('before');
@@ -32,3 +31,5 @@ export async function GET(request: NextRequest) {
   const response: OsLogResponse = { entries: [], nextBefore: null };
   return NextResponse.json(response);
 }
+
+export const GET = osRoute(handleGET);

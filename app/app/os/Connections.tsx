@@ -324,6 +324,29 @@ export default function Connections({
         </Row>
 
         <Row title="Strava" conn={stravaConn}>
+          {strava.source === 'user' && (
+            <>
+              <p style={state}>Connected with your Strava account</p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 16px' }}>
+                <a href="/api/auth/strava/signin" style={link}>
+                  Connect Strava again
+                </a>
+                <button
+                  type="button"
+                  className="os-btn"
+                  onClick={() => {
+                    // The route takes JSON only, so another site cannot sign the user out.
+                    void fetch('/api/auth/signout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).finally(() => {
+                      window.location.href = '/app/os/welcome';
+                    });
+                  }}
+                  style={{ ...buttonSecondary, fontFamily: 'inherit' }}
+                >
+                  Sign out
+                </button>
+              </div>
+            </>
+          )}
           {strava.source === 'plan' && <p style={state}>Using the Strava connection of your plan</p>}
           {strava.source === 'env' && (
             <p style={state}>

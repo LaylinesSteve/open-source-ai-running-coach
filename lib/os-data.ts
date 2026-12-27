@@ -17,6 +17,7 @@ import {
   getOsStravaState,
   getStravaEntriesBetween,
 } from '@/lib/os-store';
+import { currentActor, osKey, ownerEnv } from '@/lib/os-actor';
 import { ownerPlanId } from '@/lib/os-strava';
 import { parseWeeklyMilesRange } from '@/lib/plan-progress';
 import {
@@ -79,10 +80,13 @@ function validZone(zone: string | undefined): string | null {
 }
 
 export async function osTimeZone(): Promise<string> {
-  const fromEnv = validZone(process.env.OS_TIME_ZONE);
+  const actor = currentActor();
+  // A user has their own zone. The env zones are the owner's.
+  if (actor.kind === 'user') return validZone(actor.timeZone) ?? 'UTC';
+  const fromEnv = validZone(ownerEnv('OS_TIME_ZONE'));
   if (fromEnv) return fromEnv;
   const state = await soft(() => getGymState(), EMPTY_GYM_STATE);
-  return validZone(state?.timeZone) ?? validZone(process.env.GARMIN_TIME_ZONE) ?? 'UTC';
+  return validZone(state?.timeZone) ?? validZone(ownerEnv('GARMIN_TIME_ZONE')) ?? 'UTC';
 }
 
 function todayIn(timeZone: string, clientToday: unknown): string {
@@ -116,7 +120,7 @@ async function readSources(fromYmd: string, toYmd: string, tolerant: boolean): P
   const from = addDaysYmd(fromYmd, -1);
   const to = addDaysYmd(toYmd, 1);
   const planId = ownerPlanId();
-  const strengthId = process.env.OS_STRENGTH_ID?.trim() ?? '';
+  const strengthId = ownerEnv('OS_STRENGTH_ID');
   const [gym, strava, links, plan, strengthRecord] = await Promise.all([
     read<GymClass[]>(() => getGymClassesBetween(from, to), []),
     read<StravaEntry[]>(() => getStravaEntriesBetween(from, to), []),
@@ -173,7 +177,7 @@ function optionalText(value: unknown): string | undefined {
 
 /** The stored coach notes. null for no value and for the old brief shape, which the same key held before. */
 export async function getStoredNotes(): Promise<TodayNotes | null> {
-  const v = await getJson<Partial<TodayNotes>>(OS_KEYS.brief);
+  const v = await getJson<Partial<TodayNotes>>(osKey(OS_KEYS.brief));
   if (!v || typeof v !== 'object') return null;
   if (typeof v.date !== 'string' || typeof v.signature !== 'string' || typeof v.headline !== 'string' || !v.headline) return null;
   if (v.source !== 'ai' && v.source !== 'rules') return null;
@@ -192,7 +196,7 @@ export async function getStoredNotes(): Promise<TodayNotes | null> {
 }
 
 export function setStoredNotes(notes: TodayNotes): Promise<void> {
-  return setJson(OS_KEYS.brief, notes, OS_TTL_SEC.brief);
+  return setJson(osKey(OS_KEYS.brief), notes, OS_TTL_SEC.brief);
 }
 
 const NO_RECOVERY: RecoverySnapshot = { configured: false, recent: [] };
@@ -344,17 +348,17 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
   ]);
   const gymState = gymStateRaw ?? EMPTY_GYM_STATE;
 
+  const actor = currentActor();
   const timeZone =
-    validZone(process.env.OS_TIME_ZONE) ??
-    validZone(gymState.timeZone) ??
-    validZone(process.env.GARMIN_TIME_ZONE) ??
-    'UTC';
+    actor.kind === 'user'
+      ? (validZone(actor.timeZone) ?? 'UTC')
+      : (validZone(ownerEnv('OS_TIME_ZONE')) ?? validZone(gymState.timeZone) ?? validZone(ownerEnv('GARMIN_TIME_ZONE')) ?? 'UTC');
   const today = todayIn(timeZone, clientToday);
   const monday = mondayOf(today);
   const sunday = addDaysYmd(monday, 6);
   const loadFrom = addDaysYmd(monday, -7 * (OS_VIEW.loadWeeks - 1));
 
-  const gymLevel = parseGymLevel(process.env.STREAMFIT_LEVEL);
+  const gymLevel = parseGymLevel(ownerEnv('STREAMFIT_LEVEL') || undefined);
   const [sources, recoveryRaw, trainingRaw] = await Promise.all([
     readSources(loadFrom, sunday, true),
     soft<RecoverySnapshot>(() => loadRecoverySnapshot(today), NO_RECOVERY),
@@ -445,7 +449,7 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
   const channel = await soft(() => streamfitChannelId() !== null, false);
   const stravaSource =
     stravaState?.source ??
-    (sources.plan?.stravaRefreshToken ? 'plan' : process.env.STRAVA_REFRESH_TOKEN?.trim() ? 'env' : null);
+    (actor.kind === 'user' ? 'user' : sources.plan?.stravaRefreshToken ? 'plan' : ownerEnv('STRAVA_REFRESH_TOKEN') ? 'env' : null);
 
   // The schedule rows come first: the newest class with a movement gives its record.
   const lifts = await soft(() => liftRecords([...(upcoming?.classes ?? []), ...sources.gym]), []);

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { hasAccess } from '@/lib/auth';
+import { osRoute } from '@/lib/os-access';
 import { intentDateOk } from '@/lib/gym';
 import { osToday } from '@/lib/os-data';
 import { setGymIntent } from '@/lib/os-store';
@@ -11,8 +11,7 @@ export const dynamic = 'force-dynamic';
 const FIELDS = ['date', 'intent', 'today'];
 
 /** The owner's choice for the gym class of one day: 'yes', 'no', or null to remove the choice. */
-export async function POST(request: Request) {
-  if (!(await hasAccess())) return NextResponse.json({ error: 'Enter your passkey to continue.' }, { status: 401 });
+async function handlePOST(request: Request) {
   if (!hasStore()) return NextResponse.json({ error: 'Storage is not configured.', code: 'no_store' }, { status: 503 });
 
   const body: unknown = await request.json().catch(() => null);
@@ -35,3 +34,5 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'The choice was not saved. Try again.' }, { status: 500 });
   }
 }
+
+export const POST = osRoute(handlePOST);

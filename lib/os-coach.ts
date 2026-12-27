@@ -9,7 +9,8 @@ import { liftRecords, loadLogEntries, osToday } from '@/lib/os-data';
 import { loadTrainingSnapshot } from '@/lib/os-load';
 import { loadRecoverySnapshot, recoveryConfigured } from '@/lib/os-recovery';
 import { getGymIntents, getGymUpcoming } from '@/lib/os-store';
-import { ownerPlanId } from '@/lib/os-strava';
+import { ownerEnv, runAsActor } from '@/lib/os-actor';
+import { envOwnerPlanId } from '@/lib/os-strava';
 import { NO_NIGHT_SUMMARY, daytimeLines, recoveryLines } from '@/lib/recovery';
 import type { RecoveryLevel, RecoverySignal, RecoverySnapshot } from '@/lib/recovery-types';
 import { hasStore } from '@/lib/store';
@@ -225,7 +226,12 @@ export async function coachContextForPlan(
   today?: string
 ): Promise<{ text: string; gymAware: boolean }> {
   // These checks read env only. Every other plan stops here with no I/O.
-  if (ownerPlanId() !== planId || !isPrivatePlan(planId) || !hasStore()) return EMPTY;
+  if (envOwnerPlanId() !== planId || !isPrivatePlan(planId) || !hasStore()) return EMPTY;
+  // The plan is the owner's private plan, and the callers checked the passkey for it: the data below is the owner's.
+  return runAsActor({ kind: 'owner' }, () => ownerCoachContext(today));
+}
+
+async function ownerCoachContext(today?: string): Promise<{ text: string; gymAware: boolean }> {
   try {
     const day = today && OS_DATE_RE.test(today) ? today : await osToday();
     const parts: string[] = [];
@@ -243,7 +249,7 @@ export async function coachContextForPlan(
         const upcoming = programmed.filter((c) => c.date >= day && c.date <= sunday && !attended.has(c.id));
         // With no choices read, no class counts as planned.
         const intents = await getGymIntents().catch((): GymIntents => ({}));
-        const text = buildGymBlock(entries, upcoming, day, parseGymLevel(process.env.STREAMFIT_LEVEL), intents);
+        const text = buildGymBlock(entries, upcoming, day, parseGymLevel(ownerEnv('STREAMFIT_LEVEL') || undefined), intents);
         if (text) {
           parts.push(text);
           gymAware = true;
@@ -265,7 +271,7 @@ export async function coachContextForPlan(
 
     let hasLoad = false;
     try {
-      const block = loadBlock(await loadTrainingSnapshot(day, parseGymLevel(process.env.STREAMFIT_LEVEL), loadLogEntries));
+      const block = loadBlock(await loadTrainingSnapshot(day, parseGymLevel(ownerEnv('STREAMFIT_LEVEL') || undefined), loadLogEntries));
       if (block) {
         parts.push(block);
         hasLoad = true;

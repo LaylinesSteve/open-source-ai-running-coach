@@ -1,4 +1,7 @@
 import 'server-only';
+import { currentActor, ownerEnv } from '@/lib/os-actor';
+import { endUserStravaAccess, userStravaToken } from '@/lib/users';
+import type { StravaSource } from '@/lib/os-types';
 import { createHash } from 'node:crypto';
 
 import { getAccessTokenForPlan } from '@/lib/ai-plan';
@@ -33,17 +36,23 @@ export class NoStravaError extends Error {
  * The message tells the owner what to do; 'source' tells which token it was.
  */
 export class StravaDeniedError extends Error {
-  source: 'plan' | 'env';
+  source: StravaSource;
 
-  constructor(source: 'plan' | 'env') {
+  constructor(source: StravaSource) {
     super(STRAVA_DENIED_TEXT[source]);
     this.name = 'StravaDeniedError';
     this.source = source;
   }
 }
 
-/** The plan that the OS page shows and whose Strava connection it uses. No I/O. */
+/** The plan of the current actor: the owner's plan from env, or the plan of the user. No I/O. */
 export function ownerPlanId(): string | null {
+  const actor = currentActor();
+  return actor.kind === 'owner' ? envOwnerPlanId() : (actor.planId ?? null);
+}
+
+/** The owner's plan, from env alone. It needs no actor: use it only to test whether a plan IS the owner's plan. */
+export function envOwnerPlanId(): string | null {
   const direct = process.env.OS_PLAN_ID?.trim();
   if (direct) return direct;
   const first = (process.env.GARMIN_PLAN_IDS ?? '')
@@ -114,8 +123,14 @@ async function endEnvAccessToken(): Promise<void> {
   }
 }
 
-export async function ownerStravaToken(): Promise<{ token: string; source: 'plan' | 'env' } | null> {
-  const envRefresh = process.env.STRAVA_REFRESH_TOKEN?.trim();
+export async function ownerStravaToken(): Promise<{ token: string; source: StravaSource } | null> {
+  const actor = currentActor();
+  // A user has one Strava connection: their own. The owner's plan token and env token are never used for a user.
+  if (actor.kind === 'user') {
+    const token = await userStravaToken(actor.userId);
+    return token ? { token, source: 'user' } : null;
+  }
+  const envRefresh = ownerEnv('STRAVA_REFRESH_TOKEN');
   const planId = ownerPlanId();
   if (planId) {
     try {
@@ -147,6 +162,7 @@ function errorText(e: unknown): string {
 }
 
 async function runSync(): Promise<StravaSyncResult> {
+  const actor = currentActor();
   const auth = await ownerStravaToken();
   if (!auth) throw new NoStravaError();
 
@@ -170,6 +186,7 @@ async function runSync(): Promise<StravaSyncResult> {
     const status = (e as { status?: unknown } | null)?.status;
     if (status === 401 || status === 403) {
       if (auth.source === 'env') await endEnvAccessToken();
+      if (auth.source === 'user' && actor.kind === 'user') await endUserStravaAccess(actor.userId).catch(() => {});
       throw new StravaDeniedError(auth.source);
     }
     throw e;
