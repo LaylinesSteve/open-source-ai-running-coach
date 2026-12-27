@@ -3,6 +3,7 @@
  * Docs: https://developer.garmin.com/gc-developer-program/personal/personal-api
  * Paths follow Garmin's reference client: https://github.com/garmin/connect-personal-api-python
  */
+import { createHash } from 'node:crypto';
 import {
   RECOVERY_LIMITS,
   type HrvStatus,
@@ -12,6 +13,8 @@ import {
   type RecoverySourceKey,
   type RecoverySources,
 } from '@/lib/recovery-types';
+import { openToken } from '@/lib/garmin-oauth';
+import { maybeActor } from '@/lib/os-actor';
 
 const DEFAULT_BASE_URL = 'https://personal.connectapi.garmin.com';
 const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
@@ -24,16 +27,61 @@ const LIST_LIMIT = 100;
 
 export type RunRef = { id: number; date: string; type: string };
 
-let cachedToken: { value: string; expiresAtMs: number; forKey: string } | null = null;
+/** One bearer token for each key, by a hash of the key. Each user has a key of their own. */
+const tokens = new Map<string, { value: string; expiresAtMs: number }>();
+const TOKENS_MAX = 200;
+const keyMark = (key: string) => createHash('sha256').update(key).digest('hex');
 
 function baseUrl(): string {
   return (process.env.GARMIN_PERSONAL_API_BASE_URL || DEFAULT_BASE_URL).replace(/\/$/, '');
 }
 
+/**
+ * The key of the caller. A signed-in user of the Athlete OS has a key of their own, and never gets the key from env:
+ * that key is the watch of the owner of the site. Code outside the OS (the running form tool) uses the env key.
+ */
 function apiKey(): string {
+  const actor = maybeActor();
+  if (actor?.kind === 'user') {
+    if (!actor.garminKey) throw new Error('Garmin is not connected');
+    try {
+      return openToken(actor.garminKey);
+    } catch {
+      // The seal secret of the site changed. The text goes to the user, so it says what to do.
+      throw new Error('Your Garmin key cannot be read. Replace the key in Connections.');
+    }
+  }
   const key = process.env.GARMIN_PERSONAL_API_KEY?.trim();
   if (!key) throw new Error('GARMIN_PERSONAL_API_KEY is not set');
   return key;
+}
+
+/** The time zone of the caller's watch days. */
+function watchZone(): string {
+  const actor = maybeActor();
+  if (actor?.kind === 'user') return actor.timeZone || 'UTC';
+  return process.env.GARMIN_TIME_ZONE || 'UTC';
+}
+
+/**
+ * Tests a key that a user typed: Garmin gives a token for a good key.
+ * 'ok', 'refused' (Garmin does not know the key) or 'error' (Garmin did not answer). The key is not stored here.
+ */
+export async function checkGarminKey(key: string): Promise<'ok' | 'refused' | 'error'> {
+  try {
+    const res = await fetch(`${baseUrl()}${TOKEN_PATH}`, {
+      method: 'POST',
+      headers: { Accept: '*/*', Authorization: `ApiKey ${key}` },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      cache: 'no-store',
+    });
+    if (res.status === 401 || res.status === 403) return 'refused';
+    if (!res.ok) return 'error';
+    jwtExpiryMs((await res.text()).trim());
+    return 'ok';
+  } catch {
+    return 'error';
+  }
 }
 
 function jwtExpiryMs(token: string): number {
@@ -45,12 +93,9 @@ function jwtExpiryMs(token: string): number {
 /** Exchange the personal key for a bearer token (24h, no refresh tokens). */
 async function getToken(): Promise<string> {
   const key = apiKey();
-  if (
-    cachedToken?.forKey === key &&
-    cachedToken.expiresAtMs - Date.now() > TOKEN_REFRESH_WINDOW_MS
-  ) {
-    return cachedToken.value;
-  }
+  const mark = keyMark(key);
+  const cached = tokens.get(mark);
+  if (cached && cached.expiresAtMs - Date.now() > TOKEN_REFRESH_WINDOW_MS) return cached.value;
   const res = await fetch(`${baseUrl()}${TOKEN_PATH}`, {
     method: 'POST',
     headers: { Accept: '*/*', Authorization: `ApiKey ${key}` },
@@ -59,7 +104,8 @@ async function getToken(): Promise<string> {
   });
   if (!res.ok) throw new Error(`Garmin token request failed (${res.status})`);
   const value = (await res.text()).trim();
-  cachedToken = { value, expiresAtMs: jwtExpiryMs(value), forKey: key };
+  if (tokens.size >= TOKENS_MAX) tokens.clear();
+  tokens.set(mark, { value, expiresAtMs: jwtExpiryMs(value) });
   return value;
 }
 
@@ -69,7 +115,13 @@ async function garminFetch(path: string, accept: string): Promise<Response> {
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     cache: 'no-store',
   });
-  if (res.status === 401) cachedToken = null;
+  if (res.status === 401) {
+    try {
+      tokens.delete(keyMark(apiKey()));
+    } catch {
+      // No key: nothing is cached for it.
+    }
+  }
   if (!res.ok) throw new Error(`Garmin request failed (${res.status}): ${path}`);
   return res;
 }
@@ -77,7 +129,7 @@ async function garminFetch(path: string, accept: string): Promise<Response> {
 /** YYYY-MM-DD in the athlete's time zone, so "today" matches their watch. */
 function isoDate(date: Date): string {
   return new Intl.DateTimeFormat('en-CA', {
-    timeZone: process.env.GARMIN_TIME_ZONE || 'UTC',
+    timeZone: watchZone(),
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -173,7 +225,13 @@ async function recoveryGet(path: string): Promise<{ status: number; hasBody: boo
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     cache: 'no-store',
   });
-  if (res.status === 401) cachedToken = null;
+  if (res.status === 401) {
+    try {
+      tokens.delete(keyMark(apiKey()));
+    } catch {
+      // No key: nothing is cached for it.
+    }
+  }
   if (res.status === 204 || !res.ok) {
     await res.body?.cancel().catch(() => {});
     return { status: res.status, hasBody: false, body: null };

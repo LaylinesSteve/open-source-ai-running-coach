@@ -22,6 +22,8 @@ export type OsActor =
       planId?: string;
       /** IANA zone of the user. */
       timeZone?: string;
+      /** The user's own Garmin Connect personal API key, sealed (lib/garmin-oauth.ts sealToken). Absent: no watch connection. */
+      garminKey?: string;
     };
 
 const context = new AsyncLocalStorage<OsActor>();
@@ -33,6 +35,11 @@ export const USER_ID_RE = /^[a-f0-9]{24}$/;
 export function runAsActor<T>(actor: OsActor, fn: () => Promise<T>): Promise<T> {
   if (actor.kind === 'user' && !USER_ID_RE.test(actor.userId)) throw new Error('Invalid user id');
   return context.run(actor, fn);
+}
+
+/** The actor of this request, or undefined when the code runs outside the Fitness OS (the running form tool). */
+export function maybeActor(): OsActor | undefined {
+  return context.getStore();
 }
 
 /** The actor of this request. Throws when none is set: a missing actor is a bug, and it must not read the owner's data. */

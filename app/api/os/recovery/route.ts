@@ -10,7 +10,7 @@ export const maxDuration = 60;
 
 const SYNCS_PER_HOUR = 20;
 
-/** Read the recovery data from Garmin, then answer with the fresh snapshot. Owner only. */
+/** Read the recovery data from Garmin with the caller's own key, then answer with the fresh snapshot. */
 async function handlePOST(request: Request) {
   if (!hasStore()) return NextResponse.json({ error: 'Storage is not configured.', code: 'no_store' }, { status: 503 });
 
@@ -27,4 +27,4 @@ async function handlePOST(request: Request) {
   return NextResponse.json({ ...snapshot, ok: result.ok });
 }
 
-export const POST = osRoute(handlePOST, { ownerOnly: true });
+export const POST = osRoute(handlePOST);

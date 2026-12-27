@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { hasAccess } from '@/lib/auth';
 import { isOwnerActor, osKey, runAsActor, type OsActor } from '@/lib/os-actor';
 import { countAttempt } from '@/lib/store';
-import { actorOf, getSessionUser, signupOpen, type UserRecord } from '@/lib/users';
+import { actorOf, getSessionUser, getUserGarminKey, signupOpen, type UserRecord } from '@/lib/users';
 
 /** Who the caller of an OS request is: the owner (the passkey cookie), a signed-in user, or nobody. */
 export async function resolveOsActor(): Promise<{ actor: OsActor; user?: UserRecord } | null> {
@@ -11,7 +11,10 @@ export async function resolveOsActor(): Promise<{ actor: OsActor; user?: UserRec
   if (await hasAccess()) return { actor: { kind: 'owner' } };
   // OS_SIGNUP is the switch for accounts as a whole: with it off, a session cookie opens nothing.
   const user = signupOpen() ? await getSessionUser() : null;
-  return user ? { actor: actorOf(user), user } : null;
+  if (!user) return null;
+  // A failed read of the watch key gives a user with no watch for this request, not a failed page.
+  const garminKey = await getUserGarminKey(user.id).catch(() => undefined);
+  return { actor: actorOf(user, garminKey), user };
 }
 
 /**

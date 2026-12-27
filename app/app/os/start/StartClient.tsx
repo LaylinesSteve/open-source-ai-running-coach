@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { RACE_MILES, raceEstimateSec, raceTimeText, type Finding } from '@/lib/findings';
 import { ONBOARD_DISTANCES, type OnboardGoal, type OnboardGym, type OnboardView } from '@/lib/onboard-types';
+import GarminConnect from '../GarminConnect';
 import { T, buttonPrimary, buttonSecondary } from '../theme';
 
 type Step = 'read' | 'findings' | 'goal' | 'gym' | 'watch' | 'week';
@@ -65,9 +66,12 @@ export default function StartClient({ firstName }: { firstName?: string }) {
   const [gym, setGym] = useState<OnboardGym>({ mode: 'days', days: [] });
   const [miles, setMiles] = useState(20);
   const [saving, setSaving] = useState(false);
+  /** The watch was connected in this visit. */
+  const [watch, setWatch] = useState(false);
   const [saveError, setSaveError] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
   const started = useRef(false);
+  const watchNext = useRef<HTMLButtonElement>(null);
   /** The steps that the user left with Continue. A skipped step saves no answer. */
   const answered = useRef(new Set<Step>());
 
@@ -289,13 +293,28 @@ export default function StartClient({ firstName }: { firstName?: string }) {
   } else if (step === 'watch') {
     body = (
       <>
-        <h1 ref={heading} tabIndex={-1} style={title}>YOUR WATCH</h1>
-        <p style={{ margin: 0, color: T.muted }}>Your watch runs already arrive through Strava, so you are set.</p>
-        <div style={{ border: `1px solid ${T.line}`, borderRadius: T.radius, padding: 16, display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <strong style={{ fontSize: 17 }}>Sleep and recovery</strong>
-          <span style={{ fontSize: 14, color: T.muted }}>A direct watch connection adds sleep, HRV and a daily recovery reading. It is not open yet. We tell you here when it is.</span>
+        <h1 ref={heading} tabIndex={-1} style={title}>ADD YOUR WATCH FOR RECOVERY</h1>
+        <p style={{ margin: 0, color: T.muted }}>Your watch runs already arrive through Strava. A Garmin connection adds sleep, HRV and a daily recovery reading to today&apos;s notes.</p>
+        <div style={{ border: `1px solid ${watch ? T.greenLine : T.line}`, background: watch ? T.greenTint : T.bg, borderRadius: T.radius, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <strong style={{ fontSize: 17 }}>Garmin</strong>
+          {watch ? (
+            <p role="status" style={{ margin: 0, color: T.greenText, fontWeight: 600 }}>
+              <span aria-hidden="true">✓ </span>Connected. Your recovery shows on Today.
+            </p>
+          ) : (
+            <GarminConnect
+              connected={false}
+              today={view?.today ?? ''}
+              onChange={() => {
+                setWatch(true);
+                // The form goes: the focus moves to the button of the step.
+                requestAnimationFrame(() => watchNext.current?.focus());
+              }}
+            />
+          )}
         </div>
-        <button type="button" onClick={() => go(1)} style={{ ...main, marginTop: 'auto' }}>Continue</button>
+        <p style={{ margin: 0, fontSize: 13, color: T.muted }}>No Garmin, or not now? Skip this step. You can connect later in Connections.</p>
+        <button ref={watchNext} type="button" onClick={() => go(1)} style={{ ...main, marginTop: 'auto' }}>{watch ? 'Continue' : 'Not now'}</button>
       </>
     );
   } else if (step === 'week') {
