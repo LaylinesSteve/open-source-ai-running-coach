@@ -20,6 +20,7 @@ import {
 import { currentActor, osKey, ownerEnv } from '@/lib/os-actor';
 import { getOnboard } from '@/lib/os-onboard';
 import { planDistance } from '@/lib/plan-distance';
+import { PLAN_TEXT_LIMITS } from '@/lib/plan-setup';
 import { ownerPlanId } from '@/lib/os-strava';
 import { parseWeeklyMilesRange } from '@/lib/plan-progress';
 import {
@@ -273,18 +274,18 @@ function goalBand(miles: unknown): { min: number; mid: number } | null {
 function profileOf(plan: PlanRecord): OsPlanProfile {
   const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
   const out: OsPlanProfile = {
-    raceName: text(plan.raceName, 80),
+    raceName: text(plan.raceName, PLAN_TEXT_LIMITS.raceName),
     raceDate: text(plan.raceDate, 10),
-    raceUrl: text(plan.raceUrl, 300),
-    targetTime: text(plan.targetTime, 40),
+    raceUrl: text(plan.raceUrl, PLAN_TEXT_LIMITS.raceUrl),
+    targetTime: text(plan.targetTime, PLAN_TEXT_LIMITS.targetTime),
     trainingDaysPerWeek: typeof plan.trainingDaysPerWeek === 'number' ? plan.trainingDaysPerWeek : undefined,
     preferredDays: Array.isArray(plan.preferredDays) && plan.preferredDays.length ? plan.preferredDays.slice(0, 7) : undefined,
     longRunDay: text(plan.longRunDay, 10),
     preferredTimeOfDay: text(plan.preferredTimeOfDay, 20),
     trailVsRoad: text(plan.trailVsRoad, 20),
-    injuriesOrLimitations: text(plan.injuriesOrLimitations, 400),
+    injuriesOrLimitations: text(plan.injuriesOrLimitations, PLAN_TEXT_LIMITS.injuriesOrLimitations),
     age: typeof plan.age === 'number' ? plan.age : undefined,
-    additionalInfo: text(plan.additionalInfo, 600),
+    additionalInfo: text(plan.additionalInfo, PLAN_TEXT_LIMITS.additionalInfo),
   };
   for (const key of Object.keys(out) as (keyof OsPlanProfile)[]) if (out[key] === undefined) delete out[key];
   return out;

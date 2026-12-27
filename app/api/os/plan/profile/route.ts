@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { osRoute } from '@/lib/os-access';
 import { currentActor } from '@/lib/os-actor';
 import type { OsPlanProfile } from '@/lib/os-types';
-import { DAYS, SURFACES, TIMES_OF_DAY } from '@/lib/plan-setup';
+import { DAYS, PLAN_TEXT_LIMITS, RACE_LINK_ERROR, SURFACES, TIMES_OF_DAY, raceLinkOk } from '@/lib/plan-setup';
 import { getPlan, hasStore, updatePlan, type PlanRecord } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
@@ -38,23 +38,17 @@ async function handlePOST(request: Request) {
   const cleared = (v: unknown) => v === '' || v === null;
 
   if ('raceName' in p) {
-    const v = text(p.raceName, 80);
+    const v = text(p.raceName, PLAN_TEXT_LIMITS.raceName);
     // A plan always has a race name: an empty value keeps the old one.
     if (v) put('raceName', v);
   }
   if ('raceUrl' in p) {
-    const v = text(p.raceUrl, 300) ?? '';
-    let ok = v === '';
-    try {
-      ok = ok || new URL(v).protocol === 'https:';
-    } catch {
-      ok = v === '';
-    }
-    if (!ok) return NextResponse.json({ error: 'The race link must start with https://' }, { status: 400 });
+    const v = text(p.raceUrl, PLAN_TEXT_LIMITS.raceUrl) ?? '';
+    if (!raceLinkOk(v)) return NextResponse.json({ error: RACE_LINK_ERROR }, { status: 400 });
     put('raceUrl', v);
   }
   if ('targetTime' in p) {
-    const v = text(p.targetTime, 40) || undefined;
+    const v = text(p.targetTime, PLAN_TEXT_LIMITS.targetTime) || undefined;
     put('targetTime', v, `My target time is ${v}.`);
   }
   if ('trainingDaysPerWeek' in p) {
@@ -80,7 +74,7 @@ async function handlePOST(request: Request) {
     if (v || cleared(p.trailVsRoad)) put('trailVsRoad', v, v && v !== 'No preference' ? `I train on: ${v.toLowerCase()}.` : undefined);
   }
   if ('injuriesOrLimitations' in p) {
-    const v = text(p.injuriesOrLimitations, 400) || undefined;
+    const v = text(p.injuriesOrLimitations, PLAN_TEXT_LIMITS.injuriesOrLimitations) || undefined;
     put('injuriesOrLimitations', v, `Injuries or limits: ${v}`);
   }
   if ('age' in p) {
@@ -90,7 +84,7 @@ async function handlePOST(request: Request) {
     else return NextResponse.json({ error: 'Enter an age from 10 to 100.' }, { status: 400 });
   }
   if ('additionalInfo' in p) {
-    const v = text(p.additionalInfo, 600) || undefined;
+    const v = text(p.additionalInfo, PLAN_TEXT_LIMITS.additionalInfo) || undefined;
     put('additionalInfo', v, `Also: ${v}`);
   }
   // Nothing differs from the plan: that is a good answer, with no request for the coach.

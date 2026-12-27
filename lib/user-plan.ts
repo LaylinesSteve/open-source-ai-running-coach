@@ -4,12 +4,14 @@ import { NextResponse } from 'next/server';
 import { buildStravaContextForPlan, generatePlanWithAI } from '@/lib/ai-plan';
 import type { OnboardState } from '@/lib/onboard-types';
 import { osKey } from '@/lib/os-actor';
-import { planDistance } from '@/lib/plan-distance';
-import type { PlanSetupFields } from '@/lib/plan-setup';
+import { planDistance, ultraLength } from '@/lib/plan-distance';
+import { DAYS, FIELD_LABELS, GENDERS, GOALS, PLAN_TEXT_LIMITS, RACE_LINK_ERROR, SURFACES, TIMES_OF_DAY, futureDate, raceLinkOk, type PlanSetupFields } from '@/lib/plan-setup';
 import { generatePlanWeeks, planWeeksToHtml } from '@/lib/plan-generator';
 import { MAX_PLAN_WEEKS, MIN_PLAN_WEEKS, getDefaultWeeksForDistance } from '@/lib/race-distances';
 import { countAttempt, deleteKeys, getPlan, setPlan, type PlanRecord } from '@/lib/store';
 import { fetchStravaActivities } from '@/lib/strava';
+import { isUltraDistance } from '@/lib/ultra-training-prompt';
+import { getPlanWeek1Monday, weekNumberFromPlanStart } from '@/lib/training-week-calendar';
 import { getUser, setUserPlanId, userStravaToken, type UserRecord } from '@/lib/users';
 
 /**
@@ -17,7 +19,6 @@ import { getUser, setUserPlanId, userStravaToken, type UserRecord } from '@/lib/
  * The plan belongs to the user (ownerUserId): only that user and the site owner can open it.
  */
 
-const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function ymd(d: Date): string {
@@ -95,15 +96,20 @@ function gymDetails(onboard: OnboardState): Pick<PlanRecord, 'crossTraining' | '
   };
 }
 
-function ultraNote(onboard: OnboardState): string {
-  return onboard.goal?.distance === 'Ultra' && onboard.goal.ultraMiles ? `The race is ${onboard.goal.ultraMiles} miles long.` : '';
+/** The length of the ultra in the saved goal, in miles. */
+export function savedUltraMiles(onboard: OnboardState): number | undefined {
+  return onboard.goal?.type === 'race' && onboard.goal.distance === 'Ultra' ? onboard.goal.ultraMiles : undefined;
 }
 
-/** The onboarding answers as fields of the full plan form. Only the fields that have an answer. */
+const ultraNote = (miles: number | null | undefined) => (miles ? `The race is ${miles} miles long.` : '');
+
+/**
+ * The onboarding answers as fields of the full plan form. Only the fields that have an answer.
+ * The length of an ultra is not here: it goes with one distance only, and the form lets the user change the distance.
+ */
 export function setupFromOnboard(user: UserRecord, onboard: OnboardState, avgWeekMiles: number): Partial<PlanSetupFields> {
   const gym = gymDetails(onboard);
   const distance = planDistance(onboard.goal);
-  const note = ultraNote(onboard);
   return {
     ...(user.firstName ? { firstName: user.firstName } : {}),
     ...(user.lastName ? { lastName: user.lastName } : {}),
@@ -112,7 +118,64 @@ export function setupFromOnboard(user: UserRecord, onboard: OnboardState, avgWee
     ...(avgWeekMiles >= 1 ? { currentWeeklyMiles: `${Math.round(avgWeekMiles)}` } : {}),
     ...(gym.crossTraining !== undefined ? { crossTraining: gym.crossTraining ? ('yes' as const) : ('no' as const) } : {}),
     ...(gym.crossTrainingType ? { crossTrainingType: gym.crossTrainingType } : {}),
-    ...(note ? { additionalInfo: note } : {}),
+  };
+}
+
+export const RACE_LENGTH_ERROR = 'The race length must be more than 26.2 miles, up to 250.';
+
+/** The length of an ultra as a note for the coach. '' for no length or another distance, null for a length that is not valid. */
+export function lengthNote(distance: string | undefined, raceMiles: unknown): string | null {
+  if (raceMiles === undefined || raceMiles === null || raceMiles === '' || !isUltraDistance(distance ?? '')) return '';
+  const miles = ultraLength(raceMiles);
+  return miles === null ? null : ultraNote(miles);
+}
+
+/**
+ * Checks the details of a plan from the full form and keeps only known values, with the limits of "Tune your plan".
+ * A text that is too long is an error: a silent cut would lose what the user wrote.
+ * raceMiles: the length of an ultra. The coach reads it in the notes.
+ */
+export function checkFormPlan(plan: PlanRecord, raceMiles: unknown): { ok: true; plan: PlanRecord } | { ok: false; error: string } {
+  const oneOf = <T extends string>(value: unknown, list: readonly T[]) => list.find((item) => item === value);
+  // futureDate reads the first 10 characters only, so the full text must be the same.
+  if (futureDate(plan.raceDate, '') !== plan.raceDate) return { ok: false, error: 'That race date is not a valid date.' };
+  const note = lengthNote(plan.distance, raceMiles);
+  if (note === null) return { ok: false, error: RACE_LENGTH_ERROR };
+  for (const [key, max] of Object.entries(PLAN_TEXT_LIMITS) as [keyof typeof PLAN_TEXT_LIMITS, number][]) {
+    const limit = key === 'additionalInfo' && note ? max - note.length - 1 : max;
+    if ((plan[key]?.length ?? 0) > limit) return { ok: false, error: `"${FIELD_LABELS[key]}" is too long. Keep it to ${limit} characters.` };
+  }
+  if (!raceLinkOk(plan.raceUrl)) return { ok: false, error: RACE_LINK_ERROR };
+  if (plan.age !== undefined && !(Number.isInteger(plan.age) && plan.age >= 10 && plan.age <= 100)) return { ok: false, error: 'Enter an age from 10 to 100.' };
+  const runDays = plan.trainingDaysPerWeek;
+  if (runDays !== undefined && !(Number.isInteger(runDays) && runDays >= 2 && runDays <= 7)) return { ok: false, error: 'Run days a week must be 2 to 7.' };
+  const days = DAYS.filter((d) => plan.preferredDays?.includes(d));
+  return {
+    ok: true,
+    plan: {
+      ...plan,
+      gender: oneOf(plan.gender, GENDERS),
+      goal: oneOf(plan.goal, GOALS),
+      preferredDays: days.length ? days : undefined,
+      longRunDay: oneOf(plan.longRunDay, DAYS),
+      preferredTimeOfDay: oneOf(plan.preferredTimeOfDay, TIMES_OF_DAY),
+      trailVsRoad: oneOf(plan.trailVsRoad, SURFACES),
+      additionalInfo: [note, plan.additionalInfo].filter(Boolean).join(' ') || undefined,
+    },
+  };
+}
+
+/**
+ * What the user logged by hand on a plan: strength sessions, their own workouts and manual runs. It is stored on the
+ * plan only, so a new plan takes it along. The Strava runs come back with the next sync.
+ */
+function handLogs(old: PlanRecord, raceDate: string, totalWeeks: number): Partial<PlanRecord> {
+  const planStart = getPlanWeek1Monday(raceDate, totalWeeks);
+  const runs = (old.runLog ?? []).filter((r) => r.stravaId === 0).map((r) => ({ ...r, weekNum: weekNumberFromPlanStart(r.date, planStart) }));
+  return {
+    ...(old.strengthLog?.length ? { strengthLog: old.strengthLog } : {}),
+    ...(old.strengthWorkouts?.length ? { strengthWorkouts: old.strengthWorkouts } : {}),
+    ...(runs.length ? { runLog: runs } : {}),
   };
 }
 
@@ -136,7 +199,7 @@ export async function createFirstPlan(user: UserRecord, onboard: OnboardState, i
     raceDate = defaultRaceDate(input.today, weeks);
   }
 
-  const typed = ultraNote(onboard);
+  const typed = ultraNote(savedUltraMiles(onboard));
   const plan: PlanRecord = {
     id: newUserPlanId(),
     ownerUserId: user.id,
@@ -158,7 +221,8 @@ export async function createFirstPlan(user: UserRecord, onboard: OnboardState, i
 /**
  * Makes the weeks of a new plan, saves the plan and links it to the user.
  * The caller makes the record: its id is new, and ownerUserId is the signed-in user. Neither comes from a request.
- * replaces: the id of the linked plan that this plan takes the place of. The old plan record stays.
+ * replaces: the id of the linked plan that this plan takes the place of. The old plan record stays, and what the user
+ * logged by hand on it is copied to the new plan.
  */
 export async function buildUserPlan(user: UserRecord, plan: PlanRecord, options: { useAi: boolean; replaces?: string }): Promise<FirstPlanResult> {
   const { raceDate, weeks } = plan;
@@ -194,6 +258,7 @@ export async function buildUserPlan(user: UserRecord, plan: PlanRecord, options:
   // One write: a plan record is never stored with no weeks.
   await setPlan({
     ...plan,
+    ...(made ? handLogs(made, raceDate, planWeeks.length) : {}),
     generatedHtml: planWeeksToHtml(planWeeks, plan.raceName, raceDate, plan.raceUrl, distance),
     weeks: planWeeks.length,
     weeksData: planWeeks,

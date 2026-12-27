@@ -1,3 +1,4 @@
+import { ultraLength } from '@/lib/plan-distance';
 import { MAX_PLAN_WEEKS, MIN_PLAN_WEEKS, RACE_DISTANCE_OPTIONS } from '@/lib/race-distances';
 
 /**
@@ -14,6 +15,8 @@ export interface PlanSetupFields {
   raceDate: string;
   planWeeks: string;
   distance: string;
+  /** The exact length of an ultra in miles. Blank: the usual length of the distance. */
+  raceMiles: string;
   raceUrl: string;
   goal: string;
   targetTime: string;
@@ -57,6 +60,7 @@ export const FIELD_LABELS: Record<PlanSetupKey, string> = {
   raceDate: 'Race date',
   planWeeks: 'Plan length',
   distance: 'Race distance',
+  raceMiles: 'Exact race length',
   raceUrl: 'Race link',
   goal: 'Goal',
   targetTime: 'Target time',
@@ -95,6 +99,7 @@ export const EMPTY_PLAN_SETUP: PlanSetupFields = {
   raceDate: '',
   planWeeks: '',
   distance: 'Marathon',
+  raceMiles: '',
   raceUrl: '',
   goal: '',
   targetTime: '',
@@ -111,16 +116,33 @@ export const EMPTY_PLAN_SETUP: PlanSetupFields = {
   additionalInfo: '',
 };
 
-const TEXT_LIMITS: Partial<Record<PlanSetupKey, number>> = {
+/**
+ * The longest text of each field. One list for the setup chat, the form of a signed-in user and "Tune your plan":
+ * a value that one of them stores must fit in the others, or an edit of another field cuts it.
+ */
+export const PLAN_TEXT_LIMITS = {
   firstName: 60,
   lastName: 60,
   raceName: 120,
+  raceUrl: 300,
   targetTime: 60,
   currentWeeklyMiles: 40,
   crossTrainingType: 80,
-  injuriesOrLimitations: 300,
+  injuriesOrLimitations: 400,
   additionalInfo: 1000,
-};
+} as const satisfies Partial<Record<PlanSetupKey, number>>;
+
+export const RACE_LINK_ERROR = 'The race link must start with https:// or http://';
+
+/** True for an empty race link, or a web address. The plan page shows the same two protocols as a link. */
+export function raceLinkOk(value: string): boolean {
+  if (!value) return true;
+  try {
+    return ['https:', 'http:'].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}
 
 function text(value: unknown, max: number): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
@@ -163,15 +185,16 @@ export function sanitizePlanSetup(raw: unknown, today: string): Partial<PlanSetu
     if (Array.isArray(value) ? value.length : value) out[key] = value;
   };
 
-  for (const [key, max] of Object.entries(TEXT_LIMITS) as [PlanSetupKey, number][]) {
-    set(key, text(r[key], max));
+  for (const [key, max] of Object.entries(PLAN_TEXT_LIMITS) as [PlanSetupKey, number][]) {
+    if (key !== 'raceUrl') set(key, text(r[key], max));
   }
   set('age', wholeNumber(r.age, 10, 100));
   set('gender', oneOf(r.gender, GENDERS));
   set('raceDate', futureDate(r.raceDate, today));
   set('planWeeks', wholeNumber(r.planWeeks, MIN_PLAN_WEEKS, MAX_PLAN_WEEKS));
   set('distance', oneOf(r.distance, DISTANCES));
-  const url = text(r.raceUrl, 300);
+  set('raceMiles', String(ultraLength(r.raceMiles) ?? ''));
+  const url = text(r.raceUrl, PLAN_TEXT_LIMITS.raceUrl);
   set('raceUrl', /^https?:\/\/[^\s]+$/i.test(url) ? url : '');
   set('goal', oneOf(r.goal, GOALS));
   set('trainingDaysPerWeek', wholeNumber(r.trainingDaysPerWeek, 2, 7));

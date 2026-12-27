@@ -4,9 +4,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { ONBOARD_DISTANCES, type OnboardGoal } from '@/lib/onboard-types';
-import { planDistance } from '@/lib/plan-distance';
+import { planDistance, ultraLength } from '@/lib/plan-distance';
 import { PLAN_FIT_FIELDS, type OsPlanProfile } from '@/lib/os-types';
-import { DAYS, SURFACES, TIMES_OF_DAY } from '@/lib/plan-setup';
+import { DAYS, PLAN_TEXT_LIMITS, SURFACES, TIMES_OF_DAY } from '@/lib/plan-setup';
 import { postJson } from './gym-import';
 import { T, buttonPrimary, buttonSecondary, card, cardTitle } from './theme';
 
@@ -50,11 +50,15 @@ export function BuildPlanCard({ offer, today, busy }: { offer: { distance?: stri
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
 
-  const ultraMiles = parseFloat(ultra.replace(',', '.'));
-  const ultraOk = distance !== 'Ultra' || (ultraMiles > 26.2 && ultraMiles <= 250);
+  const ultraMiles = ultraLength(ultra) ?? undefined;
+  const ultraOk = distance !== 'Ultra' || ultraMiles !== undefined;
 
-  // The full form takes the distance of this card. The rest of the answers come from the server.
+  // The full form takes the distance of this card, and the length of an ultra. The rest of the answers come from the server.
   const formDistance = planDistance({ type: 'race', distance, ...(distance === 'Ultra' && ultraOk ? { ultraMiles } : {}) });
+  const formQuery = new URLSearchParams({
+    ...(formDistance ? { distance: formDistance } : {}),
+    ...(distance === 'Ultra' && ultraOk ? { miles: String(ultraMiles) } : {}),
+  }).toString();
 
   async function build() {
     if (working || busy || !ultraOk) return;
@@ -115,7 +119,7 @@ export function BuildPlanCard({ offer, today, busy }: { offer: { distance?: stri
       </button>
       {!working && (
         <Link
-          href={`/app/form${formDistance ? `?distance=${encodeURIComponent(formDistance)}` : ''}`}
+          href={`/app/form${formQuery ? `?${formQuery}` : ''}`}
           style={{ display: 'inline-flex', alignItems: 'center', alignSelf: 'flex-start', minHeight: T.tap, color: T.orangeText, fontSize: 14, fontWeight: 600, textUnderlineOffset: 3 }}
         >
           Add more detail in the full form
@@ -235,13 +239,13 @@ export function TunePlanCard({ profile, busy, onAsk }: { profile: OsPlanProfile;
             {group.id === 'race' && (
               <>
                 <Field id="os-tune-name" name="RACE NAME">
-                  <input id="os-tune-name" type="text" autoComplete="off" maxLength={80} value={draft.raceName} onChange={(e) => set('raceName', e.target.value)} style={input} />
+                  <input id="os-tune-name" type="text" autoComplete="off" maxLength={PLAN_TEXT_LIMITS.raceName} value={draft.raceName} onChange={(e) => set('raceName', e.target.value)} style={input} />
                 </Field>
                 <Field id="os-tune-url" name="RACE LINK">
-                  <input id="os-tune-url" type="url" inputMode="url" autoComplete="off" maxLength={300} placeholder="https://" value={draft.raceUrl} onChange={(e) => set('raceUrl', e.target.value)} style={input} />
+                  <input id="os-tune-url" type="url" inputMode="url" autoComplete="off" maxLength={PLAN_TEXT_LIMITS.raceUrl} placeholder="https://" value={draft.raceUrl} onChange={(e) => set('raceUrl', e.target.value)} style={input} />
                 </Field>
                 <Field id="os-tune-time" name="TARGET TIME">
-                  <input id="os-tune-time" type="text" autoComplete="off" maxLength={40} placeholder="For example: under 2 hours" value={draft.targetTime} onChange={(e) => set('targetTime', e.target.value)} style={input} />
+                  <input id="os-tune-time" type="text" autoComplete="off" maxLength={PLAN_TEXT_LIMITS.targetTime} placeholder="For example: under 2 hours" value={draft.targetTime} onChange={(e) => set('targetTime', e.target.value)} style={input} />
                 </Field>
               </>
             )}
@@ -289,13 +293,13 @@ export function TunePlanCard({ profile, busy, onAsk }: { profile: OsPlanProfile;
             {group.id === 'body' && (
               <>
                 <Field id="os-tune-injury" name="INJURIES OR LIMITS">
-                  <textarea id="os-tune-injury" rows={2} maxLength={400} value={draft.injuriesOrLimitations} onChange={(e) => set('injuriesOrLimitations', e.target.value)} style={{ ...input, minHeight: 72, padding: '10px 12px', resize: 'vertical' }} />
+                  <textarea id="os-tune-injury" rows={2} maxLength={PLAN_TEXT_LIMITS.injuriesOrLimitations} value={draft.injuriesOrLimitations} onChange={(e) => set('injuriesOrLimitations', e.target.value)} style={{ ...input, minHeight: 72, padding: '10px 12px', resize: 'vertical' }} />
                 </Field>
                 <Field id="os-tune-age" name="AGE">
                   <input id="os-tune-age" type="text" inputMode="numeric" autoComplete="off" maxLength={3} value={draft.age} onChange={(e) => set('age', e.target.value.replace(/\D/g, ''))} style={{ ...input, width: 110 }} />
                 </Field>
                 <Field id="os-tune-more" name="ANYTHING ELSE">
-                  <textarea id="os-tune-more" rows={2} maxLength={600} value={draft.additionalInfo} onChange={(e) => set('additionalInfo', e.target.value)} style={{ ...input, minHeight: 72, padding: '10px 12px', resize: 'vertical' }} />
+                  <textarea id="os-tune-more" rows={2} maxLength={PLAN_TEXT_LIMITS.additionalInfo} value={draft.additionalInfo} onChange={(e) => set('additionalInfo', e.target.value)} style={{ ...input, minHeight: 72, padding: '10px 12px', resize: 'vertical' }} />
                 </Field>
               </>
             )}
