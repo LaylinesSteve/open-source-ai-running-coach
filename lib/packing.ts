@@ -47,6 +47,17 @@ export interface RaceFacts {
   stops: RaceStop[];
 }
 
+/** The race of the athlete's plan, sent to the packing tool when it opens from the Athlete OS. */
+export interface PackingPreset {
+  planId: string;
+  raceName: string;
+  /** YYYY-MM-DD, or ''. */
+  date: string;
+  distanceMi?: number;
+  /** The 3D course of the plan: its aid stations, drop bags, climb and start time. */
+  race?: RaceFacts;
+}
+
 /** What the runner told us about the race. All distances in miles, temperatures in °F. */
 export interface RaceSetup {
   /** A race with a course map, or '' for another race. */
@@ -137,7 +148,8 @@ export function analyzeStops(stops: RaceStop[]): StopAnalysis {
 export function setupFromRace(race: RaceFacts, previous: RaceSetup): RaceSetup {
   const analysis = analyzeStops(race.stops);
   // A first guess: most runners finish between half of the time limit and the limit.
-  const goalHours = Math.round(race.limitHours * 0.8);
+  // A course with no limit keeps the goal that the runner has.
+  const goalHours = race.limitHours > 0 ? Math.round(race.limitHours * 0.8) : previous.goalHours || EMPTY_SETUP.goalHours;
   return {
     ...previous,
     raceSlug: race.slug,

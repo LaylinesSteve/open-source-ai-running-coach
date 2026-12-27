@@ -10,6 +10,8 @@ export interface PlanRecord {
   id: string;
   /** The Athlete OS user that this plan belongs to (lib/users.ts). Only that user and the site owner can open it. Absent: an older plan, open by its link. */
   ownerUserId?: string;
+  /** The race of this plan in the shared race list (lib/race-list.ts): the slug of an uploaded race, or the id of an added course. Shown at /race/<ref>. The packing list reads its aid stations. */
+  raceRef?: string;
   raceUrl: string;
   raceName: string;
   raceDate: string; // YYYY-MM-DD
