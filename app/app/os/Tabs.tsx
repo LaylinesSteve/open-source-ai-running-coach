@@ -3,14 +3,18 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { T } from './theme';
 
-/** The five tabs, in the order of the bar. */
+/** The tabs, in the order of the bar. */
 export const TABS = [
   { id: 'today', label: 'Today' },
   { id: 'plan', label: 'Plan' },
   { id: 'trends', label: 'Trends' },
   { id: 'log', label: 'Log' },
   { id: 'coach', label: 'Coach' },
+  // Only for an athlete who trains for an ultra: the page hides it for every other plan.
+  { id: 'packing', label: 'Packing' },
 ] as const;
+
+const ALL_TABS: readonly { id: TabId; label: string }[] = TABS;
 
 export type TabId = (typeof TABS)[number]['id'];
 /** A tab, or the connections view (it has no tab: the header button opens it). */
@@ -64,7 +68,7 @@ export function useHashView(): [OsView, (next: OsView) => void] {
  */
 export const TABS_CSS = `
   .os-tabs { order: 3; position: sticky; bottom: 0; z-index: 10; background: ${T.bg}; border-top: 1px solid ${T.line}; padding: 8px 12px calc(14px + env(safe-area-inset-bottom, 0px)); }
-  .os-tabs-row { display: grid; grid-template-columns: repeat(${TABS.length}, minmax(0, 1fr)); gap: 4px; max-width: ${T.column}px; margin: 0 auto; }
+  .os-tabs-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; max-width: ${T.column}px; margin: 0 auto; }
   .os-tab { min-height: 48px; padding: 0 2px; border: 0; border-top: 3px solid transparent; border-radius: 0; background: transparent; color: ${T.muted}; font-size: 13px; font-weight: 600; cursor: pointer; }
   .os-tab[aria-selected="true"] { border-top-color: ${T.orange}; color: ${T.text}; font-weight: 700; }
   .os-tab:hover { color: ${T.text}; }
@@ -85,8 +89,10 @@ export const TABS_CSS = `
   }
 `;
 
-export default function Tabs({ view, onSelect }: { view: OsView; onSelect: (id: TabId) => void }) {
+/** `hide`: tabs that this athlete does not have. */
+export default function Tabs({ view, onSelect, hide }: { view: OsView; onSelect: (id: TabId) => void; hide?: TabId[] }) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const TABS = ALL_TABS.filter((t) => !hide?.includes(t.id));
   const active = TABS.findIndex((t) => t.id === view);
   // In the connections view no tab is selected. The first tab then takes the Tab key.
   const reachable = active >= 0 ? active : 0;
