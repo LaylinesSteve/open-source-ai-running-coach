@@ -6,7 +6,7 @@ import { signupOpen } from '@/lib/users';
 export const metadata: Metadata = {
   title: 'Athlete OS | Train for your first ultramarathon',
   description:
-    'Free, open source training for new ultra runners. Athlete OS turns your Strava runs into one clear page each day, with ultra plans, 3D race courses and packing lists.',
+    'Free, open source training for ultra runners. Athlete OS turns your Strava runs into one clear page each day, with ultra plans, 3D race courses and packing lists.',
   keywords: [
     'first ultramarathon',
     'ultra running for beginners',
@@ -21,7 +21,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Athlete OS | Train for your first ultramarathon',
     description:
-      'Your Strava runs, turned into one clear page each day. Free, open source training for new ultra runners.',
+      'Your Strava runs, turned into one clear page each day. Free, open source training for ultra runners.',
     url: '/',
     siteName: 'Open Running Coach',
     images: [{ url: '/meta-image.png', width: 1200, height: 630, alt: 'Open Running Coach' }],
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'Athlete OS | Train for your first ultramarathon',
     description:
-      'Your Strava runs, turned into one clear page each day. Free, open source training for new ultra runners.',
+      'Your Strava runs, turned into one clear page each day. Free, open source training for ultra runners.',
     images: ['/meta-image.png'],
   },
 };

@@ -1218,7 +1218,7 @@ export default function WeeklyStravaRecap({
               }}
             >
               {connected
-                ? `Powered by AVG Running${username ? ` · @${username}` : ''}`
+                ? `Powered by Open Running Coach${username ? ` · @${username}` : ''}`
                 : 'Sample preview · Connect Strava for your data'}
             </p>
           </div>
