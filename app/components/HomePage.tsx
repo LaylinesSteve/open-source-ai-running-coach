@@ -312,13 +312,8 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
           border-color: rgba(232, 93, 4, 0.55);
           background: rgba(255, 255, 255, 0.05);
         }
-        .landing-hero-github-link {
-          color: #e85d04;
-          text-decoration: none;
-        }
-        .landing-hero-github-link:hover {
-          text-decoration: underline;
-        }
+        .landing-hero-github-link { color: #ff8a3d; text-underline-offset: 3px; }
+        .landing-hero-github-link:focus-visible { outline: 2px solid #f5f5f5; outline-offset: 3px; }
       `}</style>
 
       <div
@@ -336,7 +331,7 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
           <div className="landing-hero">
             <div style={{ justifySelf: 'stretch' }}>
               <p style={{ margin: '0 0 14px', color: '#ff8a3d', fontWeight: 700, fontSize: '1rem' }}>
-                Athlete OS for new ultra runners
+                Athlete OS for ultra runners
               </p>
               <h1
                 style={{
@@ -358,19 +353,25 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
                 Going past 26.2 is a big leap. Athlete OS turns your Strava runs into one clear page each day: what to run, how to fuel and when to back off, with a coach who knows your training.
               </p>
               <HeroActions signupOpen={signupOpen} />
-              <p style={{ margin: '20px 0 0', fontSize: '0.9rem', color: '#a3a3a3', lineHeight: 1.5 }}>
-                {signupOpen
-                  ? 'Free and open source. '
-                  : 'New Athlete OS accounts aren’t open on this site yet. The tools below are free to use today. '}
-                <a
-                  href="https://github.com/LaylinesSteve/open-source-ai-running-coach"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="landing-hero-github-link"
-                >
-                  {signupOpen ? 'See the code on GitHub' : 'Or run your own from GitHub'}
-                </a>
-              </p>
+              {!signupOpen && (
+                <p style={{ margin: '20px 0 0', fontSize: '0.9rem', color: '#a3a3a3', lineHeight: 1.5 }}>
+                  New Athlete OS accounts aren’t open on this site yet. The tools below are free to use today.
+                </p>
+              )}
+              <div style={{ margin: '30px 0 0', padding: '2px 0 2px 16px', borderLeft: '3px solid #e85d04', maxWidth: 500 }}>
+                <p style={{ margin: '0 0 4px', fontSize: '1.2rem', fontWeight: 700 }}>Free and open source</p>
+                <p style={{ margin: 0, fontSize: '0.95rem', color: '#b8b8b8', lineHeight: 1.5 }}>
+                  No subscription, no paywall. All the code is public, so you can see how it works or run your own.{' '}
+                  <a
+                    href="https://github.com/LaylinesSteve/open-source-ai-running-coach"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="landing-hero-github-link"
+                  >
+                    See the code on GitHub
+                  </a>
+                </p>
+              </div>
             </div>
             <AthleteOsPreview />
           </div>
