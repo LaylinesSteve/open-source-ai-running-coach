@@ -316,6 +316,111 @@ export function carryManualMarks(current: PlanWeek[], revised: PlanWeek[]): Plan
   }));
 }
 
+/** One day that a proposed plan change gives new miles or new notes. */
+export interface PlanDayDiff {
+  weekNum: number;
+  /** The dated label, for example "Sat 1/2". */
+  day: string;
+  /** "" when the current plan has no row for the day. */
+  before: string;
+  /** "" when the proposal removes the row. */
+  after: string;
+  /** The new notes, only when the notes change. */
+  notes?: string;
+  /** The athlete set this day by hand in the current plan. */
+  manual?: boolean;
+  /** The proposal has no row for this day. 'weekNum' is then the week number of the current plan. */
+  removed?: boolean;
+}
+
+export interface PlanDiff {
+  days: PlanDayDiff[];
+  /** Weeks whose mileage goal changes. */
+  goals: { weekNum: number; before: string; after: string }[];
+  weeksBefore: number;
+  weeksAfter: number;
+  /** Changed days that are not in 'days' (the list has a limit). */
+  more: number;
+  /** The proposal differs from the plan in text that the lists do not show (a coach tip, a phase name). */
+  otherChanges: boolean;
+}
+
+const PLAN_DIFF_MAX_DAYS = 80;
+
+/** A row with no session: "", "Rest", "0 mi", "—". */
+function isRestText(dist: string): boolean {
+  const t = dist.trim();
+  return t === '' || /^(rest\b|off\b|[-–—]+$)/i.test(t) || plannedMiles(t) === 0;
+}
+
+/**
+ * What a proposed plan changes, for the athlete to read before the plan is saved. Days are matched by their dated
+ * label, so the result holds when the plan changes its length. Both plans must have dated labels.
+ */
+export function diffPlanWeeks(current: PlanWeek[], proposed: PlanWeek[]): PlanDiff {
+  const key = (day: string) => day.trim().toLowerCase();
+  const text = (r: PlanRun) => `${r.dist}`.trim();
+  const before = new Map<string, { run: PlanRun; week: PlanWeek }>();
+  for (const w of current) for (const r of w.runs) if (!before.has(key(r.day))) before.set(key(r.day), { run: r, week: w });
+  const seen = new Set<string>();
+  const days: PlanDayDiff[] = [];
+  const goals: PlanDiff['goals'] = [];
+  for (const w of proposed) {
+    let oldWeek: PlanWeek | undefined;
+    for (const r of w.runs) {
+      const k = key(r.day);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const old = before.get(k);
+      oldWeek ??= old?.week;
+      // The text is compared too: "45 min", "10 km" and "3–4 mi" are not one miles number.
+      const milesChange =
+        !old ||
+        (plannedMiles(old.run.dist) ?? 0) !== (plannedMiles(r.dist) ?? 0) ||
+        // "Rest" and "0 mi" are the same day.
+        (text(old.run).toLowerCase() !== text(r).toLowerCase() && !(isRestText(old.run.dist) && isRestText(r.dist)));
+      const notesChange = !!old && (old.run.notes.trim() !== r.notes.trim() || Boolean(old.run.long) !== Boolean(r.long));
+      if (!milesChange && !notesChange) continue;
+      // A new row with no miles is not a change that the athlete must read.
+      if (!old && isRestText(r.dist)) continue;
+      days.push({
+        weekNum: w.num,
+        day: r.day,
+        before: old ? text(old.run) : '',
+        after: text(r),
+        ...(notesChange || !old ? { notes: r.notes.trim() } : {}),
+        ...(old?.run.manual ? { manual: true } : {}),
+      });
+    }
+    if (oldWeek && (plannedMiles(oldWeek.miles) ?? -1) !== (plannedMiles(w.miles) ?? -1)) {
+      goals.push({ weekNum: w.num, before: oldWeek.miles, after: w.miles });
+    }
+  }
+  // Rows of the current plan that the proposal does not have.
+  for (const [k, { run, week }] of before) {
+    if (seen.has(k) || isRestText(run.dist)) continue;
+    days.push({ weekNum: week.num, day: run.day, before: text(run), after: '', removed: true, ...(run.manual ? { manual: true } : {}) });
+  }
+  // The "manual" marks are not a change of the plan, so they are not in this compare.
+  const plain = (weeks: PlanWeek[]) => JSON.stringify(weeks.map((w) => ({ ...w, runs: w.runs.map((r) => ({ ...r, long: Boolean(r.long), coachTip: r.coachTip ?? '', manual: undefined })) })));
+  return {
+    days: days.slice(0, PLAN_DIFF_MAX_DAYS),
+    goals,
+    weeksBefore: current.length,
+    weeksAfter: proposed.length,
+    more: Math.max(0, days.length - PLAN_DIFF_MAX_DAYS),
+    otherChanges: days.length === 0 && goals.length === 0 && current.length === proposed.length && plain(current) !== plain(proposed),
+  };
+}
+
+/** A short mark of a weeks array: it changes when any week changes. For "is this proposal still for this plan?". */
+export function weeksStamp(weeks: PlanWeek[]): string {
+  const s = JSON.stringify(weeks);
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return `${s.length}:${h >>> 0}`;
+}
+
 /** Checks a weeks array sent from outside (restore endpoint) before it replaces the plan. */
 export function parseWeeksPayload(raw: unknown, maxWeeks: number): PlanWeek[] {
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > maxWeeks) {

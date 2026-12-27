@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { postJson } from './gym-import';
 import { T, buttonPrimary, buttonSecondary, card, cardTitle } from './theme';
@@ -13,14 +13,99 @@ const IDEAS: { label: string; text: string }[] = [
   { label: 'I am traveling', text: 'I am traveling [dates]. Adapt my plan around it.' },
 ];
 
-interface VersionsResponse {
-  versions?: { at: string; reason: string }[];
+/** What the coach proposes, as the revise route returns it for a preview. Nothing is saved yet. */
+interface Preview {
+  id: string;
+  coachSummary: string;
+  days: { weekNum: number; day: string; before: string; after: string; notes?: string; manual?: boolean; removed?: boolean }[];
+  goals: { weekNum: number; before: string; after: string }[];
+  weeksBefore: number;
+  weeksAfter: number;
+  more: number;
+  otherChanges?: boolean;
 }
 
-/**
- * The plan's "ask for a change" form on the Plan tab. It uses the plan's own revise route, so the result is the
- * same as on the full plan page. The weeks before the change are saved by that route; Undo puts them back.
- */
+type Working = 'ask' | 'apply' | 'discard' | 'undo' | null;
+
+/** The changed days of a preview, by week. */
+function PreviewList({ preview }: { preview: Preview }) {
+  const kept = preview.days.filter((d) => !d.removed);
+  const removed = preview.days.filter((d) => d.removed);
+  const weekNums = [...new Set([...kept.map((d) => d.weekNum), ...preview.goals.map((g) => g.weekNum)])].sort((x, y) => x - y);
+  const sameLength = preview.weeksAfter === preview.weeksBefore;
+  if (weekNums.length === 0 && removed.length === 0 && sameLength) {
+    return (
+      <p style={{ margin: 0, fontSize: 14 }}>
+        {preview.otherChanges ? 'No miles and no week goal change. Only small text changes, such as a coach tip.' : 'Your coach proposes no change to the plan.'}
+      </p>
+    );
+  }
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {preview.weeksAfter !== preview.weeksBefore && (
+        <p style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>
+          The plan goes from {preview.weeksBefore} to {preview.weeksAfter} weeks.
+        </p>
+      )}
+      {weekNums.map((num) => {
+        const goal = preview.goals.find((g) => g.weekNum === num);
+        const days = kept.filter((d) => d.weekNum === num);
+        return (
+          <div key={num} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <p style={{ margin: 0, fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: T.muted, fontVariantNumeric: T.nums }}>
+              Week {num}
+              {goal && (
+                <span style={{ textTransform: 'none', letterSpacing: 0 }}>
+                  {' '}
+                  · goal {goal.before || 'none'} <span aria-hidden="true">→</span>
+                  <span className="os-sr"> changes to </span> {goal.after || 'none'}
+                </span>
+              )}
+            </p>
+            {days.length > 0 && (
+              <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {days.map((d) => (
+                  <li key={d.day} style={{ fontSize: 14, overflowWrap: 'anywhere', fontVariantNumeric: T.nums }}>
+                    <strong>{d.day}</strong>
+                    {': '}
+                    {d.before !== d.after ? (
+                      <>
+                        {d.before || 'no run'} <span aria-hidden="true">→</span>
+                        <span className="os-sr"> changes to </span> <strong>{d.after || 'no run'}</strong>
+                      </>
+                    ) : (
+                      <>{d.after}, new notes</>
+                    )}
+                    {d.manual && (
+                      <span style={{ marginLeft: 8, padding: '1px 8px', borderRadius: 999, background: T.orangeTint, color: T.orangeText, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' }}>
+                        you set this day
+                      </span>
+                    )}
+                    {d.notes && <span style={{ display: 'block', color: T.muted }}>{d.notes}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
+      {removed.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <p style={{ margin: 0, fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: T.muted }}>Removed days</p>
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {removed.map((d) => (
+              <li key={d.day} style={{ fontSize: 14, overflowWrap: 'anywhere', fontVariantNumeric: T.nums }}>
+                <strong>{d.day}</strong>: {d.before}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {preview.more > 0 && <p style={{ margin: 0, fontSize: 14, color: T.muted }}>And {preview.more} more days.</p>}
+    </div>
+  );
+}
+
 export default function PlanEdit({
   planId,
   today,
@@ -35,8 +120,10 @@ export default function PlanEdit({
 }) {
   const router = useRouter();
   const [request, setRequest] = useState('');
-  const [working, setWorkingState] = useState<'edit' | 'undo' | null>(null);
-  const setWorking = (next: 'edit' | 'undo' | null) => {
+  const [working, setWorkingState] = useState<Working>(null);
+  /** The coach's answer that waits for Apply or Discard. */
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const setWorking = (next: Working) => {
     setWorkingState(next);
     onWorking?.(next !== null);
   };
@@ -45,6 +132,15 @@ export default function PlanEdit({
   /** The saved version made by the last change of this visit. */
   const [undoAt, setUndoAt] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const previewTitle = useRef<HTMLHeadingElement>(null);
+  // The preview takes the keyboard focus when it comes, so a screen reader reads it.
+  // When the preview goes (Apply, Discard, an expired preview), the focus goes back to the request field.
+  const hadPreview = useRef(false);
+  useEffect(() => {
+    if (preview) previewTitle.current?.focus();
+    else if (hadPreview.current) field.current?.focus();
+    hadPreview.current = !!preview;
+  }, [preview]);
 
   const off = !!working || !!busy;
 
@@ -54,23 +150,55 @@ export default function PlanEdit({
     if (!text || off) return;
     setError('');
     setDone(null);
-    setWorking('edit');
+    setPreview(null);
+    setWorking('ask');
     try {
-      const { ok, data } = await postJson<{ ok?: boolean }>(`/api/plan/${planId}/revise`, { request: text, today });
+      const { ok, data } = await postJson<{ preview?: Preview }>(`/api/plan/${planId}/revise`, { request: text, today, preview: true });
+      if (!ok || !data?.preview) setError(data?.error || 'Your coach did not answer. Try again.');
+      else setPreview(data.preview);
+    } catch {
+      setError('Your coach did not answer. Check your connection and try again.');
+    }
+    setWorking(null);
+  }
+
+  /** Saves the preview as the plan. */
+  async function apply() {
+    if (!preview || off) return;
+    setError('');
+    setWorking('apply');
+    try {
+      const { ok, status, data } = await postJson<{ undoAt?: string }>(`/api/plan/${planId}/revise`, { apply: preview.id });
       if (!ok) {
         setError(data?.error || 'The plan did not change. Try again.');
+        // 409 and 410: this preview cannot be saved any more. The page reads the plan again: it can have changed.
+        if (status === 409 || status === 410) {
+          setPreview(null);
+          router.refresh();
+        }
       } else {
+        setPreview(null);
         setRequest('');
         setDone('edit');
-        // The route saved the weeks as they were. Its newest saved version is the one to put back.
-        const res = await fetch(`/api/plan/${planId}/weeks`, { cache: 'no-store' }).catch(() => null);
-        const saved = res?.ok ? ((await res.json().catch(() => null)) as VersionsResponse | null) : null;
-        setUndoAt(saved?.versions?.at(-1)?.at ?? null);
+        setUndoAt(data?.undoAt ?? null);
         router.refresh();
       }
     } catch {
-      setError('The plan did not change. Check your connection and try again.');
+      // The save can be done although the answer did not come.
+      setError('The answer did not arrive. Look at the week above before you try again.');
+      router.refresh();
     }
+    setWorking(null);
+  }
+
+  /** Drops the preview. The plan stays as it is and the request text stays in the field. */
+  async function discard() {
+    if (!preview || off) return;
+    setError('');
+    setWorking('discard');
+    // The preview on the server expires by itself, so a failed call does not matter.
+    await postJson(`/api/plan/${planId}/revise`, { discard: preview.id }).catch(() => null);
+    setPreview(null);
     setWorking(null);
   }
 
@@ -104,7 +232,7 @@ export default function PlanEdit({
     <section style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <h2 style={cardTitle}>CHANGE YOUR PLAN</h2>
-        <p style={{ margin: 0, color: T.muted, fontSize: 14 }}>Tell your coach what to change. Weeks that are over stay as they are.</p>
+        <p style={{ margin: 0, color: T.muted, fontSize: 14 }}>Tell your coach what to change. You see the change first, and the plan changes only after you apply it. Weeks that are over stay as they are.</p>
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         {IDEAS.map((idea) => (
@@ -112,12 +240,12 @@ export default function PlanEdit({
             key={idea.label}
             type="button"
             className="os-btn"
-            disabled={off}
+            disabled={off || !!preview}
             onClick={() => {
               setRequest((prev) => (prev.trim() ? `${prev.trim()}\n${idea.text}` : idea.text).slice(0, MAX_REQUEST));
               field.current?.focus();
             }}
-            style={{ ...buttonSecondary, minHeight: 36, padding: '0 12px', fontSize: 13, opacity: off ? 0.6 : 1 }}
+            style={{ ...buttonSecondary, minHeight: 36, padding: '0 12px', fontSize: 13, opacity: off || preview ? 0.6 : 1 }}
           >
             {idea.label}
           </button>
@@ -133,7 +261,7 @@ export default function PlanEdit({
           rows={3}
           maxLength={MAX_REQUEST}
           value={request}
-          disabled={!!working}
+          disabled={!!working || !!preview}
           placeholder="For example: keep me under 30 miles a week and move speed work to Wednesday"
           onChange={(e) => setRequest(e.target.value)}
           style={{
@@ -151,20 +279,42 @@ export default function PlanEdit({
           }}
         />
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
-          <button type="submit" className="os-btn" disabled={off || !request.trim()} style={{ ...buttonPrimary, opacity: off || !request.trim() ? 0.6 : 1 }}>
-            {working === 'edit' ? 'Updating…' : 'Update my plan'}
+          <button type="submit" className="os-btn" disabled={off || !!preview || !request.trim()} style={{ ...buttonPrimary, opacity: off || !!preview || !request.trim() ? 0.6 : 1 }}>
+            {working === 'ask' ? 'Asking your coach…' : 'Ask my coach'}
           </button>
-          {undoAt && (
+          {undoAt && !preview && (
             <button type="button" className="os-btn" disabled={off} onClick={() => void undo()} style={{ ...buttonSecondary, opacity: off ? 0.6 : 1 }}>
               {working === 'undo' ? 'Undoing…' : 'Undo this change'}
             </button>
           )}
         </div>
       </form>
-      {working === 'edit' && (
+      {working === 'ask' && (
         <p role="status" style={{ margin: 0, color: T.muted, fontSize: 14 }}>
-          Your coach is rewriting the plan. This can take a minute or two.
+          Your coach is working on the change. This can take a minute or two. Nothing changes until you say yes.
         </p>
+      )}
+      {preview && (
+        <div
+          role="group"
+          aria-labelledby="os-plan-preview-title"
+          style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 14, borderRadius: T.radiusSm, border: `1px solid ${T.orange}`, background: T.bg }}
+        >
+          <h3 id="os-plan-preview-title" tabIndex={-1} ref={previewTitle} style={{ margin: 0, fontSize: 16, fontWeight: 700, outline: 'none' }}>
+            Your coach proposes this change
+          </h3>
+          {preview.coachSummary && <p style={{ margin: 0, fontSize: 14, overflowWrap: 'anywhere' }}>{preview.coachSummary}</p>}
+          <PreviewList preview={preview} />
+          <p style={{ margin: 0, color: T.muted, fontSize: 14 }}>Your plan is not changed yet.</p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+            <button type="button" className="os-btn" disabled={off} onClick={() => void apply()} style={{ ...buttonPrimary, opacity: off ? 0.6 : 1 }}>
+              {working === 'apply' ? 'Saving…' : 'Apply the change'}
+            </button>
+            <button type="button" className="os-btn" disabled={off} onClick={() => void discard()} style={{ ...buttonSecondary, opacity: off ? 0.6 : 1 }}>
+              Discard
+            </button>
+          </div>
+        </div>
       )}
       {!working && done && !error && (
         <p role="status" style={{ margin: 0, padding: '10px 14px', borderRadius: T.radiusSm, background: T.greenTint, color: T.text, fontSize: 14 }}>

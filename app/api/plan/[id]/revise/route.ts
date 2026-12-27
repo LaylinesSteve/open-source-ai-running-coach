@@ -1,5 +1,6 @@
+import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { getPlan, updatePlan } from '@/lib/store';
+import { deleteKeys, getJson, getPlan, setJson, updatePlan, type PlanRecord } from '@/lib/store';
 import { requirePlanAccess } from '@/lib/auth';
 import {
   baselineFitnessFromRunLog,
@@ -8,11 +9,62 @@ import {
   revisePlanWithAI,
 } from '@/lib/ai-plan';
 import { fetchStravaActivities } from '@/lib/strava';
-import { planWeeksToHtml } from '@/lib/plan-generator';
-import { withWeeksSnapshot } from '@/lib/plan-weeks';
-import { athleteToday } from '@/lib/training-week-calendar';
+import { planWeeksToHtml, type PlanWeek } from '@/lib/plan-generator';
+import { diffPlanWeeks, weeksStamp, withWeeksSnapshot } from '@/lib/plan-weeks';
+import { athleteToday, withDatedDayLabels } from '@/lib/training-week-calendar';
 import { coachContextForPlan } from '@/lib/os-coach';
 
+/** A coach change that waits for the athlete's yes. One for each plan; a new preview replaces it. */
+interface Proposal {
+  id: string;
+  request: string;
+  weeks: PlanWeek[];
+  coachSummary: string;
+  /** weeksStamp of the plan that the proposal was made for. */
+  base: string;
+  refreshedStravaSummary?: string;
+}
+
+const PROPOSAL_TTL_SEC = 60 * 60;
+const proposalKey = (planId: string) => `plan-proposal:${planId}`;
+
+/** Saves the coach's weeks as the plan. The weeks before the change go to the history, so the change can be undone. */
+async function saveRevision(
+  plan: PlanRecord,
+  currentWeeks: PlanWeek[],
+  change: { request: string; weeks: PlanWeek[]; coachSummary: string; refreshedStravaSummary?: string }
+): Promise<string> {
+  const { weeks, coachSummary, request: userRequest } = change;
+  const html = planWeeksToHtml(weeks, plan.raceName, plan.raceDate, plan.raceUrl, plan.distance || 'Marathon');
+  const now = new Date().toISOString();
+  const revisionRequests = [...(plan.revisionRequests || []), { at: now, request: userRequest }].slice(-20);
+  const coachEntry = { at: now, summary: coachSummary || plan.coachSummary || '' };
+  const coachSummaryHistory = [...(plan.coachSummaryHistory || []), coachEntry].slice(-20);
+  await updatePlan(plan.id, {
+    generatedHtml: html,
+    coachSummary: coachSummary || plan.coachSummary,
+    weeks: weeks.length,
+    weeksData: weeks,
+    weeksDataHistory: withWeeksSnapshot(plan.weeksDataHistory, {
+      at: now,
+      reason: `Before revision: ${userRequest.slice(0, 120)}`,
+      weeksData: currentWeeks,
+      coachSummary: plan.coachSummary,
+    }),
+    ...(change.refreshedStravaSummary ? { stravaSummaryText: change.refreshedStravaSummary } : {}),
+    revisionRequests,
+    coachSummaryHistory,
+  });
+  return now;
+}
+
+/**
+ * Ask the coach for a plan change.
+ * - { request }: the coach rewrites the plan and the plan is saved at once.
+ * - { request, preview: true }: the coach rewrites the plan, nothing is saved. The answer lists what would change.
+ * - { apply: "<preview id>" }: saves that preview, if the plan did not change after it was made.
+ * - { discard: "<preview id>" }: removes that preview.
+ */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -26,14 +78,37 @@ export async function POST(
   }
 
   const body = await request.json().catch(() => ({}));
-  const userRequest = (body.request || '').trim();
-  if (!userRequest) {
-    return NextResponse.json({ error: 'Request text is required' }, { status: 400 });
+
+  if (body.discard !== undefined) {
+    // Only the preview that the caller names is removed: a discard from an old tab keeps a newer preview.
+    const waiting = await getJson<Proposal | null>(proposalKey(planId));
+    if (waiting && waiting.id === body.discard) await deleteKeys(proposalKey(planId));
+    return NextResponse.json({ ok: true });
   }
 
   const currentWeeks = plan.weeksData;
   if (!currentWeeks || currentWeeks.length < 1) {
     return NextResponse.json({ error: 'No plan data to revise' }, { status: 400 });
+  }
+
+  if (body.apply !== undefined) {
+    if (typeof body.apply !== 'string' || !body.apply) return NextResponse.json({ error: 'The preview id is not valid.' }, { status: 400 });
+    const proposal = await getJson<Proposal | null>(proposalKey(planId));
+    if (!proposal || proposal.id !== body.apply || !Array.isArray(proposal.weeks) || proposal.weeks.length < 1) {
+      return NextResponse.json({ error: 'This preview is not available any more. Ask your coach again.' }, { status: 410 });
+    }
+    if (proposal.base !== weeksStamp(currentWeeks)) {
+      await deleteKeys(proposalKey(planId));
+      return NextResponse.json({ error: 'The plan changed after this preview was made. Ask your coach again.' }, { status: 409 });
+    }
+    const undoAt = await saveRevision(plan, currentWeeks, proposal);
+    await deleteKeys(proposalKey(planId));
+    return NextResponse.json({ ok: true, undoAt });
+  }
+
+  const userRequest = typeof body.request === 'string' ? body.request.trim() : '';
+  if (!userRequest) {
+    return NextResponse.json({ error: 'Request text is required' }, { status: 400 });
   }
 
   // Rebuild the Strava context on every revision: the stored text was anchored to the plan's length when
@@ -73,35 +148,25 @@ export async function POST(
       today,
       extra.text
     );
-    const distance = plan.distance || 'Marathon';
-    const html = planWeeksToHtml(
-      weeks,
-      plan.raceName,
-      plan.raceDate,
-      plan.raceUrl,
-      distance
-    );
-    const now = new Date().toISOString();
-    const revisionEntry = { at: now, request: userRequest };
-    const revisionRequests = [...(plan.revisionRequests || []), revisionEntry].slice(-20);
-    const coachEntry = { at: now, summary: coachSummary || plan.coachSummary || '' };
-    const coachSummaryHistory = [...(plan.coachSummaryHistory || []), coachEntry].slice(-20);
-    await updatePlan(planId, {
-      generatedHtml: html,
-      coachSummary: coachSummary || plan.coachSummary,
-      weeks: weeks.length,
-      weeksData: weeks,
-      weeksDataHistory: withWeeksSnapshot(plan.weeksDataHistory, {
-        at: now,
-        reason: `Before revision: ${userRequest.slice(0, 120)}`,
-        weeksData: currentWeeks,
-        coachSummary: plan.coachSummary,
-      }),
-      ...(refreshedStravaSummary ? { stravaSummaryText: refreshedStravaSummary } : {}),
-      revisionRequests,
-      coachSummaryHistory,
-    });
-    return NextResponse.json({ ok: true });
+
+    // Any value of 'preview' that is not false asks for a preview: a wrong value must not save the plan.
+    if (body.preview !== undefined && body.preview !== false) {
+      const proposal: Proposal = {
+        id: randomUUID(),
+        request: userRequest,
+        weeks,
+        coachSummary,
+        base: weeksStamp(currentWeeks),
+        ...(refreshedStravaSummary ? { refreshedStravaSummary } : {}),
+      };
+      await setJson(proposalKey(planId), proposal, PROPOSAL_TTL_SEC);
+      // Old plans can have day labels with no date. The diff matches days by the dated label.
+      const diff = diffPlanWeeks(withDatedDayLabels(currentWeeks, plan.raceDate), weeks);
+      return NextResponse.json({ ok: true, preview: { id: proposal.id, coachSummary, ...diff } });
+    }
+
+    const undoAt = await saveRevision(plan, currentWeeks, { request: userRequest, weeks, coachSummary, refreshedStravaSummary });
+    return NextResponse.json({ ok: true, undoAt });
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Revision failed';
     return NextResponse.json({ error: message }, { status: 500 });
