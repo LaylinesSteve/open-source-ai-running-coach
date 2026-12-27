@@ -159,9 +159,10 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
           raceDate: initial.plan?.raceDate,
           before: initial.pastWeeks?.at(-1)?.days,
           lowToday: lowDayReason(initial.recovery, initial.training),
+          gymDays: initial.gymDays,
         },
       ),
-    [initial.week, initial.planWeeks, initial.pastWeeks, initial.plan, initial.today, initial.gymLevel, initial.recovery, initial.training, intents],
+    [initial.week, initial.planWeeks, initial.pastWeeks, initial.plan, initial.today, initial.gymLevel, initial.recovery, initial.training, initial.gymDays, intents],
   );
   const [intentBusy, setIntentBusy] = useState(false);
   const [intentError, setIntentError] = useState('');
@@ -525,7 +526,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
           />
           </div>
           <div className="os-col os-side os-side-card">
-            <WeekStrip week={initial.week} load={week} today={initial.today} plan={initial.plan} intents={intents} goalMiles={initial.weekGoalMiles} />
+            <WeekStrip week={initial.week} load={week} today={initial.today} plan={initial.plan} intents={intents} goalMiles={initial.weekGoalMiles} ownGymDays={!!initial.gymDays?.length} />
           </div>
           {/* Its own grid item, so the card is not a box inside the box of the week strip. */}
           <div className="os-col os-share">
@@ -534,7 +535,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
         </div>
 
         <div {...panel('plan')}>
-          <WeekPlan onBuildPlan={onBuildPlan} goalMiles={initial.account === 'user' ? (initial.weekGoalMiles ?? 0) : undefined} week={initial.week} past={initial.pastWeeks} later={initial.planWeeks} picks={picks} busy={syncing || planSyncing || planEditing} onSaving={setDaySaving} today={initial.today} plan={initial.plan} intents={intents} />
+          <WeekPlan ownGymDays={!!initial.gymDays?.length} onBuildPlan={onBuildPlan} goalMiles={initial.account === 'user' ? (initial.weekGoalMiles ?? 0) : undefined} week={initial.week} past={initial.pastWeeks} later={initial.planWeeks} picks={picks} busy={syncing || planSyncing || planEditing} onSaving={setDaySaving} today={initial.today} plan={initial.plan} intents={intents} />
           {initial.plan ? (
             <div className="os-col os-side">
               <PlanEdit planId={initial.plan.id} today={today} busy={syncing || planSyncing || daySaving} onWorking={setPlanEditing} seed={planSeed} />

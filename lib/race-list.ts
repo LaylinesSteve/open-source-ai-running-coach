@@ -128,11 +128,22 @@ export async function addRace(actor: OsActor, courseId: string): Promise<RaceLis
 
 /** The facts of the uploaded races. The files do not change while the server runs, so each is read one time. */
 const siteFacts = new Map<string, Promise<RaceFacts | null>>();
+const addedFacts = new Map<string, RaceFacts>();
 
 /** The facts of a race of the list, for the packing tool: the aid stations, the climb, the start and the limit. */
 export async function raceFactsOf(ref: string): Promise<RaceFacts | null> {
   try {
-    if (COURSE_ID_RE.test(ref)) return courseFacts(ref, await getCourse(ref));
+    if (COURSE_ID_RE.test(ref)) {
+      // A course record does not change after it is made, and it holds the terrain too: its facts are kept.
+      const kept = addedFacts.get(ref);
+      if (kept) return kept;
+      const read = courseFacts(ref, await getCourse(ref));
+      if (read) {
+        if (addedFacts.size >= 200) addedFacts.clear();
+        addedFacts.set(ref, read);
+      }
+      return read;
+    }
     if (!BUILT_IN.some((r) => r.ref === ref)) return null;
     let facts = siteFacts.get(ref);
     if (!facts) {

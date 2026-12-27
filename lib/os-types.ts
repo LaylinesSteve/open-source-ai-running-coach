@@ -195,7 +195,8 @@ export type GymIntent = 'yes' | 'no';
 /** Date 'YYYY-MM-DD' to the choice. Only dates near today stay (GYM_INTENT_DAYS). */
 export type GymIntents = Record<string, GymIntent>;
 /** A choice stays from this number of days before today to this number of days after today. */
-export const GYM_INTENT_DAYS = { back: 2, ahead: 14 } as const;
+/** 6 days back: a "yes" stays for the week, so the gym-day rule counts it against the number of the week. */
+export const GYM_INTENT_DAYS = { back: 6, ahead: 14 } as const;
 
 /**
  * What a class is for the owner on its day (classPlan in lib/gym.ts).
@@ -694,6 +695,10 @@ export interface OsSnapshot {
   planOffer?: { distance?: string; ultraMiles?: number };
   /** A signed-in user with a plan: the details that "Tune your plan" collects. */
   planProfile?: OsPlanProfile;
+  /** The race of the plan as a block for the coach prompts (lib/race-context.ts). Absent when the plan has no race of the race list. */
+  raceBrief?: string;
+  /** The weekdays (0 Monday to 6 Sunday) that a signed-in user picked for the gym in the setup. The gym-day rule picks from them. */
+  gymDays?: number[];
   /** 'user': the page is for a signed-in user, not the owner. The owner setup texts (env names) do not show. */
   account?: 'user';
   /** The run goal of this week in miles, for a user with no plan. From the onboarding. */

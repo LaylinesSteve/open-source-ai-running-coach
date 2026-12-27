@@ -10,6 +10,7 @@ import { loadTrainingSnapshot } from '@/lib/os-load';
 import { loadRecoverySnapshot, recoveryConfigured } from '@/lib/os-recovery';
 import { getGymIntents, getGymUpcoming } from '@/lib/os-store';
 import { ownerEnv, runAsActor } from '@/lib/os-actor';
+import { raceContextForPlan } from '@/lib/race-context';
 import { envOwnerPlanId } from '@/lib/os-strava';
 import { NO_NIGHT_SUMMARY, daytimeLines, recoveryLines } from '@/lib/recovery';
 import type { RecoveryLevel, RecoverySignal, RecoverySnapshot } from '@/lib/recovery-types';
@@ -292,6 +293,15 @@ async function ownerCoachContext(today?: string): Promise<{ text: string; gymAwa
   }
 }
 
+/**
+ * All that the plan coach gets beside the plan and the Strava summary: the owner's gym, recovery and load data
+ * (only for the owner's linked private plan), and the race of the plan from the race list (for every plan that has one).
+ */
+export async function planCoachContext(planId: string, today?: string): Promise<{ text: string; gymAware: boolean }> {
+  const [base, race] = await Promise.all([coachContextForPlan(planId, today), raceContextForPlan(planId)]);
+  return { text: [base.text, race].filter(Boolean).join('\n\n'), gymAware: base.gymAware };
+}
+
 /** The old name of coachContextForPlan. */
 export function gymContextForPlan(planId: string, today?: string): Promise<{ text: string; gymAware: boolean }> {
   return coachContextForPlan(planId, today);
@@ -479,6 +489,8 @@ export function buildOsContext(s: OsNotesInput): string {
 
   const since = addDays(today, -(CONTEXT.recentDays - 1));
   const recent = s.entries.filter((e) => e.date >= since && e.date <= today).slice(0, CONTEXT.recentMax);
+  // The race of the plan, from the race list: the course that the training builds to.
+  if (s.raceBrief) lines.push('', s.raceBrief);
   lines.push('', '=== LAST 14 DAYS ===');
   if (recent.length === 0) lines.push('No sessions logged.');
   for (const e of recent) lines.push(entryLine(e, level, true));

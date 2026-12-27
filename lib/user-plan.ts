@@ -1,4 +1,7 @@
 import 'server-only';
+import { RACE_REF_RE } from '@/lib/plan-course';
+import { raceBlock } from '@/lib/race-context';
+import { raceFactsOf } from '@/lib/race-list';
 import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { buildStravaContextForPlan, generatePlanWithAI } from '@/lib/ai-plan';
@@ -240,7 +243,9 @@ export async function buildUserPlan(user: UserRecord, plan: PlanRecord, options:
       const after = Math.floor(Date.now() / 1000) - 200 * 24 * 60 * 60;
       const activities = await fetchStravaActivities(token, 100, { after, strict: true });
       stravaSummaryText = buildStravaContextForPlan(activities, raceDate, weeks);
-      const result = await generatePlanWithAI(plan, stravaSummaryText);
+      // The race of the plan from the race list, when the record has one (a new plan for the same race keeps it).
+      const race = plan.raceRef && RACE_REF_RE.test(plan.raceRef) ? raceBlock(await raceFactsOf(plan.raceRef).catch(() => null), plan.raceRef) : '';
+      const result = await generatePlanWithAI(plan, stravaSummaryText, race);
       planWeeks = result.weeks;
       coachSummary = result.coachSummary || undefined;
       tips = result.tips?.length ? result.tips : undefined;

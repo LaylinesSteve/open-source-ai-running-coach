@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPlan, updatePlan } from '@/lib/store';
 import { requirePlanAccess } from '@/lib/auth';
-import { coachContextForPlan } from '@/lib/os-coach';
+import { planCoachContext } from '@/lib/os-coach';
 import type { LoggedRun } from '@/lib/store';
 import { adaptPlanWithAI, getAccessTokenForPlan, rebalanceWeekWithAI } from '@/lib/ai-plan';
 import { countsTowardRunningVolume, fetchStravaActivities } from '@/lib/strava';
@@ -192,7 +192,7 @@ export async function POST(
   const body = (await request.json().catch(() => ({}))) as { today?: string };
   const todayYmd = athleteToday(body.today);
   // Empty for every plan except the owner's linked private plan.
-  const gym = await coachContextForPlan(planId, todayYmd);
+  const gym = await planCoachContext(planId, todayYmd);
   const rebalance = await rebalanceCurrentWeek(planId, todayYmd, gym);
 
   /** Refresh coach advice from latest activity log (same flow as /adapt). */

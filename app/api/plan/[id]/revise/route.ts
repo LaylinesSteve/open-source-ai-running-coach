@@ -12,7 +12,7 @@ import { fetchStravaActivities } from '@/lib/strava';
 import { planWeeksToHtml, type PlanWeek } from '@/lib/plan-generator';
 import { diffPlanWeeks, weeksStamp, withWeeksSnapshot } from '@/lib/plan-weeks';
 import { athleteToday, withDatedDayLabels } from '@/lib/training-week-calendar';
-import { coachContextForPlan } from '@/lib/os-coach';
+import { planCoachContext } from '@/lib/os-coach';
 
 /** A coach change that waits for the athlete's yes. One for each plan; a new preview replaces it. */
 interface Proposal {
@@ -138,7 +138,7 @@ export async function POST(
 
     const today = athleteToday(body.today);
     // Gym classes and recovery data. Empty for every plan except the owner's linked private plan.
-    const extra = await coachContextForPlan(planId, today);
+    const extra = await planCoachContext(planId, today);
 
     const { weeks, coachSummary } = await revisePlanWithAI(
       plan,
