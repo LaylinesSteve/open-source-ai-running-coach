@@ -62,8 +62,8 @@ const STEPS = [
     body: 'Get up to three plain-English findings from your own training, like how much of your week rides on one long run.',
   },
   {
-    title: 'Show up for today',
-    body: 'Set your race and build a plan that fits your week. Then open one page each morning for what to run, how to fuel and what to watch for.',
+    title: 'Build your plan',
+    body: 'Set your race and get a week-by-week plan that fits your life. From then on, you have a coach at your fingertips who knows your runs and is ready for any question.',
   },
 ];
 
@@ -378,7 +378,7 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
 
         <section style={{ padding: 'clamp(56px, 8vw, 96px) 24px', borderTop: '1px solid #1f1f1f' }}>
           <h2 className="landing-h2">From your last run to your first ultra</h2>
-          <p className="landing-lede">You don’t need to know the lingo or have a coach on call. Bring the running you already do.</p>
+          <p className="landing-lede">You don’t need to know the lingo or have it all figured out. Bring the running you already do.</p>
           <ol className="landing-steps">
             {STEPS.map((step, i) => (
               <li key={step.title}>
