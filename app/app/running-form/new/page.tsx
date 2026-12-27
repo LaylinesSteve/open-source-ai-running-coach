@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import FormCheckImage from '@/app/components/FormCheckImage';
 import { SavedRecordLink, StartRecordButton } from '../../SavedRecord';
 import { FORM_RECORD_KEY } from '@/lib/form-record';
 
@@ -31,6 +32,7 @@ export default function NewFormPage() {
         <h1 style={{ margin: 0, fontFamily: '"Bebas Neue", sans-serif', fontSize: 40, lineHeight: 1, letterSpacing: '0.03em', fontWeight: 400 }}>
           Running form analysis
         </h1>
+        <FormCheckImage style={{ borderRadius: 12 }} />
         <p style={{ margin: 0, color: '#a3a3a3' }}>
           See how your cadence, ground contact time, stride and bounce change week by week, compared at the same pace so a fast or slow month doesn&apos;t skew it. Spot where your form fades late in long runs, then ask the AI coach what to work on.
         </p>

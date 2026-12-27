@@ -6,6 +6,7 @@
  */
 import dynamic from 'next/dynamic';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import FormCheckImage from '@/app/components/FormCheckImage';
 import { DEMO_WEEKS, type WeeklySessionWeek } from '@/lib/weekly-data';
 import { controlStyle, getSkin, SKIN_DECO_KEYFRAMES, SKIN_FONT_HREF, type SkinId } from '@/lib/weekly-skins';
 
@@ -436,28 +437,9 @@ export function CourseVisual() {
   );
 }
 
-/** One frame of a video form check, with the lines that the check draws. */
 export function FormVisual() {
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src="/form/card.jpg"
-      alt="A video form check of a runner on a treadmill, seen from the side. Orange lines trace the torso, legs and feet, and a dashed white line runs straight down through the hips to show how far ahead the front foot lands."
-      width={1120}
-      height={714}
-      loading="lazy"
-      style={{
-        display: 'block',
-        width: '100%',
-        // Fills the row when the card beside it is taller; the crop keeps the runner in the center.
-        height: '100%',
-        aspectRatio: '1120 / 714',
-        objectFit: 'cover',
-        background: SURFACE,
-        borderBottom: '1px solid rgba(255,255,255,0.08)',
-      }}
-    />
-  );
+  // Fills the row when the card beside it is taller; the crop keeps the runner in the center.
+  return <FormCheckImage loading="lazy" style={{ height: '100%', borderBottom: '1px solid rgba(255,255,255,0.08)' }} />;
 }
 
 /** Made up for the preview: a split squat part-way through, the way the tracker shows it. */
