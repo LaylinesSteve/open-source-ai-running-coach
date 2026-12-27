@@ -29,7 +29,7 @@ import TodayCard from './TodayCard';
 import { isUltraDistance } from '@/lib/ultra-training-prompt';
 import { PackingPanel, RaceCourseCard, ShareWeekCard } from './Extras';
 import PlanEdit from './PlanEdit';
-import { BuildPlanCard, TunePlanCard } from './PlanSetup';
+import { BUILD_PLAN_ID, BuildPlanCard, TunePlanCard } from './PlanSetup';
 import WeekStrip, { WeekPlan } from './WeekStrip';
 import { gymPicks, lowDayReason } from '@/lib/gym-picks';
 import { postJson, runGymImport } from './gym-import';
@@ -407,6 +407,19 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
     setView('connections');
   }
 
+  /** Goes to the "Build my plan" card on the Plan tab. The card is hidden until the tab shows, so the scroll waits for it. */
+  function openBuildPlan() {
+    setView('plan');
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const target = document.getElementById(BUILD_PLAN_ID);
+        target?.scrollIntoView({ block: 'start' });
+        target?.focus({ preventScroll: true });
+      })
+    );
+  }
+  const onBuildPlan = !initial.plan && initial.planOffer ? openBuildPlan : undefined;
+
   function closeConnections() {
     focusNext.current = 'connections';
     setView(lastTab.current);
@@ -508,6 +521,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
             intentBusy={intentBusy}
             intentError={intentError}
             onOpenConnections={openConnections}
+            onBuildPlan={onBuildPlan}
           />
           </div>
           <div className="os-col os-side os-side-card">
@@ -520,7 +534,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
         </div>
 
         <div {...panel('plan')}>
-          <WeekPlan goalMiles={initial.account === 'user' ? (initial.weekGoalMiles ?? 0) : undefined} week={initial.week} past={initial.pastWeeks} later={initial.planWeeks} picks={picks} busy={syncing || planSyncing || planEditing} onSaving={setDaySaving} today={initial.today} plan={initial.plan} intents={intents} />
+          <WeekPlan onBuildPlan={onBuildPlan} goalMiles={initial.account === 'user' ? (initial.weekGoalMiles ?? 0) : undefined} week={initial.week} past={initial.pastWeeks} later={initial.planWeeks} picks={picks} busy={syncing || planSyncing || planEditing} onSaving={setDaySaving} today={initial.today} plan={initial.plan} intents={intents} />
           {initial.plan ? (
             <div className="os-col os-side">
               <PlanEdit planId={initial.plan.id} today={today} busy={syncing || planSyncing || daySaving} onWorking={setPlanEditing} seed={planSeed} />

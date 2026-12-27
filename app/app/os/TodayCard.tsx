@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { classPlan } from '@/lib/gym';
 import type { GymClass, GymIntent, GymLevel, GymPick, OsSnapshot } from '@/lib/os-types';
 import GymWorkout, { clock, pill, summaryStyle } from './GymWorkout';
-import { T, buttonGood, buttonSecondary, card, eyebrow } from './theme';
+import { T, buttonGood, buttonPrimary, buttonSecondary, card, eyebrow } from './theme';
 
 const muted = { margin: 0, color: T.muted, fontSize: 14 } as const;
 const nums = { fontVariantNumeric: T.nums } as const;
@@ -62,7 +62,10 @@ export default function TodayCard({
   intentBusy,
   intentError,
   onOpenConnections,
+  onBuildPlan,
 }: {
+  /** Opens the plan builder. Only for a signed-in user with no plan. */
+  onBuildPlan?: () => void;
   /** What the gym-day rule says about today's class. Absent: the rule has no answer, so the class shows as optional. */
   pick?: GymPick;
   snapshot: OsSnapshot;
@@ -123,6 +126,11 @@ export default function TodayCard({
             <>
               <p style={{ margin: 0, fontWeight: 700 }}>{snapshot.weekGoalMiles ? `Your goal this week: ${snapshot.weekGoalMiles} miles` : 'No plan yet'}</p>
               <p style={muted}>Run when it suits you. Each run you log counts toward the week.</p>
+              {onBuildPlan && (
+                <button type="button" className="os-btn" onClick={onBuildPlan} style={{ ...buttonPrimary, alignSelf: 'flex-start', margin: '4px 0' }}>
+                  Build my plan
+                </button>
+              )}
               {ranTag && <div>{ranTag}</div>}
             </>
           ) : (

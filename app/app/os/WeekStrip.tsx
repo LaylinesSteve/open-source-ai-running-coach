@@ -442,7 +442,10 @@ export function WeekPlan({
   busy,
   onSaving,
   goalMiles,
+  onBuildPlan,
 }: {
+  /** Opens the plan builder. Only for a signed-in user with no plan. */
+  onBuildPlan?: () => void;
   /** Set for a signed-in user with no plan: the week goal in miles, or 0 when there is none. Absent for the owner. */
   goalMiles?: number;
   /** The gym days that the app suggests, by date. */
@@ -627,6 +630,11 @@ export function WeekPlan({
           <>
             <p style={{ margin: 0, fontSize: 19, lineHeight: 1.3, fontWeight: 700, ...nums }}>{goalMiles ? `Goal ${goalMiles} mi · ran ${ranMi.toFixed(1)} mi` : 'No plan yet'}</p>
             <p style={{ margin: 0, color: T.muted, fontSize: 14 }}>Your plan is the next step. Until then, your week goal keeps you on track.</p>
+            {onBuildPlan && (
+              <button type="button" className="os-btn" onClick={onBuildPlan} style={{ ...buttonPrimary, alignSelf: 'flex-start', marginTop: 6 }}>
+                Build my plan
+              </button>
+            )}
           </>
         ) : (
           <>

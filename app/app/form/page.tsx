@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   RACE_DISTANCE_OPTIONS,
@@ -12,6 +12,7 @@ import {
 import {
   ADVANCED_FIELDS,
   DAYS,
+  DISTANCES,
   GENDERS,
   GOALS,
   SURFACES,
@@ -55,6 +56,10 @@ function FormContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [raceDateGuessed, setRaceDateGuessed] = useState(false);
+  /** A signed-in Athlete OS user: the plan goes to their account, and Strava is connected already. */
+  const [account, setAccount] = useState(false);
+  /** The race name of the plan that a new plan replaces. */
+  const [currentPlan, setCurrentPlan] = useState<string | null>(null);
 
   /** The form as the setup chat sees it. */
   const form: PlanSetupFields = {
@@ -92,6 +97,37 @@ function FormContent() {
     if (f.additionalInfo !== undefined) setAdditionalInfo(f.additionalInfo);
     if (ADVANCED_FIELDS.some((key) => f[key] !== undefined)) setAdvancedOpen(true);
   };
+
+  // The answers of the setup of a signed-in user. They fill only the fields that the user did not touch.
+  const latest = useRef(form);
+  latest.current = form;
+  const firstDistance = useRef(distance);
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const res = await fetch('/api/plan/create').catch(() => null);
+      const data = (res?.ok ? await res.json().catch(() => null) : null) as {
+        account?: 'user' | null;
+        fields?: Partial<PlanSetupFields>;
+        currentPlan?: string;
+      } | null;
+      if (!alive || data?.account !== 'user') return;
+      setAccount(true);
+      setCurrentPlan(data.currentPlan ?? null);
+      // The distance that the user picked on the Plan tab is newer than the saved answer.
+      const picked = searchParams.get('distance') ?? '';
+      const fields = { ...data.fields, ...(DISTANCES.includes(picked) ? { distance: picked } : {}) };
+      const now = latest.current;
+      const open = Object.entries(fields).filter(([key]) =>
+        key === 'distance' ? now.distance === firstDistance.current : now[key as keyof PlanSetupFields] === ''
+      );
+      fill(Object.fromEntries(open) as Partial<PlanSetupFields>, false);
+    })();
+    return () => {
+      alive = false;
+    };
+    // One time, on load.
+  }, []);
   const toggleDay = (day: string) => {
     setPreferredDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
   };
@@ -138,12 +174,23 @@ function FormContent() {
           preferredTimeOfDay: preferredTimeOfDay.trim() || undefined,
           trailVsRoad: trailVsRoad.trim() || undefined,
           runThisDistanceBefore: runThisDistanceBefore === 'yes' ? true : runThisDistanceBefore === 'no' ? false : undefined,
+          replacePlan: currentPlan !== null ? true : undefined,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error || 'Failed to create plan');
+        // A plan was made after this page was opened: the next submit replaces it.
+        if (data.code === 'has_plan') {
+          setAccount(true);
+          setCurrentPlan(String(data.currentPlan ?? ''));
+        }
         setLoading(false);
+        return;
+      }
+      // The plan is in the user's account: Today and Plan show it. A full load reads the new data.
+      if (data.account === 'user') {
+        window.location.href = '/app/os';
         return;
       }
       const planId = data.planId;
@@ -676,10 +723,19 @@ function FormContent() {
               resize: 'vertical',
             }}
           />
-          <label style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 24 }}>
-            <input type="checkbox" name="connectStrava" />
-            <span style={{ fontSize: '0.9rem' }}>Connect Strava (personalize from your activity)</span>
-          </label>
+          {!account && (
+            <label style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 24 }}>
+              <input type="checkbox" name="connectStrava" />
+              <span style={{ fontSize: '0.9rem' }}>Connect Strava (personalize from your activity)</span>
+            </label>
+          )}
+          {account && (
+            <p style={{ color: '#a3a3a3', fontSize: '0.85rem', lineHeight: 1.45, marginBottom: 16 }}>
+              {currentPlan !== null
+                ? `This replaces your current plan${currentPlan ? ` for ${currentPlan}` : ''} in your Athlete OS.`
+                : 'Your plan is built from your Strava runs and shows up in your Athlete OS.'}
+            </p>
+          )}
           {error && (
             <p style={{ color: '#e85d04', fontSize: '0.85rem', marginBottom: 12 }}>
               {error}
@@ -699,11 +755,11 @@ function FormContent() {
               cursor: loading ? 'not-allowed' : 'pointer',
             }}
           >
-            {loading ? 'Creating…' : 'Generate my plan'}
+            {loading ? (account ? 'Building your plan, up to a minute…' : 'Creating…') : 'Generate my plan'}
           </button>
         </form>
         <p style={{ marginTop: 20, fontSize: '0.8rem', color: '#737373' }}>
-          <a href="/" style={{ color: '#737373' }}>Back</a>
+          <a href={account ? '/app/os' : '/'} style={{ color: '#737373' }}>Back</a>
           {' · '}
           <a href="/training-plan.html" style={{ color: '#e85d04' }}>Example plan</a>
         </p>
