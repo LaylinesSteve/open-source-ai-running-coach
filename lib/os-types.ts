@@ -666,6 +666,10 @@ export interface OsSnapshot {
   gymPlanDates?: string[];
   /** The gym days that the app suggests, from the stored choices and the STREAMFIT_LEVEL level. The page makes its own copy with the live choices. */
   gymPicks?: GymPicks;
+  /** 'user': the page is for a signed-in user, not the owner. The owner setup texts (env names) do not show. */
+  account?: 'user';
+  /** The run goal of this week in miles, for a user with no plan. From the onboarding. */
+  weekGoalMiles?: number;
   /** Monday to Sunday of the current week, 7 items. */
   week: OsWeekDay[];
   /** The plan weeks after the current week, in order. Absent when no plan is linked or the plan has no later week. */

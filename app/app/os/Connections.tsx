@@ -162,6 +162,7 @@ function Row({ title, conn, children }: { title: string; conn?: Conn; children: 
 }
 
 export default function Connections({
+  account,
   status,
   plan,
   recovery,
@@ -169,6 +170,8 @@ export default function Connections({
   importing,
   importProgress,
 }: {
+  /** 'user': a signed-in user. Only the Strava row shows: the gym and watch rows are the owner's setup. */
+  account?: 'user';
   status: OsStatus;
   plan: OsPlanInfo | null;
   recovery: RecoverySnapshot;
@@ -183,6 +186,7 @@ export default function Connections({
   }, [status]);
 
   const router = useRouter();
+  const isUser = account === 'user';
   const [disconnecting, setDisconnecting] = useState(false);
   const [disconnectError, setDisconnectError] = useState('');
 
@@ -219,6 +223,7 @@ export default function Connections({
     <section style={{ ...card, color: T.text, fontFamily: T.body, display: 'flex', flexDirection: 'column', gap: 14 }}>
       <h2 style={cardTitle}>CONNECTIONS</h2>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {!isUser && (
         <Row title="StreamFit (gym)" conn={gymConn}>
           {gym.configured ? (
             <>
@@ -322,6 +327,7 @@ export default function Connections({
             </>
           )}
         </Row>
+        )}
 
         <Row title="Strava" conn={stravaConn}>
           {strava.source === 'user' && (
@@ -376,6 +382,7 @@ export default function Connections({
           )}
         </Row>
 
+        {!isUser && (
         <Row title="Garmin recovery" conn={garminConn}>
           {recovery.configured ? (
             <>
@@ -435,6 +442,7 @@ export default function Connections({
             </>
           )}
         </Row>
+        )}
 
         {plan && (
           <Row title="Plan">

@@ -119,6 +119,12 @@ export default function TodayCard({
               {ranTag && <div>{ranTag}</div>}
               {planLink}
             </>
+          ) : snapshot.account === 'user' ? (
+            <>
+              <p style={{ margin: 0, fontWeight: 700 }}>{snapshot.weekGoalMiles ? `Your goal this week: ${snapshot.weekGoalMiles} miles` : 'No plan yet'}</p>
+              <p style={muted}>Run when it suits you. Each run you log counts toward the week.</p>
+              {ranTag && <div>{ranTag}</div>}
+            </>
           ) : (
             <>
               <p style={{ margin: 0, fontWeight: 700 }}>Link a plan to see today&apos;s run</p>
@@ -131,7 +137,8 @@ export default function TodayCard({
         </div>
       </section>
 
-      {/* The gym class: on the schedule only, declined, planned or done. */}
+      {/* The gym class: on the schedule only, declined, planned or done. A user with no class has no gym card: the gym connection is not open for users yet. */}
+      {(gymToday || snapshot.account !== 'user') && (
       <section style={{ ...card, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
         {gymToday && gymPlan === 'available' && pick && !pick.pick ? (
           // Not one of the week's gym days: a quiet line. The owner can still say that they go.
@@ -231,6 +238,7 @@ export default function TodayCard({
           </p>
         )}
       </section>
+      )}
     </div>
   );
 }

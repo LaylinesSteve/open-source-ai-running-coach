@@ -163,7 +163,10 @@ export default function WeekStrip({
   today,
   plan,
   intents,
+  goalMiles,
 }: {
+  /** The week goal in miles of a user with no plan. */
+  goalMiles?: number;
   week: OsWeekDay[];
   load: WeekLoad | undefined;
   today: string;
@@ -197,7 +200,7 @@ export default function WeekStrip({
         </span>
       </div>
       <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, margin: 0, paddingTop: 12, borderTop: `1px solid ${T.line}` }}>
-        <Total label="Run" value={runMi.toFixed(1)} unit={plan?.weekMiles ? `of ${plan.weekMiles}` : 'mi'} />
+        <Total label="Run" value={runMi.toFixed(1)} unit={plan?.weekMiles ? `of ${plan.weekMiles}` : goalMiles ? `of ${goalMiles} mi` : 'mi'} />
         <Total label="Gym" value={String(load?.gymSessions ?? 0)} />
         <Total label="Strength" value={String(load?.strengthSessions ?? 0)} />
         <Total label="Time" value={hoursMinutes(load?.totalSec ?? 0)} />
@@ -438,7 +441,10 @@ export function WeekPlan({
   picks,
   busy,
   onSaving,
+  goalMiles,
 }: {
+  /** Set for a signed-in user with no plan: the week goal in miles, or 0 when there is none. Absent for the owner. */
+  goalMiles?: number;
   /** The gym days that the app suggests, by date. */
   picks?: GymPicks;
   week: OsWeekDay[];
@@ -616,6 +622,11 @@ export function WeekPlan({
                 </button>
               )}
             </div>
+          </>
+        ) : goalMiles !== undefined ? (
+          <>
+            <p style={{ margin: 0, fontSize: 19, lineHeight: 1.3, fontWeight: 700, ...nums }}>{goalMiles ? `Goal ${goalMiles} mi · ran ${ranMi.toFixed(1)} mi` : 'No plan yet'}</p>
+            <p style={{ margin: 0, color: T.muted, fontSize: 14 }}>Your plan is the next step. Until then, your week goal keeps you on track.</p>
           </>
         ) : (
           <>

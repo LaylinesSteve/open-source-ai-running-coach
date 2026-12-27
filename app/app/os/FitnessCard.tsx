@@ -245,7 +245,8 @@ function sessions(n: number): string {
   return `${n} ${n === 1 ? 'session' : 'sessions'}`;
 }
 
-export default function FitnessCard({ training }: { training: LoadSnapshot | null }) {
+/** account 'user': a signed-in user. The setup texts with env names are the owner's and do not show. */
+export default function FitnessCard({ training, account }: { training: LoadSnapshot | null; account?: 'user' }) {
   const ready = loadReady(training);
   const rawDays = training?.days;
   const days = Array.isArray(rawDays) ? rawDays.filter((d) => d && typeof d.date === 'string') : [];
@@ -300,8 +301,14 @@ export default function FitnessCard({ training }: { training: LoadSnapshot | nul
 
       {noThreshold && (
         <p style={{ margin: 0, padding: '10px 12px', borderRadius: T.radiusSm, background: T.orangeTint, fontSize: 14, lineHeight: 1.45, color: T.text }}>
-          No threshold heart rate is set, so no session can use heart rate. Set <code>OS_THRESHOLD_HR</code> (or <code>OS_MAX_HR</code>), or link Garmin so the
-          app can read your heart-rate zones.
+          {account === 'user' ? (
+            'No threshold heart rate is known yet, so these numbers come from the time and the kind of each session.'
+          ) : (
+            <>
+              No threshold heart rate is set, so no session can use heart rate. Set <code>OS_THRESHOLD_HR</code> (or <code>OS_MAX_HR</code>), or link Garmin so
+              the app can read your heart-rate zones.
+            </>
+          )}
         </p>
       )}
 
