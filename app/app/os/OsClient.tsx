@@ -26,7 +26,10 @@ import NotesCard from './NotesCard';
 import OsChat from './OsChat';
 import Tabs, { TABS_CSS, panelDomId, tabDomId, useHashView, type OsView, type TabId } from './Tabs';
 import TodayCard from './TodayCard';
+import { isUltraDistance } from '@/lib/ultra-training-prompt';
+import { PackingPanel, RaceCourseCard, ShareWeekCard } from './Extras';
 import PlanEdit from './PlanEdit';
+import { BuildPlanCard, TunePlanCard } from './PlanSetup';
 import WeekStrip, { WeekPlan } from './WeekStrip';
 import { gymPicks, lowDayReason } from '@/lib/gym-picks';
 import { postJson, runGymImport } from './gym-import';
@@ -126,6 +129,8 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
   const [planSyncing, setPlanSyncing] = useState(false);
   // One plan change at a time: the coach form and the miles form of a day lock each other and the sync.
   const [planEditing, setPlanEditing] = useState(false);
+  /** A request from "Tune your plan" for the coach form. */
+  const [planSeed, setPlanSeed] = useState<{ text: string; n: number } | undefined>(undefined);
   const [daySaving, setDaySaving] = useState(false);
   const planId = initial.plan?.id;
   const [importing, setImporting] = useState(false);
@@ -164,7 +169,10 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
   const started = useRef(false);
   const alive = useRef(true);
   // The view (a tab, or Connections) comes from the URL hash. It is "today" on the first render.
-  const [view, setView] = useHashView();
+  const [hashView, setView] = useHashView();
+  // The Packing tab is for a plan of an ultra. A link to it with another plan opens Today.
+  const ultra = !!initial.plan?.distance && isUltraDistance(initial.plan.distance);
+  const view = hashView === 'packing' && !ultra ? 'today' : hashView;
   // The tab to go back to from Connections.
   const lastTab = useRef<TabId>('today');
   const backButton = useRef<HTMLButtonElement>(null);
@@ -405,7 +413,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
   }
 
   /** The props of a tab's panel. Every panel stays mounted: a hidden one keeps its state and its requests. */
-  const PANEL_LAYOUT: Record<TabId, string> = { today: 'split', plan: 'split', trends: 'even', log: 'narrow', coach: 'narrow' };
+  const PANEL_LAYOUT: Record<TabId, string> = { today: 'split', plan: 'split', trends: 'even', log: 'narrow', coach: 'narrow', packing: 'narrow' };
   const panel = (id: TabId) => ({
     role: 'tabpanel',
     id: panelDomId(id),
@@ -475,7 +483,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
         )}
       </div>
 
-      <Tabs view={view} onSelect={setView} />
+      <Tabs view={view} onSelect={setView} hide={ultra ? [] : ['packing']} />
 
       <div className="os-main">
         <div {...panel('today')}>
@@ -505,14 +513,32 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
           <div className="os-col os-side os-side-card">
             <WeekStrip week={initial.week} load={week} today={initial.today} plan={initial.plan} intents={intents} goalMiles={initial.weekGoalMiles} />
           </div>
+          {/* Its own grid item, so the card is not a box inside the box of the week strip. */}
+          <div className="os-col os-share">
+            <ShareWeekCard load={week} goalText={initial.plan?.weekMiles ?? (initial.weekGoalMiles ? `${initial.weekGoalMiles} mi` : undefined)} raceName={initial.plan?.raceName} />
+          </div>
         </div>
 
         <div {...panel('plan')}>
           <WeekPlan goalMiles={initial.account === 'user' ? (initial.weekGoalMiles ?? 0) : undefined} week={initial.week} past={initial.pastWeeks} later={initial.planWeeks} picks={picks} busy={syncing || planSyncing || planEditing} onSaving={setDaySaving} today={initial.today} plan={initial.plan} intents={intents} />
-          {initial.plan && (
+          {initial.plan ? (
             <div className="os-col os-side">
-              <PlanEdit planId={initial.plan.id} today={today} busy={syncing || planSyncing || daySaving} onWorking={setPlanEditing} />
+              <PlanEdit planId={initial.plan.id} today={today} busy={syncing || planSyncing || daySaving} onWorking={setPlanEditing} seed={planSeed} />
+              <RaceCourseCard plan={initial.plan} active={view === 'plan'} />
+              {initial.planProfile && (
+                <TunePlanCard
+                  profile={initial.planProfile}
+                  busy={syncing || planSyncing || daySaving || planEditing}
+                  onAsk={(text) => setPlanSeed((old) => ({ text, n: (old?.n ?? 0) + 1 }))}
+                />
+              )}
             </div>
+          ) : (
+            initial.planOffer && (
+              <div className="os-col os-side">
+                <BuildPlanCard offer={initial.planOffer} today={today} busy={syncing} />
+              </div>
+            )
           )}
         </div>
 
@@ -524,6 +550,12 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
         <div {...panel('log')}>
           <LogList initial={initial.entries} today={initial.today} level={level} />
         </div>
+
+        {ultra && initial.plan && (
+          <div {...panel('packing')}>
+            <PackingPanel plan={initial.plan} />
+          </div>
+        )}
 
         <div {...panel('coach')}>
           {status.aiEnabled ? (

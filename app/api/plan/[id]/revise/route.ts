@@ -115,7 +115,7 @@ export async function POST(
   // it was first generated, so after a revision changes the length its "pre-plan baseline" covers the wrong weeks.
   let stravaSummary = plan.stravaSummaryText || '';
   let refreshedStravaSummary: string | undefined;
-  if (plan.stravaRefreshToken) {
+  if (plan.stravaRefreshToken || plan.ownerUserId) {
     try {
       const accessToken = await getAccessTokenForPlan(plan);
       if (accessToken) {

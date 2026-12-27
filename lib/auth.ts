@@ -90,15 +90,34 @@ export function isPrivatePlan(planId: string): boolean {
     .includes(planId);
 }
 
+/**
+ * Who can open a plan:
+ * - a plan in GARMIN_PLAN_IDS: the passkey only;
+ * - a plan of an Athlete OS user (ownerUserId): that signed-in user, or the passkey;
+ * - every other plan: anyone with its link, as before accounts.
+ */
 export async function canAccessPlan(planId: string): Promise<boolean> {
-  return !isPrivatePlan(planId) || (await hasAccess());
+  if (isPrivatePlan(planId)) return hasAccess();
+  const { getPlan } = await import('@/lib/store');
+  let owner: string | undefined;
+  try {
+    owner = (await getPlan(planId))?.ownerUserId;
+  } catch {
+    // The owner is unknown, so the plan stays closed to everyone but the passkey.
+    return hasAccess();
+  }
+  if (!owner) return true;
+  if (await hasAccess()) return true;
+  const { getSessionUser, signupOpen } = await import('@/lib/users');
+  const user = signupOpen() ? await getSessionUser() : null;
+  return !!user && user.id === owner;
 }
 
 /** For API routes: a 401 response when this plan needs the passkey and the request lacks it. */
 export async function requirePlanAccess(planId: string): Promise<NextResponse | null> {
   if (await canAccessPlan(planId)) return null;
   return NextResponse.json(
-    { error: 'Your session has expired. Reload the page and enter your passkey.' },
+    { error: 'Your session has expired. Reload the page and sign in again.' },
     { status: 401 }
   );
 }

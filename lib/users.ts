@@ -136,6 +136,12 @@ export async function upsertStravaUser(
   return record;
 }
 
+/** Links a plan to the user. */
+export async function setUserPlanId(userId: string, planId: string): Promise<void> {
+  const user = await getUser(userId);
+  if (user) await saveUser({ ...user, planId });
+}
+
 /** Sets the zone of the user when the browser gives a valid one that differs. */
 export async function setUserTimeZone(user: UserRecord, timeZone: unknown): Promise<UserRecord> {
   const zone = validZone(timeZone);

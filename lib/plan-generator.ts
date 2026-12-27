@@ -161,7 +161,16 @@ export function planWeeksToHtml(
   const endDate = weeks[numWeeks - 1]?.range?.split('–')[1] || raceDateFormatted;
   const distanceLabel = distance || 'Marathon';
 
-  const escapeHtml = (s: string) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const escapeHtml = (s: string) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  // Every value from a person goes through escapeHtml: the page prints this HTML as it is.
+  // The race link is written only when it is a real http(s) address.
+  let safeUrl = '';
+  try {
+    const parsed = new URL(String(raceUrl || ''));
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') safeUrl = parsed.href;
+  } catch {
+    safeUrl = '';
+  }
 
   const gridCols = Math.min(numWeeks, 52);
 
@@ -190,7 +199,7 @@ export function planWeeksToHtml(
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${raceName} · ${raceDateFormatted}</title>
+  <title>${escapeHtml(raceName)} · ${escapeHtml(raceDateFormatted)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -247,11 +256,11 @@ export function planWeeksToHtml(
 </head>
 <body>
   <header class="hero">
-    <h1 class="font-display">${distanceLabel}</h1>
+    <h1 class="font-display">${escapeHtml(distanceLabel)}</h1>
     <p class="sub">Trail</p>
     <p class="date font-display">${raceDateFormatted}</p>
-    <p class="weeks">${numWeeks} Week${numWeeks === 1 ? '' : 's'} · ${startDate} → ${endDate}</p>
-    ${raceUrl ? `<a href="${raceUrl}" target="_blank" rel="noopener">Race info</a>` : ''}
+    <p class="weeks">${numWeeks} Week${numWeeks === 1 ? '' : 's'} · ${escapeHtml(startDate)} → ${escapeHtml(endDate)}</p>
+    ${safeUrl ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener">Race info</a>` : ''}
   </header>
   <section class="progress-section" id="progress">
     <p class="section-label">Weekly mileage</p>
@@ -269,7 +278,7 @@ export function planWeeksToHtml(
   </section>
   <section class="cta-section">
     <p class="section-label">Race day</p>
-    <h2 class="section-title font-display">${raceName}</h2>
+    <h2 class="section-title font-display">${escapeHtml(raceName)}</h2>
     <p class="date-big font-display">${raceDateFormatted}</p>
     <p style="color: var(--text-muted);">Save this page. You’ve got this.</p>
   </section>

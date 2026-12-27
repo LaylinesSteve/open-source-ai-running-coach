@@ -111,7 +111,10 @@ export default function PlanEdit({
   today,
   busy,
   onWorking,
+  seed,
 }: {
+  /** A request from another card ("Tune your plan"). A new 'n' puts the text in the field and asks the coach. */
+  seed?: { text: string; n: number };
   planId: string;
   today: string;
   busy?: boolean;
@@ -137,16 +140,37 @@ export default function PlanEdit({
   // When the preview goes (Apply, Discard, an expired preview), the focus goes back to the request field.
   const hadPreview = useRef(false);
   useEffect(() => {
-    if (preview) previewTitle.current?.focus();
+    // The focus moves only when the user is not in another form (a field of "Tune your plan").
+    const active = document.activeElement;
+    const elsewhere = active instanceof HTMLElement && active !== document.body && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && active !== field.current;
+    if (preview && !elsewhere) previewTitle.current?.focus();
     else if (hadPreview.current) field.current?.focus();
     hadPreview.current = !!preview;
   }, [preview]);
 
   const off = !!working || !!busy;
 
-  async function submit(e: React.FormEvent) {
+  function submit(e: React.FormEvent) {
     e.preventDefault();
-    const text = request.trim();
+    void ask(request);
+  }
+
+  // A request from another card: the text goes in the field, then the coach gets it, as with the button.
+  const seenSeed = useRef(seed?.n ?? 0);
+  useEffect(() => {
+    if (!seed || seed.n === seenSeed.current) return;
+    // The seed waits while the form works or while a preview waits for Apply or Discard: a new request would
+    // replace that preview. It runs when the form is free again.
+    if (off || preview) return;
+    seenSeed.current = seed.n;
+    setRequest(seed.text);
+    void ask(seed.text);
+    // 'ask' reads the state of this render: the effect runs for a new seed and when the form becomes free.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seed, off, preview]);
+
+  async function ask(raw: string) {
+    const text = raw.trim();
     if (!text || off) return;
     setError('');
     setDone(null);
