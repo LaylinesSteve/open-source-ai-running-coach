@@ -6,7 +6,8 @@ import { T, buttonPrimary, card, cardTitle } from './theme';
 
 const PRESETS = ['Sum up my week', 'How do I fit my long run around class?', 'Should I run before or after class today?'];
 
-export default function OsChat({ initial, today }: { initial: OsChatMessage[]; today: string }) {
+/** 'active': the Coach tab is the open tab. A hidden list has no height, so it cannot scroll before that. */
+export default function OsChat({ initial, today, active = true }: { initial: OsChatMessage[]; today: string; active?: boolean }) {
   const [seen, setSeen] = useState(initial);
   const [thread, setThread] = useState(initial);
   const [draft, setDraft] = useState('');
@@ -14,6 +15,7 @@ export default function OsChat({ initial, today }: { initial: OsChatMessage[]; t
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const endRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
 
   // The server copy is the saved thread, so a new snapshot replaces the local one.
   if (seen !== initial) {
@@ -25,6 +27,12 @@ export default function OsChat({ initial, today }: { initial: OsChatMessage[]; t
     const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (pending) endRef.current?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
   }, [pending, thread.length]);
+
+  // The list opens at its newest message: when the tab opens and when the thread changes. Only the list moves, not the page.
+  useEffect(() => {
+    const list = listRef.current;
+    if (active && list) list.scrollTop = list.scrollHeight;
+  }, [active, thread.length]);
 
   async function send(text: string) {
     const message = text.trim().slice(0, OS_VIEW.messageMax);
@@ -122,7 +130,7 @@ export default function OsChat({ initial, today }: { initial: OsChatMessage[]; t
       </div>
 
       {(thread.length > 0 || pending) && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 420, overflowY: 'auto' }}>
+        <div ref={listRef} style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 420, overflowY: 'auto' }}>
           {thread.map((m, i) => (
             <div key={`${m.at}-${i}`} style={bubble(m.role)}>
               <span style={who}>{m.role === 'user' ? 'You' : 'Coach'}</span>

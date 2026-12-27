@@ -17,6 +17,7 @@ import {
   getStravaEntriesBetween,
 } from '@/lib/os-store';
 import { ownerPlanId } from '@/lib/os-strava';
+import { parseWeeklyMilesRange } from '@/lib/plan-progress';
 import {
   EMPTY_GYM_STATE,
   OS_DATE_RE,
@@ -239,7 +240,19 @@ function planView(
   if (plan.distance) info.distance = plan.distance;
   if (week?.miles) info.weekMiles = week.miles;
   if (week?.phase) info.weekPhase = week.phase;
+  const band = goalBand(week?.miles);
+  if (band) {
+    info.weekGoalMin = band.min;
+    info.weekGoalMid = band.mid;
+  }
+  if (week?.raceWeek) info.weekRace = true;
   return { info, planned, gymDates };
+}
+
+/** The goal of a week as numbers: "30–34 mi" gives min 30 and mid 32. null when the text has no miles. */
+function goalBand(miles: unknown): { min: number; mid: number } | null {
+  const band = typeof miles === 'string' ? parseWeeklyMilesRange(miles) : null;
+  return band && band.max > 0 ? { min: band.min, mid: (band.min + band.max) / 2 } : null;
 }
 
 /** Most past weeks that the Plan tab can page back through. */
@@ -284,6 +297,12 @@ function otherPlanWeeks(plan: PlanRecord | null, today: string): { past: OsPlanW
     };
     if (week?.miles) item.miles = week.miles;
     if (week?.phase) item.phase = week.phase;
+    const band = goalBand(week?.miles);
+    if (band) {
+      item.goalMin = band.min;
+      item.goalMid = band.mid;
+    }
+    if (week?.raceWeek) item.raceWeek = true;
     out.push(item);
   }
   return { past: out.filter((w) => w.num < weekNum), later: out.filter((w) => w.num > weekNum) };
