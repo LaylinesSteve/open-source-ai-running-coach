@@ -1,6 +1,6 @@
 /**
  * A sample of the Athlete OS Today page for the homepage. All values are made up.
- * It shows only parts that a new account has: the notes, the week goal and the fitness numbers.
+ * It shows the main parts of the real page: the notes, the miles of the week and the fitness numbers.
  */
 import { T, card, cardTitle, eyebrow } from '@/app/app/os/theme';
 

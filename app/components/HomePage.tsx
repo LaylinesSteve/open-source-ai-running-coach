@@ -63,7 +63,7 @@ const STEPS = [
   },
   {
     title: 'Show up for today',
-    body: 'Pick a weekly mileage you can hold. Then open one page each morning for what to run, how to fuel and what to watch for.',
+    body: 'Set your race and build a plan that fits your week. Then open one page each morning for what to run, how to fuel and what to watch for.',
   },
 ];
 

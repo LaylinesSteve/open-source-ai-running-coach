@@ -3,7 +3,7 @@
 import { T, buttonPrimary } from '../theme';
 
 const POINTS = [
-  { color: T.orange, text: 'A weekly mileage goal you can really hold' },
+  { color: T.orange, text: 'A plan that fits the week you really have' },
   { color: T.green, text: 'One page a day: what to run, how to fuel, when to back off' },
   { color: T.text, text: 'A coach that reads your training before it talks' },
 ];
