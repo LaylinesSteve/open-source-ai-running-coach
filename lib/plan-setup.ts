@@ -38,6 +38,7 @@ export type PlanSetupKey = keyof PlanSetupFields;
 export const GENDERS = ['Female', 'Male', 'Non-binary', 'Other'] as const;
 export const GOALS = [
   'Finish strong / have fun',
+  'First ultra',
   'First marathon',
   'PR / time goal',
   'Qualify for longer race',
@@ -98,7 +99,7 @@ export const EMPTY_PLAN_SETUP: PlanSetupFields = {
   raceName: '',
   raceDate: '',
   planWeeks: '',
-  distance: 'Marathon',
+  distance: '50K',
   raceUrl: '',
   raceMiles: '',
   goal: '',

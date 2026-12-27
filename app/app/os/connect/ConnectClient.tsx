@@ -243,7 +243,7 @@ export default function ConnectClient() {
       <div style={{ boxSizing: 'border-box', maxWidth: T.column, margin: '0 auto', padding: '24px 20px 40px', display: 'flex', flexDirection: 'column', gap: 18, fontSize: 15, lineHeight: 1.5 }}>
         {/* A full page load, so /app/os reads the stored token again. */}
         <a href="/app/os" style={home}>
-          ← Fitness OS
+          ← Athlete OS
         </a>
         <h1 style={{ margin: 0, fontFamily: T.display, fontSize: 44, lineHeight: 1, letterSpacing: '0.02em', fontWeight: 400, color: T.text }}>CONNECT STREAMFIT</h1>
 
@@ -296,9 +296,9 @@ export default function ConnectClient() {
               </button>
             )}
             <a href="/app/os" style={{ ...primary, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>
-              Open Fitness OS
+              Open Athlete OS
             </a>
-            {importing && <p style={small}>You can open Fitness OS now. The import saves its progress, and the Import gym history button there continues it.</p>}
+            {importing && <p style={small}>You can open Athlete OS now. The import saves its progress, and the Import gym history button there continues it.</p>}
           </section>
         )}
 

@@ -37,7 +37,7 @@ function FormContent() {
   const [raceUrl, setRaceUrl] = useState('');
   const [raceName, setRaceName] = useState('');
   const [raceDate, setRaceDate] = useState('');
-  const [distance, setDistance] = useState('Marathon');
+  const [distance, setDistance] = useState('50K');
   // Blank means automatic: from this week through race week.
   const [planWeeks, setPlanWeeks] = useState('');
   const [goal, setGoal] = useState('');
@@ -182,9 +182,9 @@ function FormContent() {
           age: age.trim() ? parseInt(age, 10) : undefined,
           gender: gender.trim() || undefined,
           raceUrl: raceUrl.trim(),
-          raceName: raceName.trim() || 'Marathon',
+          raceName: raceName.trim() || distance || '50K',
           raceDate: raceDate.trim(),
-          distance: distance || 'Marathon',
+          distance: distance || '50K',
           weeks: clampPlanWeeks(Number.isFinite(typedWeeks) ? typedWeeks : autoWeeks),
           goal: goal.trim() || undefined,
           targetTime: targetTime.trim() || undefined,
@@ -271,7 +271,7 @@ function FormContent() {
     >
       <div style={{ width: '100%', maxWidth: 420 }}>
         <h1 style={{ fontSize: '1.5rem', fontWeight: 600, marginBottom: 8 }}>
-          Your race plan
+          Your ultra plan
         </h1>
         <p style={{ color: '#737373', fontSize: '0.9rem', marginBottom: 24 }}>
           We’ll build a plan from your race date—by default from this week through race week—and tailor it to your distance.
@@ -369,7 +369,7 @@ function FormContent() {
             value={raceName}
             maxLength={account ? PLAN_TEXT_LIMITS.raceName : undefined}
             onChange={(e) => setRaceName(e.target.value)}
-            placeholder="e.g. Boston Marathon"
+            placeholder="e.g. Ice Age Trail 50"
             style={{
               width: '100%',
               padding: '12px 16px',
