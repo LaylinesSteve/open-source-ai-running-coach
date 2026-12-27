@@ -3,8 +3,8 @@
 import { T, buttonPrimary } from '../theme';
 
 const POINTS = [
-  { color: T.orange, text: 'A plan that fits the week you really have' },
-  { color: T.green, text: 'Gym days picked around your long run' },
+  { color: T.orange, text: 'A weekly mileage goal you can really hold' },
+  { color: T.green, text: 'One page a day: what to run, how to fuel, when to back off' },
   { color: T.text, text: 'A coach that reads your training before it talks' },
 ];
 
@@ -23,7 +23,7 @@ export default function WelcomeClient({ error }: { error?: string }) {
     <main style={{ minHeight: '100dvh', background: T.bg, color: T.text, fontFamily: T.body, fontSize: 15, lineHeight: 1.5 }}>
       <div style={{ maxWidth: T.column, minHeight: '100dvh', margin: '0 auto', padding: '56px 24px 28px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 22 }}>
         <span style={{ fontFamily: T.display, fontSize: 22, letterSpacing: '0.08em', color: T.orangeText }}>ATHLETE OS</span>
-        <h1 style={{ margin: 0, fontFamily: T.display, fontWeight: 400, fontSize: 60, lineHeight: 0.95, letterSpacing: '0.01em' }}>YOUR RUNS, LIFTS AND RECOVERY. ONE PAGE.</h1>
+        <h1 style={{ margin: 0, fontFamily: T.display, fontWeight: 400, fontSize: 60, lineHeight: 0.95, letterSpacing: '0.01em' }}>YOUR FIRST ULTRA STARTS WITH TODAY.</h1>
         <p style={{ margin: 0, color: T.muted, fontSize: 16 }}>Connect once. In about 10 seconds, see what your training says about you.</p>
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
           {POINTS.map((p) => (

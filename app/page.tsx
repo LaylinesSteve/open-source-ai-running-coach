@@ -1,24 +1,27 @@
 import type { Metadata } from 'next';
-import HomePage from '@/app/app/page';
+import { connection } from 'next/server';
+import HomePage from '@/app/components/HomePage';
+import { signupOpen } from '@/lib/users';
 
 export const metadata: Metadata = {
-  title: 'Open Running Coach | Free AI Training Plans with Strava',
+  title: 'Athlete OS | Train for your first ultramarathon',
   description:
-    'Free, open source running coach. Get personalized training plans from your goal, your date, and Strava. Create your plan for any distance—5K, marathon, or ultra. No cost, open source.',
+    'Free, open source training for new ultra runners. Athlete OS turns your Strava runs into one clear page each day, with ultra plans, 3D race courses and packing lists.',
   keywords: [
-    'open source',
-    'free running coach',
-    'running coach',
-    'training plan',
+    'first ultramarathon',
+    'ultra running for beginners',
+    'ultramarathon training plan',
+    '50K training plan',
+    '50 mile training plan',
+    'trail running',
     'Strava',
-    'marathon training',
-    '5K training',
-    'ultra running',
+    'free running coach',
+    'open source',
   ],
   openGraph: {
-    title: 'Open Running Coach | Free AI Training Plans with Strava',
+    title: 'Athlete OS | Train for your first ultramarathon',
     description:
-      'Free, open source running coach. Personalized training plans from your goal, your date, and Strava. Any distance—5K to ultra.',
+      'Your Strava runs, turned into one clear page each day. Free, open source training for new ultra runners.',
     url: '/',
     siteName: 'Open Running Coach',
     images: [{ url: '/meta-image.png', width: 1200, height: 630, alt: 'Open Running Coach' }],
@@ -27,13 +30,15 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Open Running Coach | Free AI Training Plans with Strava',
+    title: 'Athlete OS | Train for your first ultramarathon',
     description:
-      'Free, open source running coach. Personalized plans from your goal and Strava. 5K to ultra.',
+      'Your Strava runs, turned into one clear page each day. Free, open source training for new ultra runners.',
     images: ['/meta-image.png'],
   },
 };
 
-export default function Page() {
-  return <HomePage />;
+export default async function Page() {
+  // OS_SIGNUP is read for each request, not at build time.
+  await connection();
+  return <HomePage signupOpen={signupOpen()} />;
 }

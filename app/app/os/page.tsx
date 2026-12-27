@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   robots: { index: false },
   // "Add to Home Screen" on a phone installs this page as an app: its own icon, its own name, no address bar.
   manifest: '/os/manifest.webmanifest',
-  appleWebApp: { capable: true, title: 'Fitness OS', statusBarStyle: 'default' },
+  appleWebApp: { capable: true, title: 'Athlete OS', statusBarStyle: 'default' },
   // The browser tab shows the icon of the installed app, not the icon of the site.
   icons: {
     icon: [
