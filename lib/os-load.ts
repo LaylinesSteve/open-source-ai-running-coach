@@ -8,7 +8,8 @@ import { fetchHeartRateZones } from '@/lib/garmin';
 import { buildLoadSnapshot } from '@/lib/load-model';
 import { LOAD, LOAD_KEYS, type LoadSnapshot, type StoredThreshold, type ThresholdSource } from '@/lib/load-types';
 import type { GymLevel, TrainingEntry } from '@/lib/os-types';
-import { isOwnerActor, osKey, ownerEnv } from '@/lib/os-actor';
+import { osKey, ownerEnv } from '@/lib/os-actor';
+import { dropIfDisconnected, recoveryConfigured } from '@/lib/os-recovery';
 import { getJson, setJson } from '@/lib/store';
 import { addDaysYmd } from '@/lib/training-log';
 
@@ -25,7 +26,8 @@ const ENV_THRESHOLD = { min: 100, max: 210 } as const;
 /** Limits of a stored or computed heart rate. */
 const HR = { min: 100, max: 220 } as const;
 
-let lastFailAtMs = 0;
+/** The time of the last failed read of the zones, for each actor: one athlete's failure does not delay another's read. */
+const lastFailAt = new Map<string, number>();
 
 function wholeEnv(name: string, min: number, max: number): number | undefined {
   // OS_THRESHOLD_HR and OS_MAX_HR are the owner's heart rates.
@@ -61,7 +63,7 @@ async function garminZones(): Promise<StoredThreshold | null> {
   }
   const age = stored ? Date.now() - Date.parse(stored.fetchedAt) : Infinity;
   const fresh = Number.isFinite(age) && age >= 0 && age < REFRESH_MS;
-  if (fresh || !isOwnerActor() || !process.env.GARMIN_PERSONAL_API_KEY?.trim() || Date.now() - lastFailAtMs < RETRY_MS) return stored;
+  if (fresh || !recoveryConfigured() || Date.now() - (lastFailAt.get(osKey('zones')) ?? 0) < RETRY_MS) return stored;
 
   try {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -83,9 +85,11 @@ async function garminZones(): Promise<StoredThreshold | null> {
       if (maxHr !== undefined) next.maxHr = maxHr;
     }
     await setJson(osKey(LOAD_KEYS.threshold), next, STORE_TTL_SEC);
+    await dropIfDisconnected(osKey(LOAD_KEYS.threshold));
     return next;
   } catch {
-    lastFailAtMs = Date.now();
+    if (lastFailAt.size > 500) lastFailAt.clear();
+    lastFailAt.set(osKey('zones'), Date.now());
     return stored;
   }
 }

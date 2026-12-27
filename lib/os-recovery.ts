@@ -12,8 +12,8 @@ import {
   type RecoverySources,
   type RecoveryStore,
 } from '@/lib/recovery-types';
-import { isOwnerActor, osKey } from '@/lib/os-actor';
-import { getJson, setJson } from '@/lib/store';
+import { currentActor, osKey } from '@/lib/os-actor';
+import { deleteKeys, getJson, setJson } from '@/lib/store';
 
 const STORE_TTL_SEC = 365 * 24 * 60 * 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -22,8 +22,9 @@ const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TREND_DAYS = 7;
 
 export function recoveryConfigured(): boolean {
-  // The Garmin key in env is the owner's watch. No other actor has recovery data from it.
-  return isOwnerActor() && Boolean(process.env.GARMIN_PERSONAL_API_KEY?.trim());
+  // The Garmin key in env is the owner's watch. A user has recovery data only from a key of their own.
+  const actor = currentActor();
+  return actor.kind === 'owner' ? Boolean(process.env.GARMIN_PERSONAL_API_KEY?.trim()) : Boolean(actor.garminKey);
 }
 
 function shift(ymd: string, days: number): string {
@@ -79,6 +80,17 @@ function syncWindowDays(stored: RecoveryDay[], today: string): number {
   return Math.min(RECOVERY_LIMITS.firstWindowDays, Math.max(RECOVERY_LIMITS.refreshDays, sinceNewest));
 }
 
+/**
+ * A sync can end after the user disconnected the watch or replaced the key: it started with the old key.
+ * Its write is then removed, so health data does not come back after a disconnect.
+ */
+export async function dropIfDisconnected(key: string): Promise<void> {
+  const actor = currentActor();
+  if (actor.kind !== 'user') return;
+  const { getUserGarminKey } = await import('@/lib/users');
+  if ((await getUserGarminKey(actor.userId)) !== actor.garminKey) await deleteKeys(key);
+}
+
 /** Read Garmin and save the days. Never throws: an error is stored as lastError. */
 export async function syncRecovery(today: string): Promise<{ ok: boolean; days: number; error?: string }> {
   if (!recoveryConfigured()) return { ok: false, days: 0, error: 'Garmin is not set up.' };
@@ -102,11 +114,13 @@ export async function syncRecovery(today: string): Promise<{ ok: boolean; days: 
       { days, lastSyncAt: new Date().toISOString(), sources } satisfies RecoveryStore,
       STORE_TTL_SEC
     );
+    await dropIfDisconnected(osKey(RECOVERY_KEYS.days));
     return { ok: true, days: fresh.length };
   } catch (e) {
     // Garmin messages have a status code and a path, never the key or the token.
     const error = (e instanceof Error && e.message ? e.message : 'Garmin sync failed.').slice(0, 200);
     await setJson(osKey(RECOVERY_KEYS.days), { ...store, lastError: error, sources } satisfies RecoveryStore, STORE_TTL_SEC).catch(() => {});
+    await dropIfDisconnected(osKey(RECOVERY_KEYS.days)).catch(() => {});
     return { ok: false, days: 0, error };
   }
 }
