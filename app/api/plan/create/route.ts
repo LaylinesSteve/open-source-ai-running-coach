@@ -1,7 +1,70 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { setPlan } from '@/lib/store';
+import { trainingFindings } from '@/lib/findings';
+import { aiBudgetLeft, resolveOsActor } from '@/lib/os-access';
+import { runAsActor } from '@/lib/os-actor';
+import { loadLogEntries, osToday } from '@/lib/os-data';
+import { getOnboard } from '@/lib/os-onboard';
+import { DISTANCES } from '@/lib/plan-setup';
+import { hasStore, setPlan, type PlanRecord } from '@/lib/store';
+import { addDaysYmd } from '@/lib/training-log';
+import { buildUserPlan, currentUserPlan, newUserPlanId, setupFromOnboard, withPlanBuildSlot } from '@/lib/user-plan';
+import type { UserRecord } from '@/lib/users';
 import { clampPlanWeeks, getDefaultWeeksForDistance } from '@/lib/race-distances';
 import { randomUUID } from 'crypto';
+
+export const dynamic = 'force-dynamic';
+
+/**
+ * What the form needs to know about the caller. A signed-in Athlete OS user gets their onboarding answers as form
+ * fields, and the name of the plan that a new plan replaces. Every other caller, the owner too, gets account: null.
+ */
+export async function GET() {
+  const who = hasStore() ? await resolveOsActor() : null;
+  const user = who?.actor.kind === 'user' ? who.user : undefined;
+  if (!who || !user) return NextResponse.json({ account: null });
+  return runAsActor(who.actor, async () => {
+    const today = await osToday();
+    const [onboard, entries, plan] = await Promise.all([
+      getOnboard(),
+      loadLogEntries(addDaysYmd(today, -70), today).catch(() => []),
+      currentUserPlan(user),
+    ]);
+    return NextResponse.json({
+      account: 'user',
+      fields: setupFromOnboard(user, onboard, trainingFindings(entries, today).avgWeekMiles),
+      ...(plan ? { currentPlan: plan.raceName } : {}),
+    });
+  });
+}
+
+/**
+ * A plan from the form of a signed-in user: built now and linked to their account.
+ * The id and the owner are set here, never read from the request.
+ */
+async function createForUser(user: UserRecord, plan: PlanRecord, replace: boolean): Promise<Response> {
+  if (!DISTANCES.includes(plan.distance ?? '')) return NextResponse.json({ error: 'Pick a race distance from the list.' }, { status: 400 });
+  if (plan.raceDate <= (await osToday())) return NextResponse.json({ error: 'The race date must be after today.' }, { status: 400 });
+  const current = await currentUserPlan(user);
+  // The form says which plan goes away before it sends replacePlan. An old tab does not know about a newer plan.
+  if (current && !replace) {
+    return NextResponse.json(
+      { error: `You already have a plan for ${current.raceName}. Submit again to replace it.`, code: 'has_plan', currentPlan: current.raceName },
+      { status: 409 }
+    );
+  }
+  const useAi = !!process.env.GEMINI_API_KEY && (await aiBudgetLeft());
+  // The text goes to the coach, so it has a limit for an account.
+  const short = Object.fromEntries(
+    Object.entries(plan).map(([key, value]) => [key, typeof value === 'string' ? value.slice(0, key === 'additionalInfo' ? 1000 : 300) : value])
+  ) as unknown as PlanRecord;
+  const result = await buildUserPlan(
+    user,
+    { ...short, id: newUserPlanId(), ownerUserId: user.id, firstName: plan.firstName ?? user.firstName, lastName: plan.lastName ?? user.lastName },
+    { useAi, replaces: current?.id }
+  );
+  if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+  return NextResponse.json({ planId: result.planId, account: 'user' });
+}
 
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}));
@@ -46,7 +109,7 @@ export async function POST(request: NextRequest) {
     if (Number.isFinite(parsed)) weeks = clampPlanWeeks(parsed);
   }
   const id = randomUUID().slice(0, 8);
-  await setPlan({
+  const plan: PlanRecord = {
     id,
     raceUrl: raceUrl || '',
     raceName,
@@ -71,7 +134,16 @@ export async function POST(request: NextRequest) {
     trailVsRoad,
     runThisDistanceBefore,
     createdAt: new Date().toISOString(),
-  });
+  };
+
+  // The owner (the passkey) and a visitor with no account keep the open plan with a link.
+  const who = hasStore() ? await resolveOsActor() : null;
+  const user = who?.actor.kind === 'user' ? who.user : undefined;
+  if (who && user) {
+    return runAsActor(who.actor, () => withPlanBuildSlot(() => createForUser(user, plan, body.replacePlan === true)));
+  }
+
+  await setPlan(plan);
 
   return NextResponse.json({ planId: id });
 }

@@ -3,7 +3,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { cookies } from 'next/headers';
 import { openToken, sealToken } from '@/lib/garmin-oauth';
 import { USER_ID_RE, type OsActor } from '@/lib/os-actor';
-import { countAttempt, deleteKeys, getJson, setJson } from '@/lib/store';
+import { countAttempt, deleteKeys, getJson, getPlan, setJson } from '@/lib/store';
 import { refreshStravaToken, type StravaAthleteProfile } from '@/lib/strava';
 
 /**
@@ -136,8 +136,9 @@ export async function upsertStravaUser(
   return record;
 }
 
-/** Links a plan to the user. */
+/** Links a plan to the user. The plan must be a stored plan of this user: another plan is an error. */
 export async function setUserPlanId(userId: string, planId: string): Promise<void> {
+  if ((await getPlan(planId))?.ownerUserId !== userId) throw new Error('This plan does not belong to the user');
   const user = await getUser(userId);
   if (user) await saveUser({ ...user, planId });
 }

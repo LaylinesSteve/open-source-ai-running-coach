@@ -1,8 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { ONBOARD_DISTANCES, type OnboardGoal } from '@/lib/onboard-types';
+import { planDistance } from '@/lib/plan-distance';
 import { PLAN_FIT_FIELDS, type OsPlanProfile } from '@/lib/os-types';
 import { DAYS, SURFACES, TIMES_OF_DAY } from '@/lib/plan-setup';
 import { postJson } from './gym-import';
@@ -35,6 +37,9 @@ function Field({ id, name, children }: { id: string; name: string; children: Rea
   );
 }
 
+/** The DOM id of the card, so the "Build my plan" buttons can go to it. */
+export const BUILD_PLAN_ID = 'os-build-plan';
+
 /** A plan for a user who has none: the race distance from the setup, with an optional race name and date. */
 export function BuildPlanCard({ offer, today, busy }: { offer: { distance?: string; ultraMiles?: number }; today: string; busy?: boolean }) {
   const start = ONBOARD_DISTANCES.find((d) => d === offer.distance || (d === 'Half' && offer.distance === 'Half Marathon')) ?? (offer.distance ? 'Ultra' : 'Half');
@@ -47,6 +52,9 @@ export function BuildPlanCard({ offer, today, busy }: { offer: { distance?: stri
 
   const ultraMiles = parseFloat(ultra.replace(',', '.'));
   const ultraOk = distance !== 'Ultra' || (ultraMiles > 26.2 && ultraMiles <= 250);
+
+  // The full form takes the distance of this card. The rest of the answers come from the server.
+  const formDistance = planDistance({ type: 'race', distance, ...(distance === 'Ultra' && ultraOk ? { ultraMiles } : {}) });
 
   async function build() {
     if (working || busy || !ultraOk) return;
@@ -72,7 +80,7 @@ export function BuildPlanCard({ offer, today, busy }: { offer: { distance?: stri
   }
 
   return (
-    <section style={{ ...card, display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <section id={BUILD_PLAN_ID} tabIndex={-1} aria-label="Build my plan" style={{ ...card, display: 'flex', flexDirection: 'column', gap: 14, scrollMarginTop: 16, outline: 'none' }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <h2 style={cardTitle}>BUILD MY PLAN</h2>
         <p style={muted}>Your coach builds it from your Strava history and your answers. It takes up to a minute.</p>
@@ -105,6 +113,14 @@ export function BuildPlanCard({ offer, today, busy }: { offer: { distance?: stri
       <button type="button" className="os-btn" onClick={() => void build()} disabled={working || !!busy || !ultraOk} style={{ ...buttonPrimary, opacity: working || busy || !ultraOk ? 0.6 : 1 }}>
         {working ? 'Building your plan…' : 'Build my plan'}
       </button>
+      {!working && (
+        <Link
+          href={`/app/form${formDistance ? `?distance=${encodeURIComponent(formDistance)}` : ''}`}
+          style={{ display: 'inline-flex', alignItems: 'center', alignSelf: 'flex-start', minHeight: T.tap, color: T.orangeText, fontSize: 14, fontWeight: 600, textUnderlineOffset: 3 }}
+        >
+          Add more detail in the full form
+        </Link>
+      )}
       {working && (
         <p role="status" style={muted}>
           Your coach reads your runs and writes each week. Keep this page open.
