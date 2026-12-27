@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Sample previews for the home page tool cards. They never show a real runner's data:
+ * Sample previews for the home page tool cards. The numbers never come from a real runner:
  * the plan is the sample plan the card links to, and the week is the demo week from weekly-data.
  */
 import dynamic from 'next/dynamic';
@@ -13,7 +13,6 @@ import { controlStyle, getSkin, SKIN_DECO_KEYFRAMES, SKIN_FONT_HREF, type SkinId
 const WeeklySkinDeco = dynamic(() => import('@/app/components/WeeklySkinDeco'), { ssr: false });
 
 const ORANGE = '#e85d04';
-const BLUE = '#3987e5';
 const GREEN = '#22c55e';
 const SURFACE = '#141414';
 const INK = '#f5f5f5';
@@ -134,73 +133,6 @@ function Bars({ bars, color }: { bars: Bar[]; color: string }) {
           <div key={bar.id} style={{ ...column, justifyContent: 'center' }}>
             <span style={{ ...smallText, whiteSpace: 'nowrap' }}>{bar.tick}</span>
           </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function TrendLine({ values, unit, color, ticks }: { values: number[]; unit: string; color: string; ticks: [string, string] }) {
-  const min = Math.min(...values);
-  const span = Math.max(...values) - min;
-  const points = values.map((value, i) => ({
-    x: 2 + (i / (values.length - 1)) * 95,
-    y: 76 - ((value - min) / span) * 54,
-  }));
-  const line = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ');
-  const first = points[0];
-  const last = points[points.length - 1];
-  const valueLabel = { ...smallText, position: 'absolute', color: INK, whiteSpace: 'nowrap' } as const;
-  return (
-    <div>
-      <div style={{ position: 'relative', height: PLOT_HEIGHT + LABEL_SPACE, borderBottom: BASELINE }}>
-        <svg
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' }}
-        >
-          <defs>
-            <linearGradient id="tool-card-trend-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={color} stopOpacity="0.28" />
-              <stop offset="100%" stopColor={color} stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <path d={`${line} L${last.x},100 L${first.x},100 Z`} fill="url(#tool-card-trend-fill)" />
-          <path
-            d={line}
-            fill="none"
-            stroke={color}
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-          />
-        </svg>
-        <span
-          style={{
-            position: 'absolute',
-            left: `${last.x}%`,
-            top: `${last.y}%`,
-            width: 10,
-            height: 10,
-            borderRadius: '50%',
-            background: color,
-            boxShadow: `0 0 0 2px ${SURFACE}`,
-            transform: 'translate(-50%, -50%)',
-          }}
-        />
-        <span style={{ ...valueLabel, left: 0, top: `calc(${first.y}% - 22px)` }}>
-          {values[0]} {unit}
-        </span>
-        <span style={{ ...valueLabel, right: 0, top: `calc(${last.y}% - 26px)` }}>
-          {values[values.length - 1]} {unit}
-        </span>
-      </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
-        {ticks.map((tick) => (
-          <span key={tick} style={smallText}>
-            {tick}
-          </span>
         ))}
       </div>
     </div>
@@ -481,9 +413,6 @@ export function WeekVisual() {
   );
 }
 
-/** Made up for the preview, not a real runner's data. */
-const SAMPLE_GROUND_CONTACT = [262, 260, 261, 258, 256, 257, 254, 252, 251, 249, 248, 246];
-
 /** A picture of the 3D map with the runner on it (the Porkies 50 mile course). */
 export function CourseVisual() {
   return (
@@ -507,24 +436,26 @@ export function CourseVisual() {
   );
 }
 
+/** One frame of a video form check, with the lines that the check draws. */
 export function FormVisual() {
-  const first = SAMPLE_GROUND_CONTACT[0];
-  const latest = SAMPLE_GROUND_CONTACT[SAMPLE_GROUND_CONTACT.length - 1];
-  const drop = Math.round((1 - latest / first) * 100);
   return (
-    <Panel
-      color={BLUE}
-      glow="rgba(57, 135, 229, 0.18)"
-      summary={`Sample data: ground contact time at the same pace falls from ${first} to ${latest} milliseconds over 12 weeks.`}
-      value={String(latest)}
-      unit="ms"
-      note={`Sample: ground contact at 9:00/mi, ▼ ${drop}% in 12 weeks`}
-      chart={<TrendLine values={SAMPLE_GROUND_CONTACT} unit="ms" color={BLUE} ticks={['12 weeks ago', 'Now']} />}
-      stats={[
-        { label: 'Cadence', value: '172', unit: 'spm' },
-        { label: 'Stride', value: '1.04', unit: 'm' },
-        { label: 'Vert. ratio', value: '7.9', unit: '%' },
-      ]}
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src="/form/card.jpg"
+      alt="A video form check of a runner on a treadmill, seen from the side. Orange lines trace the torso, legs and feet, and a dashed white line runs straight down through the hips to show how far ahead the front foot lands."
+      width={1120}
+      height={714}
+      loading="lazy"
+      style={{
+        display: 'block',
+        width: '100%',
+        // Fills the row when the card beside it is taller; the crop keeps the runner in the center.
+        height: '100%',
+        aspectRatio: '1120 / 714',
+        objectFit: 'cover',
+        background: SURFACE,
+        borderBottom: '1px solid rgba(255,255,255,0.08)',
+      }}
     />
   );
 }
