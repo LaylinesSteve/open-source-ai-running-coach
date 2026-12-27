@@ -65,7 +65,15 @@ async function createForUser(user: UserRecord, plan: PlanRecord, replace: boolea
   const id = newUserPlanId();
   const result = await buildUserPlan(
     user,
-    { ...plan, id, ownerUserId: user.id, firstName: plan.firstName ?? user.firstName, lastName: plan.lastName ?? user.lastName },
+    {
+      ...plan,
+      id,
+      ownerUserId: user.id,
+      firstName: plan.firstName ?? user.firstName,
+      lastName: plan.lastName ?? user.lastName,
+      // A new plan for the same race keeps its race of the race list. The value is from the stored plan, not from the request.
+      ...(current?.raceRef && current.distance === plan.distance && current.raceName.trim().toLowerCase() === plan.raceName.trim().toLowerCase() ? { raceRef: current.raceRef } : {}),
+    },
     { useAi, replaces: current?.id }
   );
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
