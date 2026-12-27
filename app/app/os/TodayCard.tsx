@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { classPlan } from '@/lib/gym';
-import type { GymClass, GymIntent, GymLevel, OsSnapshot } from '@/lib/os-types';
+import type { GymClass, GymIntent, GymLevel, GymPick, OsSnapshot } from '@/lib/os-types';
 import GymWorkout, { clock, pill, summaryStyle } from './GymWorkout';
 import { T, buttonGood, buttonSecondary, card, eyebrow } from './theme';
 
@@ -38,6 +38,11 @@ function ClassHead({ gymClass, children }: { gymClass: GymClass; children?: Reac
   );
 }
 
+/** "Long run tomorrow" in the middle of a sentence: "long run tomorrow". */
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
 function Done({ children }: { children: ReactNode }) {
   return (
     <span style={{ ...pill, background: T.greenTint, color: T.greenText, fontSize: 13, letterSpacing: 0, ...nums }}>
@@ -52,11 +57,14 @@ export default function TodayCard({
   level,
   onLevel,
   intent,
+  pick,
   onIntent,
   intentBusy,
   intentError,
   onOpenConnections,
 }: {
+  /** What the gym-day rule says about today's class. Absent: the rule has no answer, so the class shows as optional. */
+  pick?: GymPick;
   snapshot: OsSnapshot;
   level: GymLevel;
   onLevel: (l: GymLevel) => void;
@@ -125,11 +133,33 @@ export default function TodayCard({
 
       {/* The gym class: on the schedule only, declined, planned or done. */}
       <section style={{ ...card, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {gymToday && gymPlan === 'available' ? (
+        {gymToday && gymPlan === 'available' && pick && !pick.pick ? (
+          // Not one of the week's gym days: a quiet line. The owner can still say that they go.
+          <>
+            <Label>GYM</Label>
+            <p style={{ ...muted, fontSize: 14, overflowWrap: 'anywhere' }}>
+              {clock(gymToday.startLocal)} {gymToday.name}. Not a gym day: {lowerFirst(pick.reason)}.
+            </p>
+            <details>
+              <summary style={summaryStyle}>Show the workout</summary>
+              <div style={{ paddingTop: 4 }}>
+                <GymWorkout gymClass={gymToday} level={level} onLevel={onLevel} />
+              </div>
+            </details>
+            {onIntent && (
+              <div style={{ display: 'flex' }}>
+                <button type="button" className="os-btn" disabled={intentBusy} onClick={() => choose('yes')} style={{ ...buttonSecondary, opacity: intentBusy ? 0.6 : 1 }}>
+                  I&apos;m going anyway
+                </button>
+              </div>
+            )}
+          </>
+        ) : gymToday && gymPlan === 'available' ? (
           // On the schedule only: not a session of the day until the owner says so.
           <>
-            <Label tag="optional">AT THE GYM TODAY</Label>
+            <Label tag={pick?.pick ? 'good gym day' : 'optional'}>AT THE GYM TODAY</Label>
             <ClassHead gymClass={gymToday} />
+            {pick?.pick && <p style={{ margin: 0, fontSize: 14, color: T.greenText, fontWeight: 600, overflowWrap: 'anywhere' }}>{pick.reason}.</p>}
             <details>
               <summary style={summaryStyle}>Show the workout</summary>
               <div style={{ paddingTop: 4 }}>

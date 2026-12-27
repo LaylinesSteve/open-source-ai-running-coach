@@ -111,6 +111,22 @@ export function gymTodayPlan(s: OsNotesInput): GymPlan | null {
   return classPlan(c, s.gymIntent?.[s.today]);
 }
 
+/** The pick of today for the notes signature: the state and the reason, so a new reason gives new notes. */
+function pickKey(s: OsNotesInput): string {
+  const pick = s.gymPicks?.[s.today];
+  return pick ? `${pick.pick ? 'pick' : 'nopick'}:${oneLine(pick.reason)}` : '';
+}
+
+/** For the coach context: what the app's gym-day rule says about today's available class. '' when the rule has no answer. */
+function pickWords(s: OsNotesInput): string {
+  const pick = s.gymPicks?.[s.today];
+  if (!pick) return '';
+  const reason = oneLine(pick.reason);
+  return pick.pick
+    ? ` The app suggests today as a gym day for this week (${reason}). It is still the athlete's choice.`
+    : ` The app does not suggest the gym today (${reason}).`;
+}
+
 /** Today's class when it is a session of the day: done or planned. An available or declined class gives null. */
 function sessionClass(s: OsNotesInput): GymClass | null {
   const state = gymTodayPlan(s);
@@ -397,7 +413,7 @@ export function buildOsContext(s: OsNotesInput): string {
       ? 'Gym class: none planned today.'
       : 'Gym class: none on the schedule.'
     : classState === 'available'
-      ? `Gym class: none planned today. On at the gym (optional, NOT planned; the athlete has not said that they go) at ${s.gymToday.startLocal}: ${gymClassData(s.gymToday, level, 400)}`
+      ? `Gym class: none planned today. On at the gym (optional, NOT planned; the athlete has not said that they go) at ${s.gymToday.startLocal}: ${gymClassData(s.gymToday, level, 400)}${pickWords(s)}`
       : `Gym class (${classState === 'done' ? 'attended' : 'planned, not attended yet'}) at ${s.gymToday.startLocal}: ${gymClassData(s.gymToday, level, 400)}`;
   lines.push(
     '=== TODAY ===',
@@ -465,11 +481,18 @@ export function buildOsContext(s: OsNotesInput): string {
   const coming = s.week.filter((d) => d.date > today && d.gym);
   const comingLine = (d: OsWeekDay) => {
     const c = d.gym as GymClass;
-    return `${d.date} ${d.day} ${c.startLocal}: ${gymClassData(c, level, 300)}`;
+    const pick = stateOf(d) === 'available' ? s.gymPicks?.[d.date] : undefined;
+    const app = pick ? ` | app: ${pick.pick ? 'suggested gym day' : 'not a suggested gym day'} (${oneLine(pick.reason)})` : '';
+    return `${d.date} ${d.day} ${c.startLocal}: ${gymClassData(c, level, 300)}${app}`;
   };
   const stateOf = (d: OsWeekDay) => classPlan(d.gym, s.gymIntent?.[d.date]);
   const plannedDays = coming.filter((d) => stateOf(d) === 'planned');
-  const availableDays = coming.filter((d) => stateOf(d) === 'available').slice(0, BLOCK.availableMax);
+  // The days that the app suggests come first, so the size limit does not remove one.
+  const isPick = (d: OsWeekDay) => (s.gymPicks?.[d.date]?.pick ? 0 : 1);
+  const availableDays = coming
+    .filter((d) => stateOf(d) === 'available')
+    .sort((a, b) => isPick(a) - isPick(b) || a.date.localeCompare(b.date))
+    .slice(0, BLOCK.availableMax);
   if (plannedDays.length) lines.push('', '=== GYM, COMING UP (planned) ===', ...plannedDays.map(comingLine));
   if (availableDays.length) lines.push('', `=== ${AVAILABLE_HEAD} ===`, ...availableDays.map(comingLine));
 
@@ -551,7 +574,7 @@ export function notesSignature(s: OsNotesInput): string {
     s.today,
     p ? `${p.dist}${p.long ? ':L' : ''}:${shortHash(p.notes ?? '')}` : '',
     [
-      s.gymToday ? `${s.gymToday.id}:${s.gymToday.detail}:${s.gymToday.attended ? 1 : 0}:${gymTodayPlan(s)}` : '',
+      s.gymToday ? `${s.gymToday.id}:${s.gymToday.detail}:${s.gymToday.attended ? 1 : 0}:${gymTodayPlan(s)}:${pickKey(s)}` : '',
       comingStates,
     ]
       .filter(Boolean)
@@ -795,7 +818,11 @@ export function rulesNotes(s: OsNotesInput): TodayNotes {
     // One neutral line. It gives no advice: the owner did not say that they go.
     const c = s.gymToday;
     const load = legLoadOf(c, level);
-    gymText = `${clock(c.startLocal)} ${noBar(oneLine(c.name))} is on at the gym if you go (${load ? `legs ${load}` : 'workout not posted yet'}).`;
+    const words = load ? `legs ${load}` : 'workout not posted yet';
+    const pick = s.gymPicks?.[today];
+    // The gym-day rule has an answer: a suggested day gets its reason, and a day that is not suggested gets no gym line.
+    if (pick?.pick) gymText = `A good gym day this week: ${noBar(oneLine(pick.reason)).replace(/^./, (ch) => ch.toLowerCase())}. ${clock(c.startLocal)} ${noBar(oneLine(c.name))} (${words}).`;
+    else if (!pick) gymText = `${clock(c.startLocal)} ${noBar(oneLine(c.name))} is on at the gym if you go (${words}).`;
   }
 
   // ---- Recovery line ----
@@ -936,7 +963,7 @@ Rules:
 - When the TODAY section says "Race day: yes", the athlete races today. The recovery reading and the training load do not change the race: do not tell the athlete to skip, shorten, move or slow the race because of the watch data or the training load, and do not add a class or a session before it.
 - Look at yesterday, tomorrow and the week before you write: a long run tomorrow, heavy legs yesterday, or a week that is already above the usual load changes today.
 - When the TODAY section says that a gym class is "optional, NOT planned", the athlete has not decided to go. Do not advise as if the athlete goes: do not name the class in the headline, do not move, shorten or time the run around it, and give no fuel advice for it. The app shows the baseline's gym line for that class as it is.
-- A class under "${AVAILABLE_HEAD}" is not a session of its day. Do not count it and do not plan around it.
+- A class under "${AVAILABLE_HEAD}" is not a session of its day. Do not count it and do not plan around it. A line there that ends with "app: suggested gym day" is a day that the app's rule fits to the run plan of the week. When the athlete asks which days to go to the gym, name those days and their reasons.
 - When the context has no RECOVERY section, do not mention the watch or recovery data, and return null for "recovery".
 - When the RECOVERY section says "No complete watch data for today", the watch gives no reading for today. Say that in one sentence in "recovery". Do not make the day easier, shorter or a rest day because of watch data, do not tell the athlete to skip a session because of it, and give no watch numbers other than those under "Daytime watch data".
 - When the RECOVERY section has "Daytime watch data", the watch sent no sleep or HRV data, so there is no readiness reading. The values under that line are information only: you can name them in "recovery", but they are not a reason to make the day easier, shorter or a rest day, or to skip a session.

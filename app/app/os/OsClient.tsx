@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   GYM_LEVELS,
@@ -28,6 +28,7 @@ import Tabs, { TABS_CSS, panelDomId, tabDomId, useHashView, type OsView, type Ta
 import TodayCard from './TodayCard';
 import PlanEdit from './PlanEdit';
 import WeekStrip, { WeekPlan } from './WeekStrip';
+import { gymPicks, lowDayReason } from '@/lib/gym-picks';
 import { postJson, runGymImport } from './gym-import';
 import { T, buttonPrimary, card } from './theme';
 
@@ -137,6 +138,26 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
   const [level, setLevel] = useState<GymLevel>(initial.gymLevel);
   // The owner's choices for the class days. A click shows at once, before the save.
   const [intents, setIntents] = useState<GymIntents>(initial.gymIntent ?? {});
+  // The gym days that fit the run plan. Made here too, so a click on "I'm going" changes the picks at once.
+  // The level is the server's level, not the level of the selector: the page and the coach notes then give the same days.
+  const picks = useMemo(
+    () =>
+      gymPicks(
+        [
+          { days: initial.week, phase: initial.plan?.weekPhase, raceWeek: initial.plan?.weekRace },
+          ...(initial.planWeeks ?? []).map((w) => ({ days: w.days, phase: w.phase, raceWeek: w.raceWeek })),
+        ],
+        {
+          today: initial.today,
+          intents,
+          level: initial.gymLevel,
+          raceDate: initial.plan?.raceDate,
+          before: initial.pastWeeks?.at(-1)?.days,
+          lowToday: lowDayReason(initial.recovery, initial.training),
+        },
+      ),
+    [initial.week, initial.planWeeks, initial.pastWeeks, initial.plan, initial.today, initial.gymLevel, initial.recovery, initial.training, intents],
+  );
   const [intentBusy, setIntentBusy] = useState(false);
   const [intentError, setIntentError] = useState('');
   const intentSaving = useRef(false);
@@ -474,6 +495,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
             level={level}
             onLevel={chooseLevel}
             intent={intents[today]}
+            pick={picks[initial.today]}
             onIntent={(next) => void chooseIntent(next)}
             intentBusy={intentBusy}
             intentError={intentError}
@@ -486,7 +508,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
         </div>
 
         <div {...panel('plan')}>
-          <WeekPlan week={initial.week} past={initial.pastWeeks} later={initial.planWeeks} busy={syncing || planSyncing || planEditing} onSaving={setDaySaving} today={initial.today} plan={initial.plan} intents={intents} />
+          <WeekPlan week={initial.week} past={initial.pastWeeks} later={initial.planWeeks} picks={picks} busy={syncing || planSyncing || planEditing} onSaving={setDaySaving} today={initial.today} plan={initial.plan} intents={intents} />
           {initial.plan && (
             <div className="os-col os-side">
               <PlanEdit planId={initial.plan.id} today={today} busy={syncing || planSyncing || daySaving} onWorking={setPlanEditing} />
