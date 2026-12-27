@@ -481,7 +481,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
         </div>
 
         <div {...panel('plan')}>
-          <WeekPlan week={initial.week} today={initial.today} plan={initial.plan} intents={intents} />
+          <WeekPlan week={initial.week} later={initial.planWeeks} today={initial.today} plan={initial.plan} intents={intents} />
           {initial.plan && (
             <div className="os-col os-side">
               <PlanEdit planId={initial.plan.id} today={today} busy={syncing || planSyncing} />

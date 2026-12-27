@@ -32,6 +32,7 @@ import {
   type OsLift,
   type OsLinks,
   type OsPlanInfo,
+  type OsPlanWeek,
   type OsPlannedDay,
   type OsSnapshot,
   type OsStravaState,
@@ -241,6 +242,45 @@ function planView(
   return { info, planned, gymDates };
 }
 
+/** The plan weeks after the week of today: the planned run of each day, without gym data. */
+function laterPlanWeeks(plan: PlanRecord | null, today: string): OsPlanWeek[] {
+  const weeks = plan?.weeksData;
+  if (!plan || !Array.isArray(weeks) || weeks.length === 0) return [];
+  const planStart = getPlanWeek1Monday(plan.raceDate, weeks.length);
+  if (isNaN(planStart.getTime())) return [];
+  const first = Math.max(weekNumberFromPlanStart(today, planStart) + 1, 1);
+  const out: OsPlanWeek[] = [];
+  for (let num = first; num <= weeks.length; num++) {
+    const week = weeks[num - 1];
+    const weekMonday = addDaysCalendar(planStart, (num - 1) * 7);
+    const planned = new Map<string, OsPlannedDay>();
+    const gymDates = new Set<string>();
+    for (const run of Array.isArray(week?.runs) ? week.runs : []) {
+      const date = plannedDayDate(run.day, weekMonday);
+      if (!date) continue;
+      const ymd = toLocalYmd(date);
+      if (planNamesGym(`${run.dist ?? ''} ${run.notes ?? ''}`)) gymDates.add(ymd);
+      if (planned.has(ymd)) continue;
+      const day: OsPlannedDay = { dist: run.dist, notes: run.notes };
+      if (run.long) day.long = true;
+      if (run.coachTip) day.coachTip = run.coachTip;
+      planned.set(ymd, day);
+    }
+    const monday = toLocalYmd(weekMonday);
+    const item: OsPlanWeek = {
+      num,
+      days: WEEK_DAYS.map((day, i) => {
+        const date = addDaysYmd(monday, i);
+        return { date, day, planned: planned.get(date) ?? null, gym: null, ...(gymDates.has(date) ? { planGym: true } : {}), entries: [] };
+      }),
+    };
+    if (week?.miles) item.miles = week.miles;
+    if (week?.phase) item.phase = week.phase;
+    out.push(item);
+  }
+  return out;
+}
+
 /** Dates near today on which the plan names the gym. For the coach context of the linked plan. */
 export function planGymDates(plan: PlanRecord | null, today: string): string[] {
   try {
@@ -317,6 +357,15 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
     };
   });
 
+  // The later weeks of the plan. A class that is on the schedule already shows on its day.
+  const planWeeks = (await soft(() => laterPlanWeeks(sources.plan, today), [])).map((w) => ({
+    ...w,
+    days: w.days.map((d) => {
+      const gym = upcomingByDate.get(d.date) ?? null;
+      return gym ? { ...d, gym, gymPlan: classPlan(gym, gymIntent[d.date]) } : d;
+    }),
+  }));
+
   const attendedToday = all.find((e) => e.date === today && e.kind === 'gym' && e.gym)?.gym;
   const gymToday = attendedToday ?? upcomingByDate.get(today) ?? null;
 
@@ -347,6 +396,7 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
     gymIntent,
     gymPlanDates: [...gymDates].sort(),
     week,
+    ...(planWeeks.length ? { planWeeks } : {}),
     load: weeklyLoad(all, today),
     entries,
     links: sources.links,
