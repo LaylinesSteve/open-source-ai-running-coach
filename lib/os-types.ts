@@ -532,6 +532,17 @@ export interface OsWeekDay {
   entries: TrainingEntry[];
 }
 
+/** One later week of the linked plan: a page of the Plan tab. */
+export interface OsPlanWeek {
+  /** Plan week number, from 1. */
+  num: number;
+  /** The week's goal text, for example "32 mi". */
+  miles?: string;
+  phase?: string;
+  /** Monday to Sunday, 7 items. A later week has no logged entries. */
+  days: OsWeekDay[];
+}
+
 /** Legacy. The value that 'os:brief' held before Today's notes. Not written any more. */
 export interface OsBrief {
   /** The day the brief is for. */
@@ -630,6 +641,8 @@ export interface OsSnapshot {
   gymPlanDates?: string[];
   /** Monday to Sunday of the current week, 7 items. */
   week: OsWeekDay[];
+  /** The plan weeks after the current week, in order. Absent when no plan is linked or the plan has no later week. */
+  planWeeks?: OsPlanWeek[];
   /** OS_VIEW.loadWeeks items, oldest first. The last item is the current week. */
   load: WeekLoad[];
   /** The last OS_VIEW.entryDays days, newest first. */
