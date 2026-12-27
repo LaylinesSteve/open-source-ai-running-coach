@@ -84,6 +84,8 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
   const [asking, setAsking] = useState<string | null>(null);
   const [chatError, setChatError] = useState('');
   const [copied, setCopied] = useState(false);
+  // The key of a stock list that fits a new race distance better. The runner accepts or refuses it.
+  const [offer, setOffer] = useState<string | null>(null);
   const log = useRef<HTMLDivElement>(null);
 
   // The list lives on this device only.
@@ -155,6 +157,7 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
   function pickStock(key: string, show = false) {
     if (items.length && !window.confirm('Replace your current list with this stock list?')) return;
     setItems(buildList(key, setup));
+    setOffer(null);
     if (show) document.getElementById('pack-sheet')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
@@ -212,6 +215,52 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
     return res.ok && data.reply ? data : { error: data.error ?? 'Could not get an answer. Try again.' };
   }
 
+  /** Loads a stock list for the race. Then the AI changes it to match what the runner said. */
+  async function fitStock(key: string, target: RaceSetup, history: ChatMessage[], reason: string) {
+    const stock = STOCK_LISTS.find((entry) => entry.key === key) ?? STOCK_LISTS[0];
+    let list = buildList(stock.key, target);
+    const changes = [`Loaded the ${stock.name} stock list`];
+    let reply = '';
+    let fitted = target;
+    const second = await ask({
+      setup: target,
+      items: list,
+      history,
+      message: `(From the app, not the runner: ${reason}, so the app loaded the ${stock.name} stock list and fitted it to the race. Change it now to match everything that the runner said so far. Then tell the runner in one or two sentences what the list is and what you changed, and ask your next question.)`,
+    }).catch(() => null);
+    if (second?.reply) {
+      reply = second.reply;
+      const result = applyOps(list, second.ops ?? []);
+      list = result.items;
+      changes.push(...result.changes);
+      fitted = applySetupPatch(target, second.setup ?? {}, races).setup;
+    }
+    return { items: list, changes, reply, setup: fitted, name: stock.name };
+  }
+
+  /** The runner accepted the stock list for the new distance. */
+  async function switchStock() {
+    if (!offer || asking) return;
+    const key = offer;
+    setOffer(null);
+    setAsking('Load the stock list for this distance');
+    setChatError('');
+    try {
+      const fitted = await fitStock(key, setup, chat, 'the race distance changed and the runner asked for the stock list for the new distance');
+      setItems(fitted.items);
+      if (fitted.setup !== setup) setSetup(fitted.setup);
+      setChat((current) => [
+        ...current,
+        { role: 'user', content: `Load the ${fitted.name} stock list.` },
+        { role: 'assistant', content: fitted.reply || `I loaded the ${fitted.name} stock list and fitted it to your race.`, changes: fitted.changes },
+      ]);
+    } catch {
+      setChatError('Could not load the list. Try again.');
+      setOffer(key);
+    }
+    setAsking(null);
+  }
+
   async function send(text: string) {
     const message = text.trim();
     if (!message || asking) return;
@@ -229,22 +278,21 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
 
         // An empty list starts from the stock list that fits the race. Then the AI fits it to the runner.
         if (!items.length && fields.filled.length && fields.setup.distanceMi > 0) {
-          const stock = STOCK_LISTS.find((entry) => entry.key === suggestedStockKey(fields.setup)) ?? STOCK_LISTS[0];
-          list = { items: buildList(stock.key, fields.setup), changes: [`Loaded the ${stock.name} stock list`] };
-          const second = await ask({
-            setup: fields.setup,
-            items: list.items,
-            history: [...chat, { role: 'user', content: message }, { role: 'assistant', content: reply }],
-            message: `(From the app, not the runner: the list was empty, so the app loaded the ${stock.name} stock list and fitted it to the race. Change it now to match everything that the runner said so far. Then tell the runner in one or two sentences what the list is and what you changed, and ask your next question.)`,
-          }).catch(() => null);
-          if (second?.reply) {
-            reply = second.reply;
-            const fitted = applyOps(list.items, second.ops ?? []);
-            list = { items: fitted.items, changes: [...list.changes, ...fitted.changes] };
-            const more = applySetupPatch(fields.setup, second.setup ?? {}, races);
-            fields = { setup: more.setup, filled: fields.filled };
-          }
+          const fitted = await fitStock(
+            suggestedStockKey(fields.setup),
+            fields.setup,
+            [...chat, { role: 'user', content: message }, { role: 'assistant', content: reply }],
+            'the list was empty',
+          );
+          list = { items: fitted.items, changes: fitted.changes };
+          if (fitted.reply) reply = fitted.reply;
+          fields = { setup: fitted.setup, filled: fields.filled };
         }
+
+        // A new distance can need a different stock list. The runner decides, because the list has their changes.
+        const nextKey = suggestedStockKey(fields.setup);
+        const newDistance = fields.setup.distanceMi !== setup.distanceMi && nextKey !== suggestedStockKey(setup);
+        setOffer(items.length && newDistance ? nextKey : null);
 
         setItems(list.items);
         if (fields.setup !== setup) setSetup(fields.setup);
@@ -284,6 +332,7 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
     setSetup(EMPTY_SETUP);
     setItems([]);
     setChat([]);
+    setOffer(null);
     setWeather({ busy: false, text: '', error: false });
   }
 
@@ -386,6 +435,22 @@ export default function PackingClient({ races }: { races: RaceFacts[] }) {
                     {starter}
                   </button>
                 ))}
+              </div>
+            )}
+
+            {offer && !asking && (
+              <div style={{ border: '1px solid #e85d04', borderRadius: 8, padding: '0.6rem 0.75rem', marginBottom: 12, fontSize: '0.9rem' }}>
+                <p style={{ margin: '0 0 8px' }}>
+                  Your race distance changed. The {STOCK_LISTS.find((entry) => entry.key === offer)?.name} stock list fits it better. It replaces your current list, and I fit it to what you told me.
+                </p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  <button type="button" className="pack-btn pack-btn-main" onClick={() => void switchStock()}>
+                    Load the {STOCK_LISTS.find((entry) => entry.key === offer)?.name} list
+                  </button>
+                  <button type="button" className="pack-btn" onClick={() => setOffer(null)}>
+                    Keep my list
+                  </button>
+                </div>
               </div>
             )}
 
