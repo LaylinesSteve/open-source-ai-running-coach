@@ -477,6 +477,32 @@ export interface TrainingEntry {
   strength?: StrengthEntry;
 }
 
+/** One number of the Running form tab. The values are text, with the decimals of the form page. */
+export interface OsFormMetric {
+  label: string;
+  unit: string;
+  value: string;
+  /** The change from the first weeks to the last weeks, with its sign: "+3" or "-0.4". Absent with too few weeks. */
+  change?: string;
+  /** The Monday of the first week of the comparison, YYYY-MM-DD. */
+  since?: string;
+}
+
+/** The running form data of the account, in short. The full tool is at 'href'. */
+export interface OsFormSummary {
+  /** The form page of the account. null for a signed-in user who has no form page yet. */
+  href: string | null;
+  /** Runs with form data in the last 6 months. */
+  runs: number;
+  /** The day of the newest run with form data. */
+  lastRun?: string;
+  /** The pace of the comparison: "9:00–9:59". Absent when the runs have no pace parts. */
+  pace?: string;
+  metrics: OsFormMetric[];
+  /** The newest video form check. */
+  video?: { date: string; items: { label: string; unit: string; value: string; typical: string }[] };
+}
+
 /** One Monday to Sunday week of the long-run ladder. All distances are miles with one decimal. */
 export interface OsLadderWeek {
   /** The Monday, YYYY-MM-DD. */
@@ -739,6 +765,8 @@ export interface OsSnapshot {
   pastWeeks?: OsPlanWeek[];
   /** The long-run ladder of the Trends tab. Absent when the read failed. */
   ladder?: OsLadder;
+  /** The short view of the running form data, for the Running form tab. Absent when the read failed. */
+  form?: OsFormSummary;
   /** OS_VIEW.loadWeeks items, oldest first. The last item is the current week. */
   load: WeekLoad[];
   /** The last OS_VIEW.entryDays days, newest first. */

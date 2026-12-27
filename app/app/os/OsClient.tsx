@@ -20,6 +20,7 @@ import {
 import { BUILD_CSS } from './BuildChart';
 import Connections, { gymErrorText, timeAgo } from './Connections';
 import FitnessCard from './FitnessCard';
+import FormPanel from './FormPanel';
 import LadderChart, { LADDER_CSS } from './LadderChart';
 import LoadChart from './LoadChart';
 import LogList from './LogList';
@@ -429,7 +430,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
   }
 
   /** The props of a tab's panel. Every panel stays mounted: a hidden one keeps its state and its requests. */
-  const PANEL_LAYOUT: Record<TabId, string> = { today: 'split', plan: 'split', trends: 'even', log: 'narrow', coach: 'narrow', packing: 'narrow' };
+  const PANEL_LAYOUT: Record<TabId, string> = { today: 'split', plan: 'split', trends: 'even', log: 'narrow', form: 'narrow', coach: 'narrow', packing: 'narrow' };
   const panel = (id: TabId) => ({
     role: 'tabpanel',
     id: panelDomId(id),
@@ -567,6 +568,10 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
 
         <div {...panel('log')}>
           <LogList initial={initial.entries} today={initial.today} level={level} />
+        </div>
+
+        <div {...panel('form')}>
+          <FormPanel form={initial.form} today={initial.today} />
         </div>
 
         {ultra && initial.plan && (

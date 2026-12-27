@@ -17,7 +17,7 @@ async function handlePOST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as Partial<OsBriefRequest> | null;
 
   try {
-    const s = await loadOsSnapshot(body?.today);
+    const s = await loadOsSnapshot(body?.today, { form: false });
 
     // The snapshot holds the stored coach notes only when their signature equals the current one: no new AI call.
     if (!body?.force && s.notes.source === 'ai') {
