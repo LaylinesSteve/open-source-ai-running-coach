@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { classPlan } from '@/lib/gym';
 import type { GymIntents, GymPlan, OsPlanInfo, OsPlanWeek, OsWeekDay, WeekLoad } from '@/lib/os-types';
+import BuildChart, { buildBars } from './BuildChart';
 import { clock, pill } from './GymWorkout';
 import { SERIES_COLOR, T, buttonPrimary, buttonSecondary, card, cardTitle, eyebrow } from './theme';
 
@@ -559,33 +560,33 @@ export function WeekPlan({
 
   const range = days.length > 0 ? `${monthDay(days[0].date)} – ${monthDay(days[days.length - 1].date)}` : '';
   const ranMi = days.reduce((sum, d) => sum + d.entries.reduce((s, e) => s + (e.kind === 'run' ? e.distanceMi ?? 0 : 0), 0), 0);
-  const summary = shown
-    ? [
-        `Week ${shown.num} of ${plan?.totalWeeks ?? shown.num}`,
-        shown.phase,
-        shown.miles ? `goal ${shown.miles}` : undefined,
-        offset < 0 ? `ran ${ranMi.toFixed(1)} mi` : undefined,
-      ]
-    : plan
-      ? [
-          inPlan ? `Week ${plan.weekNum} of ${plan.totalWeeks}` : plan.weekNum < 1 ? 'The plan has not started' : 'The plan is finished',
-          plan.weekPhase,
-          plan.weekMiles ? `goal ${plan.weekMiles}` : undefined,
-        ]
-      : [];
+  // The header of the card, by weight: the week number, the mileage goal, the phase, then the race.
+  const weekTitle = shown
+    ? `WEEK ${shown.num} OF ${plan?.totalWeeks ?? shown.num}`
+    : plan && inPlan
+      ? `WEEK ${plan.weekNum} OF ${plan.totalWeeks}`
+      : 'THIS WEEK\u2019S PLAN';
+  const goalText = shown ? shown.miles : inPlan ? plan?.weekMiles : undefined;
+  const ranText = offset < 0 ? `ran ${ranMi.toFixed(1)} mi` : '';
+  // Without a goal the line starts with the run miles, so it starts with a capital letter.
+  const goalLine = goalText ? [`Goal ${goalText}`, ranText].filter(Boolean).join(' · ') : ranText.replace(/^r/, 'R');
+  const phaseLine = shown ? shown.phase : plan ? (inPlan ? plan.weekPhase : plan.weekNum < 1 ? 'The plan has not started' : 'The plan is finished') : undefined;
   const pages = pastWeeks.length + 1 + laterWeeks.length;
   const page = pastWeeks.length + offset;
   const pagerLabel = shown ? `Week ${shown.num} · ${range}` : `This week · ${range}`;
   const toOffset = (next: number) => goTo(next - pastWeeks.length);
 
   return (
+    <>
+    {plan && <BuildChart bars={buildBars(week, pastWeeks, laterWeeks, plan)} raceName={plan.raceName} offset={offset} onSelect={goTo} />}
     <section ref={top} style={{ ...card, display: 'flex', flexDirection: 'column', gap: 14, scrollMarginTop: 72 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <h2 style={cardTitle}>{shown ? `WEEK ${shown.num} PLAN` : 'THIS WEEK\u2019S PLAN'}</h2>
+        <h2 style={{ ...cardTitle, fontSize: 30, ...nums }}>{weekTitle}</h2>
         {plan ? (
           <>
-            <p style={{ margin: 0, fontSize: 19, lineHeight: 1.3, fontWeight: 700, overflowWrap: 'anywhere' }}>{plan.raceName}</p>
-            <p style={{ margin: 0, color: T.muted, fontSize: 14, ...nums }}>{summary.filter(Boolean).join(' · ')}</p>
+            {goalLine && <p style={{ margin: 0, fontSize: 19, lineHeight: 1.3, fontWeight: 700, overflowWrap: 'anywhere', ...nums }}>{goalLine}</p>}
+            {phaseLine && <p style={{ margin: 0, color: T.text, fontSize: 15 }}>{phaseLine}</p>}
+            <p style={{ margin: 0, color: T.muted, fontSize: 13, overflowWrap: 'anywhere' }}>{plan.raceName}</p>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 18px' }}>
               <Link
                 href={`/app/plan/${plan.id}`}
@@ -629,5 +630,6 @@ export function WeekPlan({
       )}
       {pages > 1 && <WeekPager label={pagerLabel} page={page} pages={pages} onPage={toOffset} />}
     </section>
+    </>
   );
 }

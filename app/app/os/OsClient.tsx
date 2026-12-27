@@ -17,6 +17,7 @@ import {
   type OsSyncResponse,
   type TodayNotes,
 } from '@/lib/os-types';
+import { BUILD_CSS } from './BuildChart';
 import Connections, { gymErrorText, timeAgo } from './Connections';
 import FitnessCard from './FitnessCard';
 import LoadChart from './LoadChart';
@@ -78,6 +79,7 @@ const SHELL_CSS = `
   .os-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
   .os-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   ${TABS_CSS}
+  ${BUILD_CSS}
   /* Desktop: a wide page. Two columns for Today, Plan and Trends; one reading column for the rest. */
   @media (min-width: 1024px) {
     .os-head, .os-main, .os-tabs { max-width: ${T.wide}px; padding-left: 32px; padding-right: 32px; }
@@ -503,7 +505,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
 
         <div {...panel('coach')}>
           {status.aiEnabled ? (
-            <OsChat initial={initial.chat} today={initial.today} />
+            <OsChat initial={initial.chat} today={initial.today} active={view === 'coach'} />
           ) : (
             <p style={{ ...card, margin: 0, color: T.muted }}>
               The coach is off. Set <code>GEMINI_API_KEY</code>, then redeploy.

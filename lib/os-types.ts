@@ -514,6 +514,11 @@ export interface OsPlanInfo {
   /** The current week's goal text, for example "32 mi". */
   weekMiles?: string;
   weekPhase?: string;
+  /** The lowest miles that meet the goal of the current week, and the middle of its goal. For the chart of the plan. */
+  weekGoalMin?: number;
+  weekGoalMid?: number;
+  /** The current week is the race week. */
+  weekRace?: boolean;
   /** true when the plan id is in GARMIN_PLAN_IDS. The plan coach gets gym data only then. */
   private: boolean;
 }
@@ -539,6 +544,10 @@ export interface OsPlanWeek {
   /** The week's goal text, for example "32 mi". */
   miles?: string;
   phase?: string;
+  /** The lowest miles that meet the week's goal, and the middle of the goal ("30–34 mi" gives 30 and 32). For the chart of the plan. */
+  goalMin?: number;
+  goalMid?: number;
+  raceWeek?: boolean;
   /** Monday to Sunday, 7 items. A later week has no logged entries. A past week has short entries: title, miles, time. */
   days: OsWeekDay[];
 }
