@@ -19,7 +19,8 @@ import {
 } from '@/lib/os-store';
 import { currentActor, osKey, ownerEnv } from '@/lib/os-actor';
 import { getOnboard } from '@/lib/os-onboard';
-import { RACE_REF_RE } from '@/lib/plan-course';
+import { buildLadder, plannedMidMiles, type LadderPlanWeek } from '@/lib/long-runs';
+import { RACE_REF_RE, planRaceMiles } from '@/lib/plan-course';
 import { raceBlock } from '@/lib/race-context';
 import { raceFactsOf } from '@/lib/race-list';
 import { planDistance } from '@/lib/plan-distance';
@@ -38,6 +39,7 @@ import {
   type GymSyncState,
   type GymUpcoming,
   type OsChatMessage,
+  type OsLadder,
   type OsLift,
   type OsLinks,
   type OsPlanInfo,
@@ -349,6 +351,48 @@ function otherPlanWeeks(plan: PlanRecord | null, today: string): { past: OsPlanW
   return { past: out.filter((w) => w.num < weekNum), later: out.filter((w) => w.num > weekNum) };
 }
 
+/** The weeks of history in the ladder of an athlete with no plan, and the fewest weeks before today for an athlete with a plan. */
+const LADDER_NO_PLAN_WEEKS = 24;
+const LADDER_MIN_PAST_WEEKS = OS_VIEW.loadWeeks;
+
+/** The weeks of the plan for the ladder: the planned miles of each day. A day with two rows has the miles of the longer row. */
+function ladderPlanWeeks(plan: PlanRecord | null): LadderPlanWeek[] {
+  const weeks = plan?.weeksData;
+  if (!plan || !Array.isArray(weeks) || weeks.length === 0) return [];
+  const planStart = getPlanWeek1Monday(plan.raceDate, weeks.length);
+  if (isNaN(planStart.getTime())) return [];
+  return weeks.map((week, i) => {
+    const weekMonday = addDaysCalendar(planStart, i * 7);
+    const planned: Record<string, number> = {};
+    for (const run of Array.isArray(week?.runs) ? week.runs : []) {
+      const date = plannedDayDate(run.day, weekMonday);
+      const miles = plannedMidMiles(run.dist);
+      if (!date || miles === null) continue;
+      const ymd = toLocalYmd(date);
+      planned[ymd] = Math.max(planned[ymd] ?? 0, miles);
+    }
+    const race = !!week?.raceWeek;
+    return {
+      weekStart: toLocalYmd(weekMonday),
+      num: i + 1,
+      ...(race ? { race } : {}),
+      ...(!race && typeof week?.phase === 'string' && week.phase.includes('Taper') ? { taper: true } : {}),
+      planned,
+    };
+  });
+}
+
+/** The Monday of the first week of the ladder. */
+function ladderStart(monday: string, plan: LadderPlanWeek[]): string {
+  if (plan.length === 0) return addDaysYmd(monday, -7 * (LADDER_NO_PLAN_WEEKS - 1));
+  const floor = addDaysYmd(monday, -7 * (LADDER_MIN_PAST_WEEKS - 1));
+  const first = plan[0].weekStart;
+  // A plan that starts later than the floor gets the weeks before it, so the chart is not empty in week 1.
+  const start = first < floor ? first : floor;
+  const oldest = addDaysYmd(monday, -7 * MAX_PAST_WEEKS);
+  return start < oldest ? oldest : start;
+}
+
 /** Only what a day of a past week shows: the title, the miles and the time of a session. */
 function slimEntry(e: TrainingEntry): TrainingEntry {
   return {
@@ -453,11 +497,26 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
   const beforeLoad = addDaysYmd(loadFrom, -1);
   // The read stops at the last past day of the plan. It is tolerant: one failed source does not empty the other sources.
   const olderTo = lastPastDay && lastPastDay < beforeLoad ? lastPastDay : beforeLoad;
-  let older: TrainingEntry[] = [];
-  if (oldest && oldest < loadFrom) {
-    const olderSources = await readSources(oldest, olderTo, true);
-    older = await soft(() => entriesFrom(olderSources, oldest, olderTo), []);
-  }
+  // The ladder of the Trends tab needs the runs from its first week, also for an athlete with no plan.
+  const ladderPlan = await soft(() => ladderPlanWeeks(sources.plan), []);
+  const ladderFrom = ladderStart(monday, ladderPlan);
+  const olderFrom = oldest && oldest < ladderFrom ? oldest : ladderFrom;
+  const olderEnd = ladderFrom < loadFrom ? beforeLoad : olderTo;
+  // A plan that ended before the ladder starts: two reads, not one read of all the months between them.
+  const ranges: [string, string][] =
+    oldest && lastPastDay && lastPastDay < addDaysYmd(ladderFrom, -1)
+      ? [[oldest, olderTo], ...(ladderFrom < loadFrom ? [[ladderFrom, beforeLoad] as [string, string]] : [])]
+      : olderFrom < loadFrom
+        ? [[olderFrom, olderEnd]]
+        : [];
+  const older: TrainingEntry[] = (
+    await Promise.all(
+      ranges.map(async ([from, to]) => {
+        const olderSources = await readSources(from, to, true);
+        return soft(() => entriesFrom(olderSources, from, to), []);
+      }),
+    )
+  ).flat();
   const pastLog = [...all, ...older];
   const pastWeeks = other.past.map((w) => ({
     ...w,
@@ -470,7 +529,8 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
   const gymDays = setup?.gym?.mode === 'days' && setup.gym.days.length ? setup.gym.days : undefined;
   // The race of the plan, for the coach prompts.
   const raceRef = sources.plan?.raceRef;
-  const raceBrief = raceRef && RACE_REF_RE.test(raceRef) ? await soft(async () => raceBlock(await raceFactsOf(raceRef), raceRef), '') : '';
+  const raceFacts = raceRef && RACE_REF_RE.test(raceRef) ? await soft(() => raceFactsOf(raceRef), null) : null;
+  const raceBrief = raceRef && raceFacts ? await soft(async () => raceBlock(raceFacts, raceRef), '') : '';
 
   const picks = await soft(
     async () =>
@@ -489,6 +549,14 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
         ...(onboard.goal?.distance === 'Ultra' && onboard.goal.ultraMiles ? { ultraMiles: onboard.goal.ultraMiles } : {}),
       }
     : undefined;
+  // The race length: the linked course when it agrees with the plan, then the plan, then the goal of the setup.
+  const planMiles = sources.plan ? planRaceMiles(sources.plan) : undefined;
+  const goalMiles = onboard?.goal?.distance === 'Ultra' && onboard.goal.ultraMiles ? onboard.goal.ultraMiles : planRaceMiles({ distance: planOffer?.distance });
+  const courseMiles = raceFacts && raceFacts.distance > 0 && (!planMiles || Math.abs(raceFacts.distance - planMiles) <= 0.15 * planMiles) ? raceFacts.distance : undefined;
+  const ladder = await soft<OsLadder | null>(
+    async () => buildLadder({ entries: pastLog, today, from: ladderFrom, planWeeks: ladderPlan, raceMiles: courseMiles ?? planMiles ?? (sources.plan ? undefined : goalMiles) }),
+    null,
+  );
   const userPlan = actor.kind === 'user' && sources.plan?.ownerUserId === actor.userId ? sources.plan : null;
   const planProfile = userPlan ? profileOf(userPlan) : undefined;
   const weekGoalMiles = onboard?.weekGoal?.weekStart === monday ? onboard.weekGoal.miles : undefined;
@@ -532,6 +600,7 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
     week,
     ...(planWeeks.length ? { planWeeks } : {}),
     ...(pastWeeks.length ? { pastWeeks } : {}),
+    ...(ladder && ladder.weeks.length ? { ladder } : {}),
     load: weeklyLoad(all, today),
     entries,
     links: sources.links,

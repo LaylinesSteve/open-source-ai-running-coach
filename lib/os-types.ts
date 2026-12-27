@@ -477,6 +477,34 @@ export interface TrainingEntry {
   strength?: StrengthEntry;
 }
 
+/** One Monday to Sunday week of the long-run ladder. All distances are miles with one decimal. */
+export interface OsLadderWeek {
+  /** The Monday, YYYY-MM-DD. */
+  weekStart: string;
+  /** The number of the plan week. Absent for a week that is not in the plan. */
+  num?: number;
+  /** The longest run in the log. The parts of one run that was saved as two activities count as one run. 0 with no run. */
+  longMi: number;
+  /** The day of that run. */
+  longDate?: string;
+  /** The run miles of the day of the longest run plus the day before it or after it, whichever has more. Never less than longMi. */
+  pairMi: number;
+  /** The longest planned run of the week. In the race week, the race. Absent when the plan gives no day in miles. */
+  planLongMi?: number;
+  /** The planned miles of the long-run day plus the day next to it with more miles. Absent in the race week. */
+  planPairMi?: number;
+  race?: boolean;
+  taper?: boolean;
+}
+
+/** The long-run ladder: the weeks of the plan (and some weeks before it), or the last weeks for an athlete with no plan. */
+export interface OsLadder {
+  /** The length of the race, or of the goal distance from the setup. Absent when the page knows neither. */
+  raceMiles?: number;
+  /** In order, oldest first. */
+  weeks: OsLadderWeek[];
+}
+
 /** One Monday to Sunday week of load. */
 export interface WeekLoad {
   /** The Monday, YYYY-MM-DD. */
@@ -709,6 +737,8 @@ export interface OsSnapshot {
   planWeeks?: OsPlanWeek[];
   /** The plan weeks before the current week, in order. Absent when the plan has no past week. */
   pastWeeks?: OsPlanWeek[];
+  /** The long-run ladder of the Trends tab. Absent when the read failed. */
+  ladder?: OsLadder;
   /** OS_VIEW.loadWeeks items, oldest first. The last item is the current week. */
   load: WeekLoad[];
   /** The last OS_VIEW.entryDays days, newest first. */
