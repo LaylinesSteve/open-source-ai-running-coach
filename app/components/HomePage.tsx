@@ -393,8 +393,8 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
         </section>
 
         <section id="features" style={{ padding: 'clamp(56px, 8vw, 96px) 24px 48px', borderTop: '1px solid #1f1f1f' }}>
-          <h2 className="landing-h2">Every first-timer asks</h2>
-          <p className="landing-lede">Ultras come with new questions. There’s a free tool here for each of these, and you can use any of them on its own.</p>
+          <h2 className="landing-h2">Train with Confidence</h2>
+          <p className="landing-lede">Ultras come with new questions and challenges. Prepare for your race with tools designed to build ultra fitness, knowledge and confidence.</p>
 
           <div className="landing-tools">
             {FEATURES.map((tool) => (
