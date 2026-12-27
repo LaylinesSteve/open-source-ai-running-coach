@@ -112,7 +112,8 @@ export async function POST(
   if (!plan) {
     return NextResponse.json({ error: 'Plan not found' }, { status: 404 });
   }
-  if (!plan.stravaRefreshToken) {
+  // A plan of an Athlete OS user uses the Strava connection of that user.
+  if (!plan.stravaRefreshToken && !plan.ownerUserId) {
     return NextResponse.json({ error: 'Plan has no Strava connected' }, { status: 400 });
   }
 

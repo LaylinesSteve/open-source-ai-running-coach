@@ -81,6 +81,11 @@ export { GEMINI_MODEL } from '@/lib/gemini';
 
 /** Get valid Strava access token for this plan, refreshing if needed. */
 export async function getAccessTokenForPlan(plan: PlanRecord): Promise<string | null> {
+  // A plan of an Athlete OS user has no token of its own: the user record is the one home of that token.
+  if (plan.ownerUserId) {
+    const { userStravaToken } = await import('@/lib/users');
+    return userStravaToken(plan.ownerUserId);
+  }
   if (!plan.stravaRefreshToken) return null;
   let accessToken = plan.stravaAccessToken ?? null;
   const expiresAt = plan.stravaExpiresAt ?? 0;

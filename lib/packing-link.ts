@@ -103,7 +103,9 @@ export async function linkContext(message: string): Promise<string> {
   const lines: string[] = [];
   const planId = link.match(/\/app\/plan\/([A-Za-z0-9_-]{4,40})/)?.[1];
   if (planId) {
-    const plan = isPrivatePlan(planId) ? null : await getPlan(planId).catch(() => null);
+    const found = isPrivatePlan(planId) ? null : await getPlan(planId).catch(() => null);
+    // A plan of a signed-in user is private too: this chat is public.
+    const plan = found && !found.ownerUserId ? found : null;
     if (!plan) return `The runner sent a training plan link (${link}), but the app could not open that plan. Say so and ask for the race details.`;
     lines.push(
       'The runner sent the link to their training plan in this app. The plan says:',

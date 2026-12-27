@@ -450,7 +450,7 @@ export default function Connections({
               {plan.raceName}
               {plan.weekNum >= 1 && plan.weekNum <= plan.totalWeeks ? ` · week ${plan.weekNum} of ${plan.totalWeeks}` : ''}
             </p>
-            {!plan.private && (
+            {!isUser && !plan.private && (
               <p style={muted}>
                 Add this plan id to <Code>GARMIN_PLAN_IDS</Code> so the plan coach can see your gym classes.
               </p>

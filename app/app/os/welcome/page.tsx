@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { notFound, redirect } from 'next/navigation';
+import { redirect } from 'next/navigation';
 import { resolveOsActor } from '@/lib/os-access';
 import { signupOpen } from '@/lib/users';
 import WelcomeClient from './WelcomeClient';
@@ -16,7 +16,8 @@ const ERRORS: Record<string, string> = {
 
 export default async function WelcomePage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
   if (await resolveOsActor()) redirect('/app/os');
-  if (!signupOpen()) notFound();
+  // With sign-up closed there is one way in: the passkey.
+  if (!signupOpen()) redirect('/app/unlock?next=' + encodeURIComponent('/app/os'));
   const { error } = await searchParams;
   const key = Array.isArray(error) ? error[0] : error;
   return <WelcomeClient error={typeof key === 'string' && Object.hasOwn(ERRORS, key) ? ERRORS[key] : undefined} />;

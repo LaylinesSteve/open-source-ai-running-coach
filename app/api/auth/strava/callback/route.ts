@@ -49,7 +49,8 @@ export async function GET(request: NextRequest) {
     }
 
     const plan = await getPlan(state);
-    if (plan) {
+    // A plan of an Athlete OS user uses the Strava connection of that user: no token is stored on the plan.
+    if (plan && !plan.ownerUserId) {
       await updatePlan(state, {
         stravaAccessToken: tokens.access_token,
         stravaRefreshToken: tokens.refresh_token,

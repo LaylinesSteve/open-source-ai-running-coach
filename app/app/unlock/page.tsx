@@ -113,6 +113,12 @@ export default function UnlockPage() {
         <Suspense>
           <UnlockForm />
         </Suspense>
+        <p style={{ color: '#a3a3a3', marginTop: '1.5rem', fontSize: '0.9rem' }}>
+          Signed up with Strava?{' '}
+          <a href="/app/os/welcome" style={{ color: '#f5f5f5', textUnderlineOffset: 3 }}>
+            Sign in here
+          </a>
+        </p>
       </div>
     </div>
   );

@@ -645,6 +645,26 @@ export interface OsStatus {
   };
 }
 
+/** The plan details that the coach can use and that the user can add after the first plan. */
+export interface OsPlanProfile {
+  raceName?: string;
+  raceDate?: string;
+  raceUrl?: string;
+  targetTime?: string;
+  trainingDaysPerWeek?: number;
+  /** Run days: 'Mon' to 'Sun'. */
+  preferredDays?: string[];
+  longRunDay?: string;
+  preferredTimeOfDay?: string;
+  trailVsRoad?: string;
+  injuriesOrLimitations?: string;
+  age?: number;
+  additionalInfo?: string;
+}
+
+/** The fields of OsPlanProfile that count for the "Plan fit" meter. */
+export const PLAN_FIT_FIELDS = ['targetTime', 'trainingDaysPerWeek', 'preferredDays', 'longRunDay', 'preferredTimeOfDay', 'trailVsRoad', 'injuriesOrLimitations', 'age'] as const;
+
 export interface OsSnapshot {
   /** The owner's local day. */
   today: string;
@@ -666,6 +686,10 @@ export interface OsSnapshot {
   gymPlanDates?: string[];
   /** The gym days that the app suggests, from the stored choices and the STREAMFIT_LEVEL level. The page makes its own copy with the live choices. */
   gymPicks?: GymPicks;
+  /** A signed-in user with no plan: what the "Build my plan" card starts with. distance is absent when the goal is not a race. */
+  planOffer?: { distance?: string; ultraMiles?: number };
+  /** A signed-in user with a plan: the details that "Tune your plan" collects. */
+  planProfile?: OsPlanProfile;
   /** 'user': the page is for a signed-in user, not the owner. The owner setup texts (env names) do not show. */
   account?: 'user';
   /** The run goal of this week in miles, for a user with no plan. From the onboarding. */

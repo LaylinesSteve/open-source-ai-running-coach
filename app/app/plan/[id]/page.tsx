@@ -55,7 +55,12 @@ export default async function PlanPage({
 
   const distance = plan.distance || 'Marathon';
 
-  let html = plan.generatedHtml;
+  // The stored HTML is not trusted: a plan made before the values were escaped can hold markup in its race name or
+  // link. The page builds the HTML again from the stored weeks, with every value escaped.
+  let html =
+    plan.generatedHtml && Array.isArray(plan.weeksData) && plan.weeksData.length > 0
+      ? planWeeksToHtml(plan.weeksData, plan.raceName, plan.raceDate, plan.raceUrl, distance)
+      : plan.generatedHtml;
   let stravaSummaryText = plan.stravaSummaryText;
   let coachSummary = plan.coachSummary;
   let weeksData = plan.weeksData;
@@ -112,6 +117,8 @@ export default async function PlanPage({
     const { updatePlan } = await import('@/lib/store');
     await updatePlan(id, { weeksData, weeks: weeksData.length });
   }
+  // An old plan too: the HTML that the page prints is always built here, never the stored text.
+  if (html && weeksData && weeksData.length > 0) html = planWeeksToHtml(weeksData, plan.raceName, plan.raceDate, plan.raceUrl, distance);
 
   const hasSummary =
     stravaSummaryText ||
@@ -162,7 +169,7 @@ export default async function PlanPage({
       <PlanView
         html={planContentHtml}
         planId={id}
-        hasStrava={!!plan.stravaRefreshToken}
+        hasStrava={!!plan.stravaRefreshToken || !!plan.ownerUserId}
         coachChatHistory={plan.coachChatHistory}
       />
       {weeksRenderedByReact && mergedWeeks && mergedWeeks.length > 0 && <PlanWeeksPortal weeks={mergedWeeks} />}
@@ -177,7 +184,7 @@ export default async function PlanPage({
       <SyncSection
         planId={id}
         hasWeeksData={!!weeksData}
-        hasStrava={!!plan.stravaRefreshToken}
+        hasStrava={!!plan.stravaRefreshToken || !!plan.ownerUserId}
         lastSyncAt={plan.lastSyncAt}
         syncResult={plan.syncResult}
       />

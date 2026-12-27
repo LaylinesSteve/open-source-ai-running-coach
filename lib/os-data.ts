@@ -19,6 +19,7 @@ import {
 } from '@/lib/os-store';
 import { currentActor, osKey, ownerEnv } from '@/lib/os-actor';
 import { getOnboard } from '@/lib/os-onboard';
+import { planDistance } from '@/lib/plan-distance';
 import { ownerPlanId } from '@/lib/os-strava';
 import { parseWeeklyMilesRange } from '@/lib/plan-progress';
 import {
@@ -36,6 +37,7 @@ import {
   type OsLift,
   type OsLinks,
   type OsPlanInfo,
+  type OsPlanProfile,
   type OsPlanWeek,
   type OsPlannedDay,
   type OsSnapshot,
@@ -261,6 +263,27 @@ function goalBand(miles: unknown): { min: number; mid: number } | null {
   return band && band.max > 0 ? { min: band.min, mid: (band.min + band.max) / 2 } : null;
 }
 
+/** The details of a user's plan for the "Tune your plan" card. No token and no plan weeks. */
+function profileOf(plan: PlanRecord): OsPlanProfile {
+  const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
+  const out: OsPlanProfile = {
+    raceName: text(plan.raceName, 80),
+    raceDate: text(plan.raceDate, 10),
+    raceUrl: text(plan.raceUrl, 300),
+    targetTime: text(plan.targetTime, 40),
+    trainingDaysPerWeek: typeof plan.trainingDaysPerWeek === 'number' ? plan.trainingDaysPerWeek : undefined,
+    preferredDays: Array.isArray(plan.preferredDays) && plan.preferredDays.length ? plan.preferredDays.slice(0, 7) : undefined,
+    longRunDay: text(plan.longRunDay, 10),
+    preferredTimeOfDay: text(plan.preferredTimeOfDay, 20),
+    trailVsRoad: text(plan.trailVsRoad, 20),
+    injuriesOrLimitations: text(plan.injuriesOrLimitations, 400),
+    age: typeof plan.age === 'number' ? plan.age : undefined,
+    additionalInfo: text(plan.additionalInfo, 600),
+  };
+  for (const key of Object.keys(out) as (keyof OsPlanProfile)[]) if (out[key] === undefined) delete out[key];
+  return out;
+}
+
 /** Most past weeks that the Plan tab can page back through. */
 const MAX_PAST_WEEKS = 52;
 
@@ -441,6 +464,14 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
 
   // A user with no plan has the week goal of the onboarding, for the week it was set for.
   const onboard = actor.kind === 'user' && !info ? await soft(() => getOnboard(), {} as Awaited<ReturnType<typeof getOnboard>>) : null;
+  const planOffer = onboard
+    ? {
+        ...(planDistance(onboard.goal) ? { distance: planDistance(onboard.goal) as string } : {}),
+        ...(onboard.goal?.distance === 'Ultra' && onboard.goal.ultraMiles ? { ultraMiles: onboard.goal.ultraMiles } : {}),
+      }
+    : undefined;
+  const userPlan = actor.kind === 'user' && sources.plan?.ownerUserId === actor.userId ? sources.plan : null;
+  const planProfile = userPlan ? profileOf(userPlan) : undefined;
   const weekGoalMiles = onboard?.weekGoal?.weekStart === monday ? onboard.weekGoal.miles : undefined;
 
   const attendedToday = all.find((e) => e.date === today && e.kind === 'gym' && e.gym)?.gym;
@@ -474,6 +505,8 @@ export async function loadOsSnapshot(clientToday?: unknown): Promise<OsSnapshot>
     gymPlanDates: [...gymDates].sort(),
     ...(Object.keys(picks).length ? { gymPicks: picks } : {}),
     ...(actor.kind === 'user' ? { account: 'user' as const } : {}),
+    ...(planOffer ? { planOffer } : {}),
+    ...(planProfile ? { planProfile } : {}),
     ...(weekGoalMiles ? { weekGoalMiles } : {}),
     week,
     ...(planWeeks.length ? { planWeeks } : {}),

@@ -8,6 +8,8 @@ import type { VideoCheck } from '@/lib/video-form';
 
 export interface PlanRecord {
   id: string;
+  /** The Athlete OS user that this plan belongs to (lib/users.ts). Only that user and the site owner can open it. Absent: an older plan, open by its link. */
+  ownerUserId?: string;
   raceUrl: string;
   raceName: string;
   raceDate: string; // YYYY-MM-DD

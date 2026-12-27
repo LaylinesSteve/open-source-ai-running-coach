@@ -27,7 +27,7 @@ export default async function SyncPage({
   const plan = await getPlan(id);
   if (!plan) redirect('/app/form');
 
-  const hasStrava = !!plan.stravaRefreshToken;
+  const hasStrava = !!plan.stravaRefreshToken || !!plan.ownerUserId;
   const syncResult = plan.syncResult;
   const lastSyncAt = plan.lastSyncAt;
   const runLog = (plan.runLog ?? []).slice().sort((a, b) => b.date.localeCompare(a.date));
