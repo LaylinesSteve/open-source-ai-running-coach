@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { classPlan } from '@/lib/gym';
 import type { GymIntents, GymPlan, OsPlanInfo, OsPlanWeek, OsWeekDay, WeekLoad } from '@/lib/os-types';
 import { clock, pill } from './GymWorkout';
-import { SERIES_COLOR, T, buttonSecondary, card, cardTitle, eyebrow } from './theme';
+import { SERIES_COLOR, T, buttonPrimary, buttonSecondary, card, cardTitle, eyebrow } from './theme';
 
 const nums = { fontVariantNumeric: T.nums } as const;
 
@@ -221,9 +222,91 @@ function PlanLine({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function PlanDay({ day, isToday, hasPlan, intents }: { day: OsWeekDay; isToday: boolean; hasPlan: boolean; intents?: GymIntents }) {
+/** The state of the miles form of one day. Absent: the day cannot be changed. */
+interface DayEdit {
+  open: boolean;
+  value: string;
+  saving: boolean;
+  error: string;
+  /** Another day is open or a save is in progress. */
+  locked: boolean;
+  onOpen: () => void;
+  onChange: (value: string) => void;
+  onSave: () => void;
+  onCancel: () => void;
+}
+
+const linkButton = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  minHeight: T.tap,
+  padding: '0 4px',
+  border: 0,
+  background: 'transparent',
+  color: T.orangeText,
+  fontSize: 14,
+  fontWeight: 600,
+  textDecoration: 'underline',
+  textUnderlineOffset: 3,
+  cursor: 'pointer',
+} as const;
+
+/** The miles of one day as a small form: a number, Save and Cancel. */
+function MilesForm({ day, edit }: { day: OsWeekDay; edit: DayEdit }) {
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    edit.onSave();
+  };
+  const id = `os-miles-${day.date}`;
+  return (
+    <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+        <label htmlFor={id} className="os-sr">
+          Miles for {day.day} {monthDay(day.date)}
+        </label>
+        <input
+          id={id}
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          autoFocus
+          value={edit.value}
+          // Read-only, not disabled: the field keeps the keyboard focus during the save.
+          readOnly={edit.saving}
+          onChange={(e) => edit.onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') edit.onCancel();
+          }}
+          aria-invalid={edit.error ? true : undefined}
+          aria-describedby={edit.error ? `${id}-error` : undefined}
+          style={{ width: 76, minHeight: T.tap, padding: '0 10px', borderRadius: T.radiusSm, border: `1px solid ${T.lineStrong}`, background: T.bg, color: T.text, fontSize: 16, ...nums }}
+        />
+        <span style={{ color: T.muted }}>mi</span>
+        <button type="submit" className="os-btn" disabled={edit.saving || edit.locked} style={{ ...buttonPrimary, padding: '0 14px', fontSize: 14, opacity: edit.saving || edit.locked ? 0.6 : 1 }}>
+          {edit.saving ? 'Saving…' : 'Save'}
+        </button>
+        <button type="button" className="os-btn" disabled={edit.saving} onClick={edit.onCancel} style={{ ...buttonSecondary, padding: '0 14px', fontSize: 14 }}>
+          Cancel
+        </button>
+      </div>
+      <span style={{ color: T.muted, fontSize: 12 }}>Enter 0 for a rest day. The goal of the week changes by the same miles.</span>
+      {edit.error && (
+        <span id={`${id}-error`} role="alert" style={{ color: T.redText, fontSize: 14 }}>
+          {edit.error}
+        </span>
+      )}
+    </form>
+  );
+}
+
+function PlanDay({ day, isToday, hasPlan, intents, edit }: { day: OsWeekDay; isToday: boolean; hasPlan: boolean; intents?: GymIntents; edit?: DayEdit }) {
   const gymPlan = gymPlanOf(day, intents);
   const dayOfMonth = Number(day.date.slice(8)) || '';
+  const editButton = edit && !edit.open && (
+    <button type="button" id={`os-miles-edit-${day.date}`} className="os-text-btn" disabled={edit.locked} onClick={edit.onOpen} style={{ ...linkButton, marginLeft: 6, opacity: edit.locked ? 0.5 : 1 }}>
+      Edit<span className="os-sr"> the miles of {day.day} {monthDay(day.date)}</span>
+    </button>
+  );
   return (
     <li
       aria-current={isToday ? 'date' : undefined}
@@ -245,14 +328,20 @@ function PlanDay({ day, isToday, hasPlan, intents }: { day: OsWeekDay; isToday: 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
         {hasPlan && (
           <PlanLine label="Run">
-            {day.planned ? (
+            {edit?.open ? (
+              <MilesForm day={day} edit={edit} />
+            ) : day.planned ? (
               <>
                 <strong>{day.planned.dist}</strong>
                 {day.planned.long && <span style={{ ...pill, marginLeft: 8, background: T.orangeTint, color: T.orangeText, border: isToday ? `1px solid ${T.orange}` : undefined }}>LONG RUN</span>}
+                {editButton}
                 {day.planned.notes && <span style={{ display: 'block', color: T.muted, whiteSpace: 'pre-wrap' }}>{day.planned.notes}</span>}
               </>
             ) : (
-              <span style={{ color: T.muted }}>No run planned</span>
+              <>
+                <span style={{ color: T.muted }}>No run planned</span>
+                {editButton}
+              </>
             )}
           </PlanLine>
         )}
@@ -314,44 +403,169 @@ function WeekPager({ label, page, pages, onPage, live }: { label: string; page: 
   );
 }
 
+/** The miles of a plan row as a number for the form: "5 mi" gives "5", "Rest" gives "0". */
+function milesOf(day: OsWeekDay): string {
+  const m = day.planned ? parseFloat(day.planned.dist) : NaN;
+  return Number.isFinite(m) && m > 0 ? String(m) : '0';
+}
+
 /**
  * The Plan tab: one week as a list. Each day has the planned run, the state of the gym class and the logged sessions.
- * The first page is the current week. The pages after it are the later weeks of the plan.
+ * The first page is the current week. The pages before it are the past weeks of the plan, the pages after it the later weeks.
+ * The miles of a day that is not over can be changed in place.
  */
 export function WeekPlan({
   week,
+  past,
   later,
   today,
   plan,
   intents,
+  busy,
+  onSaving,
 }: {
   week: OsWeekDay[];
+  /** The plan weeks before the current week. */
+  past?: OsPlanWeek[];
   /** The plan weeks after the current week. */
   later?: OsPlanWeek[];
   today: string;
   plan: OsPlanInfo | null;
   intents?: GymIntents;
+  /** A sync or a plan change is in progress: the miles cannot be changed now. */
+  busy?: boolean;
+  /** Tells the page that a save or an Undo of this card is in progress. */
+  onSaving?: (saving: boolean) => void;
 }) {
+  const router = useRouter();
   const inPlan = !!plan && plan.weekNum >= 1 && plan.weekNum <= plan.totalWeeks;
+  const pastWeeks = plan && Array.isArray(past) ? past : [];
   const laterWeeks = plan && Array.isArray(later) ? later : [];
-  const pages = 1 + laterWeeks.length;
+  // 0 is the current week. A negative number is a past week.
   const [wanted, setWanted] = useState(0);
   // A plan change can remove weeks: the page stays in range.
-  const page = Math.min(Math.max(wanted, 0), pages - 1);
-  const shown = page > 0 ? laterWeeks[page - 1] : null;
+  const offset = Math.min(Math.max(wanted, -pastWeeks.length), laterWeeks.length);
+  const shown = offset < 0 ? pastWeeks[pastWeeks.length + offset] : offset > 0 ? laterWeeks[offset - 1] : null;
   const days = shown ? shown.days : week;
   const top = useRef<HTMLElement>(null);
 
+  const [editDate, setEditDate] = useState<string | null>(null);
+  const [editValue, setEditValue] = useState('');
+  const [saving, setSavingState] = useState(false);
+  const setSaving = (next: boolean) => {
+    setSavingState(next);
+    onSaving?.(next);
+  };
+  const [editError, setEditError] = useState('');
+  /** The last saved change of this visit, for the note and Undo. */
+  const [saved, setSaved] = useState<{ text: string; undoAt: string | null } | null>(null);
+  const [savedError, setSavedError] = useState('');
+
+  /** Closes the miles form. With 'refocus', the keyboard focus goes back to the Edit link of that day. */
+  const closeEdit = (refocus = false) => {
+    const date = editDate;
+    setEditDate(null);
+    setEditError('');
+    if (refocus && date) requestAnimationFrame(() => document.getElementById(`os-miles-edit-${date}`)?.focus());
+  };
+
   const goTo = (next: number) => {
     setWanted(next);
+    closeEdit();
     // After a click on the buttons below the list, the new week starts at the top of the screen.
     const el = top.current;
     if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' });
   };
 
+  async function saveMiles(day: OsWeekDay) {
+    if (!plan || saving || busy) return;
+    const text = editValue.trim().replace(',', '.');
+    const miles = text === '' ? NaN : Number(text);
+    if (!Number.isFinite(miles) || miles < 0 || miles > 100) {
+      setEditError('Enter a number from 0 to 100.');
+      return;
+    }
+    setEditError('');
+    setSavedError('');
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/plan/${plan.id}/day`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: day.date, miles, today }),
+      });
+      const data = (await res.json().catch(() => null)) as { error?: string; changed?: boolean; undoAt?: string } | null;
+      if (!res.ok) {
+        setEditError(data?.error || 'The day did not change. Try again.');
+      } else {
+        if (data?.changed) setSaved({ text: `${day.day} ${monthDay(day.date)} is now ${Math.round(miles * 10) / 10} mi.`, undoAt: data.undoAt ?? null });
+        closeEdit(true);
+        router.refresh();
+      }
+    } catch {
+      setEditError('The day did not change. Check your connection and try again.');
+    }
+    setSaving(false);
+  }
+
+  async function undo() {
+    if (!plan || !saved?.undoAt || saving || busy) return;
+    setSavedError('');
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/plan/${plan.id}/weeks`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ restoreAt: saved.undoAt, onlyIfNewest: true }),
+      });
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) {
+        setSavedError(data?.error || 'Undo did not work. Open the full plan to restore a version.');
+        // 409: the plan changed after this change, so this Undo is over.
+        if (res.status === 409) setSaved({ text: saved.text, undoAt: null });
+      } else {
+        setSaved({ text: 'The change is undone.', undoAt: null });
+        router.refresh();
+      }
+    } catch {
+      setSavedError('Undo did not work. Check your connection and try again.');
+    }
+    setSaving(false);
+  }
+
+  /** The miles form of a day. Only a day of the plan that is not over, and not race day, can be changed. */
+  const editOf = (day: OsWeekDay): DayEdit | undefined => {
+    if (!plan || day.date < today || day.date === plan.raceDate) return undefined;
+    // Today with a session in the log is closed: the week's balance counts it as done.
+    if (day.date === today && day.entries.length > 0) return undefined;
+    if (!shown && !inPlan) return undefined;
+    const open = editDate === day.date;
+    return {
+      open,
+      value: editValue,
+      saving,
+      error: open ? editError : '',
+      locked: saving || !!busy,
+      onOpen: () => {
+        setEditDate(day.date);
+        setEditValue(milesOf(day));
+        setEditError('');
+      },
+      onChange: setEditValue,
+      onSave: () => void saveMiles(day),
+      onCancel: () => closeEdit(true),
+    };
+  };
+
   const range = days.length > 0 ? `${monthDay(days[0].date)} – ${monthDay(days[days.length - 1].date)}` : '';
+  const ranMi = days.reduce((sum, d) => sum + d.entries.reduce((s, e) => s + (e.kind === 'run' ? e.distanceMi ?? 0 : 0), 0), 0);
   const summary = shown
-    ? [`Week ${shown.num} of ${plan?.totalWeeks ?? shown.num}`, shown.phase, shown.miles ? `goal ${shown.miles}` : undefined]
+    ? [
+        `Week ${shown.num} of ${plan?.totalWeeks ?? shown.num}`,
+        shown.phase,
+        shown.miles ? `goal ${shown.miles}` : undefined,
+        offset < 0 ? `ran ${ranMi.toFixed(1)} mi` : undefined,
+      ]
     : plan
       ? [
           inPlan ? `Week ${plan.weekNum} of ${plan.totalWeeks}` : plan.weekNum < 1 ? 'The plan has not started' : 'The plan is finished',
@@ -359,7 +573,10 @@ export function WeekPlan({
           plan.weekMiles ? `goal ${plan.weekMiles}` : undefined,
         ]
       : [];
+  const pages = pastWeeks.length + 1 + laterWeeks.length;
+  const page = pastWeeks.length + offset;
   const pagerLabel = shown ? `Week ${shown.num} · ${range}` : `This week · ${range}`;
+  const toOffset = (next: number) => goTo(next - pastWeeks.length);
 
   return (
     <section ref={top} style={{ ...card, display: 'flex', flexDirection: 'column', gap: 14, scrollMarginTop: 72 }}>
@@ -377,12 +594,7 @@ export function WeekPlan({
                 Open the full plan
               </Link>
               {shown && (
-                <button
-                  type="button"
-                  className="os-text-btn"
-                  onClick={() => goTo(0)}
-                  style={{ display: 'inline-flex', alignItems: 'center', minHeight: T.tap, padding: 0, border: 0, background: 'transparent', color: T.muted, fontSize: 14, fontWeight: 600, textDecoration: 'underline', textUnderlineOffset: 3, cursor: 'pointer' }}
-                >
+                <button type="button" className="os-text-btn" onClick={() => goTo(0)} style={{ ...linkButton, padding: 0, color: T.muted }}>
                   Back to this week
                 </button>
               )}
@@ -397,15 +609,25 @@ export function WeekPlan({
           </>
         )}
       </div>
-      {pages > 1 && <WeekPager live label={pagerLabel} page={page} pages={pages} onPage={goTo} />}
+      {(saved || savedError) && (
+        <p role="status" style={{ margin: 0, padding: '6px 12px', borderRadius: T.radiusSm, background: savedError ? T.redTint : T.greenTint, color: T.text, fontSize: 14, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 10px' }}>
+          <span style={{ minWidth: 0, overflowWrap: 'anywhere', padding: '6px 0' }}>{savedError || saved?.text}</span>
+          {saved?.undoAt && (
+            <button type="button" className="os-text-btn" disabled={saving || !!busy} onClick={() => void undo()} style={{ ...linkButton, color: T.text }}>
+              Undo
+            </button>
+          )}
+        </p>
+      )}
+      {pages > 1 && <WeekPager live label={pagerLabel} page={page} pages={pages} onPage={toOffset} />}
       {days.length > 0 && (
         <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
           {days.map((day) => (
-            <PlanDay key={day.date} day={day} isToday={day.date === today} hasPlan={!!plan} intents={intents} />
+            <PlanDay key={day.date} day={day} isToday={day.date === today} hasPlan={!!plan} intents={intents} edit={editOf(day)} />
           ))}
         </ol>
       )}
-      {pages > 1 && <WeekPager label={pagerLabel} page={page} pages={pages} onPage={goTo} />}
+      {pages > 1 && <WeekPager label={pagerLabel} page={page} pages={pages} onPage={toOffset} />}
     </section>
   );
 }

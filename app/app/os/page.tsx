@@ -15,7 +15,14 @@ export const metadata: Metadata = {
   // "Add to Home Screen" on a phone installs this page as an app: its own icon, its own name, no address bar.
   manifest: '/os/manifest.webmanifest',
   appleWebApp: { capable: true, title: 'Fitness OS', statusBarStyle: 'default' },
-  icons: { apple: [{ url: '/os/apple-icon-180.png', sizes: '180x180' }] },
+  // The browser tab shows the icon of the installed app, not the icon of the site.
+  icons: {
+    icon: [
+      { url: '/os/icon-32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/os/icon-192.png', sizes: '192x192', type: 'image/png' },
+    ],
+    apple: [{ url: '/os/apple-icon-180.png', sizes: '180x180' }],
+  },
 };
 
 /** The browser bar and the app's status bar take the page's white. */
