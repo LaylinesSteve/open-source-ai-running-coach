@@ -20,6 +20,7 @@ import {
 import { BUILD_CSS } from './BuildChart';
 import Connections, { gymErrorText, timeAgo } from './Connections';
 import FitnessCard from './FitnessCard';
+import LadderChart, { LADDER_CSS } from './LadderChart';
 import LoadChart from './LoadChart';
 import LogList from './LogList';
 import NotesCard from './NotesCard';
@@ -84,6 +85,7 @@ const SHELL_CSS = `
   .os-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   ${TABS_CSS}
   ${BUILD_CSS}
+  ${LADDER_CSS}
   /* Desktop: a wide page. Two columns for Today, Plan and Trends; one reading column for the rest. */
   @media (min-width: 1024px) {
     .os-head, .os-main, .os-tabs { max-width: ${T.wide}px; padding-left: 32px; padding-right: 32px; }
@@ -560,6 +562,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
         <div {...panel('trends')}>
           <LoadChart load={initial.load} />
           <FitnessCard training={initial.training ?? null} account={initial.account} />
+          <LadderChart ladder={initial.ladder} today={initial.today} raceName={initial.plan?.raceName} />
         </div>
 
         <div {...panel('log')}>
