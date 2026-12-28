@@ -145,7 +145,7 @@ function HeroActions({ signupOpen }: { signupOpen: boolean }) {
       {signupOpen ? (
         <>
           {/* /app/os sends a new visitor to the welcome page and a signed-in runner to Today. */}
-          <Link href="/app/os" prefetch={false} className="landing-cta">Start with Strava</Link>
+          <Link href="/app/os" prefetch={false} className="landing-cta">Start my Athlete OS</Link>
           <a href="#features" className="landing-link">See everything inside</a>
         </>
       ) : (
