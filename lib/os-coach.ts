@@ -491,6 +491,8 @@ export function buildOsContext(s: OsNotesInput): string {
   const recent = s.entries.filter((e) => e.date >= since && e.date <= today).slice(0, CONTEXT.recentMax);
   // The race of the plan, from the race list: the course that the training builds to.
   if (s.raceBrief) lines.push('', s.raceBrief);
+  // Only the chat has this: the form numbers are a slow trend, not an input of the day's notes.
+  if (s.formBrief) lines.push('', s.formBrief);
   lines.push('', '=== LAST 14 DAYS ===');
   if (recent.length === 0) lines.push('No sessions logged.');
   for (const e of recent) lines.push(entryLine(e, level, true));
@@ -1153,6 +1155,7 @@ Answer questions about the athlete's training: runs, gym classes, strength sessi
 Rules:
 - Use only facts from the context.
 - You cannot change the stored plan in chat; the athlete can sync or revise the plan on the plan page.
+- When the context has a RUNNING FORM section, use it for questions about form, cadence, stride, injury risk and efficiency, and connect it to the training (for example form late in long runs, or strength work for a hip drop). Give one or two cues at a time. A left-right difference from one video clip is not a finding. With no RUNNING FORM section, say that the Form tab has no data yet.
 
 ${buildOsContext(s)}`;
 

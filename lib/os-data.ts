@@ -18,7 +18,7 @@ import {
   getStravaEntriesBetween,
 } from '@/lib/os-store';
 import { currentActor, osKey, ownerEnv } from '@/lib/os-actor';
-import { loadFormSummary } from '@/lib/os-form';
+import { loadFormBrief, loadFormSummary } from '@/lib/os-form';
 import { getOnboard } from '@/lib/os-onboard';
 import { buildLadder, plannedMidMiles, type LadderPlanWeek } from '@/lib/long-runs';
 import { RACE_REF_RE, planRaceMiles } from '@/lib/plan-course';
@@ -418,9 +418,11 @@ export function planGymDates(plan: PlanRecord | null, today: string): string[] {
 }
 
 /** All that the /app/os page shows. Holds no token. */
-export async function loadOsSnapshot(clientToday?: unknown, options?: { form?: boolean }): Promise<OsSnapshot> {
-  // Only the page shows the running form data. The read starts now and runs beside the other reads.
-  const formRead = options?.form === false ? null : soft<OsFormSummary | null>(() => loadFormSummary(), null);
+export async function loadOsSnapshot(clientToday?: unknown, options?: { form?: boolean | 'coach' }): Promise<OsSnapshot> {
+  // The page shows the running form data as a short summary. The coach chat ('coach') reads it as text.
+  // The notes of the day use neither. The read starts now and runs beside the other reads.
+  const formRead = options?.form === false || options?.form === 'coach' ? null : soft<OsFormSummary | null>(() => loadFormSummary(), null);
+  const formBriefRead = options?.form === 'coach' ? soft(() => loadFormBrief(), '') : null;
   const [gymStateRaw, upcoming, stravaState, storedNotes, chat, intentsRaw] = await Promise.all([
     soft<GymSyncState>(() => getGymState(), EMPTY_GYM_STATE),
     soft<GymUpcoming | null>(() => getGymUpcoming(), null),
@@ -566,6 +568,7 @@ export async function loadOsSnapshot(clientToday?: unknown, options?: { form?: b
   const weekGoalMiles = onboard?.weekGoal?.weekStart === monday ? onboard.weekGoal.miles : undefined;
 
   const form = formRead ? await formRead : null;
+  const formBrief = formBriefRead ? await formBriefRead : '';
 
   const attendedToday = all.find((e) => e.date === today && e.kind === 'gym' && e.gym)?.gym;
   const gymToday = attendedToday ?? upcomingByDate.get(today) ?? null;
@@ -600,6 +603,7 @@ export async function loadOsSnapshot(clientToday?: unknown, options?: { form?: b
     ...(actor.kind === 'user' ? { account: 'user' as const } : {}),
     ...(gymDays ? { gymDays } : {}),
     ...(raceBrief ? { raceBrief } : {}),
+    ...(formBrief ? { formBrief } : {}),
     ...(planOffer ? { planOffer } : {}),
     ...(planProfile ? { planProfile } : {}),
     ...(weekGoalMiles ? { weekGoalMiles } : {}),

@@ -19,15 +19,27 @@ import {
 } from '@/lib/os-types';
 import { BUILD_CSS } from './BuildChart';
 import Connections, { gymErrorText, timeAgo } from './Connections';
+import DriftCard, { CSS as DRIFT_CSS } from './DriftCard';
 import FitnessCard from './FitnessCard';
+import FitnessPathCard, { CSS as PATH_CSS } from './FitnessPathCard';
+import GhostCard, { CSS as GHOST_CSS } from './GhostCard';
+import HrvCard from './HrvCard';
 import FormPanel from './FormPanel';
 import LadderChart, { LADDER_CSS } from './LadderChart';
 import LoadChart from './LoadChart';
 import LogList from './LogList';
 import NotesCard from './NotesCard';
 import OsChat from './OsChat';
+import ReadinessCard from './ReadinessCard';
+import RestingHrCard from './RestingHrCard';
+import RunDetailCard, { CSS as RUN_DETAIL_CSS } from './RunDetailCard';
+import RunWave, { CSS as WAVE_CSS } from './RunWave';
+import SeasonTimeline, { CSS as SEASON_CSS } from './SeasonTimeline';
+import SportSplitCard from './SportSplitCard';
 import Tabs, { TABS_CSS, panelDomId, tabDomId, useHashView, type OsView, type TabId } from './Tabs';
 import TodayCard from './TodayCard';
+import { useTrends } from './useTrends';
+import YearGrid, { CSS as GRID_CSS } from './YearGrid';
 import { isUltraDistance } from '@/lib/ultra-training-prompt';
 import { PackingPanel, RaceCourseCard, ShareWeekCard } from './Extras';
 import PlanEdit from './PlanEdit';
@@ -87,6 +99,13 @@ const SHELL_CSS = `
   ${TABS_CSS}
   ${BUILD_CSS}
   ${LADDER_CSS}
+  ${PATH_CSS}
+  ${SEASON_CSS}
+  ${DRIFT_CSS}
+  ${RUN_DETAIL_CSS}
+  ${GHOST_CSS}
+  ${GRID_CSS}
+  ${WAVE_CSS}
   /* Desktop: a wide page. Two columns for Today, Plan and Trends; one reading column for the rest. */
   @media (min-width: 1024px) {
     .os-head, .os-main, .os-tabs { max-width: ${T.wide}px; padding-left: 32px; padding-right: 32px; }
@@ -190,6 +209,11 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
   liveSignature.current = initial.notes.signature;
 
   const lastSyncAt = newest(status.strava.lastSyncAt, status.gym.lastSyncAt);
+  // The year, the watch days and the single runs load when Trends first shows, and again after a sync.
+  // They wait for a sync that runs, so they do not read the log from before it.
+  const more = useTrends(view === 'trends' && !syncing, initial.today, `${lastSyncAt ?? ''}|${initial.recovery.lastSyncAt ?? ''}|${initial.today}`);
+  // With no year and no watch days, the cards that need them stay away: the note above the cards says why.
+  const moreFailed = more.failed && !more.trends;
 
   useEffect(() => {
     alive.current = true;
@@ -561,9 +585,42 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
         </div>
 
         <div {...panel('trends')}>
+          {moreFailed && (
+            <p role="status" className="os-span" style={{ margin: 0, color: T.muted, fontSize: 14 }}>
+              Some cards could not load their data. Reload the page to try again.
+            </p>
+          )}
           <LoadChart load={initial.load} />
           <FitnessCard training={initial.training ?? null} account={initial.account} />
+          <FitnessPathCard
+            training={initial.training}
+            plan={initial.plan}
+            week={initial.week}
+            planWeeks={initial.planWeeks}
+            load={initial.load}
+            today={initial.today}
+          />
+          {!moreFailed && <ReadinessCard recovery={more.trends?.recovery} training={initial.training} today={initial.today} />}
           <LadderChart ladder={initial.ladder} today={initial.today} raceName={initial.plan?.raceName} />
+          <SeasonTimeline
+            plan={initial.plan}
+            week={initial.week}
+            pastWeeks={initial.pastWeeks}
+            planWeeks={initial.planWeeks}
+            today={initial.today}
+          />
+          <DriftCard details={more.details} loading={more.detailsLoading} today={initial.today} />
+          <RunDetailCard details={more.details} loading={more.detailsLoading} today={initial.today} />
+          {!moreFailed && (
+            <>
+              <GhostCard year={more.trends?.year} today={initial.today} />
+              <SportSplitCard year={more.trends?.year} today={initial.today} />
+              <YearGrid year={more.trends?.year} today={initial.today} />
+              <RunWave year={more.trends?.year} today={initial.today} />
+              <HrvCard recovery={more.trends?.recovery} today={initial.today} />
+              <RestingHrCard recovery={more.trends?.recovery} today={initial.today} />
+            </>
+          )}
         </div>
 
         <div {...panel('log')}>
