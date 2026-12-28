@@ -4,7 +4,7 @@ import HomePage from '@/app/components/HomePage';
 import { signupOpen } from '@/lib/users';
 
 export const metadata: Metadata = {
-  title: 'Athlete OS | Ultramarathon training, one day at a time',
+  title: 'Ultra Training Plan. Connected Coach. Free and Open Source.',
   description:
     'Free, open source training for ultra runners. Athlete OS turns your Strava runs into one clear page each day, with ultra plans, 3D race courses and packing lists.',
   keywords: [
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     'open source',
   ],
   openGraph: {
-    title: 'Athlete OS | Ultramarathon training, one day at a time',
+    title: 'Ultra Training Plan. Connected Coach. Free and Open Source.',
     description:
       'Your Strava runs, turned into one clear page each day. Free, open source training for ultra runners.',
     url: '/',
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Athlete OS | Ultramarathon training, one day at a time',
+    title: 'Ultra Training Plan. Connected Coach. Free and Open Source.',
     description:
       'Your Strava runs, turned into one clear page each day. Free, open source training for ultra runners.',
     images: ['/meta-image.png'],
