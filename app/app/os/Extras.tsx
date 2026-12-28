@@ -50,15 +50,12 @@ export function PackingPanel({ plan }: { plan: OsPlanInfo }) {
       <p style={{ ...muted, fontSize: 13 }}>
         {plan.courseUrl
           ? 'It starts with your race and its aid stations, drop bags and climb.'
-          : 'It starts with your race. Pick your race on the Plan tab, and the list also gets its aid stations and drop bags.'}
+          : 'It starts with your race. Pick your race on the Visualize tab, and the list also gets its aid stations and drop bags.'}
       </p>
       <p style={{ ...muted, fontSize: 13 }}>The list stays on this device.</p>
     </section>
   );
 }
-
-/** Visits of the Plan tab before the card asks about the race with no match in the list. */
-const COURSE_VISITS = 4;
 
 interface RaceAnswer {
   races: RaceListItem[];
@@ -70,16 +67,16 @@ interface RaceAnswer {
  * The race of the plan, from the race list that every tool shares. The athlete picks their race from the list;
  * a race that is not there is added with the course maker (the GPX file, and links or notes for the aid stations)
  * and goes into the list. The 3D view and the packing list then read that one race.
- * `active`: the Plan tab is open. The list is read, and a visit counts, one time for each load of the page.
+ * This is the Visualize tab. `active`: the tab is open. The list is read one time for each load of the page.
  */
-export function RaceCourseCard({ plan, active, ultra }: { plan: OsPlanInfo; active: boolean; ultra?: boolean }) {
+export function RaceCourseCard({ plan, active }: { plan: OsPlanInfo; active: boolean }) {
   const router = useRouter();
-  const visitsKey = `os-plan-visits:${plan.id}`;
   const urlKey = `os-course-url:${plan.id}`;
-  const hideKey = `os-course-hide:${plan.id}`;
   const [data, setData] = useState<RaceAnswer | null>(null);
-  const [visits, setVisits] = useState(0);
-  const [hidden, setHidden] = useState(false);
+  /** The read of the race list failed. */
+  const [failed, setFailed] = useState(false);
+  /** A new read of the race list after a failure. */
+  const [attempt, setAttempt] = useState(0);
   const [mode, setMode] = useState<'view' | 'pick' | 'add'>('view');
   const [picked, setPicked] = useState('');
   const [working, setWorking] = useState(false);
@@ -118,17 +115,13 @@ export function RaceCourseCard({ plan, active, ultra }: { plan: OsPlanInfo; acti
   useEffect(() => {
     if (!active || started.current) return;
     started.current = true;
-    const count = (Number(readLocal(visitsKey)) || 0) + 1;
-    writeLocal(visitsKey, String(count));
-    setVisits(count);
-    // "Not now" hides the question for the next 6 visits, then it asks one more time.
-    const hiddenAt = Number(readLocal(hideKey)) || 0;
-    setHidden(hiddenAt > 0 && count < hiddenAt + 6);
+    setFailed(false);
     void (async () => {
       const got = (await fetch('/api/os/plan/race').then((r) => (r.ok ? r.json() : null)).catch(() => null)) as RaceAnswer | null;
-      if (!got) {
-        // The next open of the tab reads the list again.
+      if (!got || !Array.isArray(got.races)) {
+        // The next open of the tab, or "Try again", reads the list again.
         started.current = false;
+        setFailed(true);
         return;
       }
       setData(got);
@@ -138,32 +131,30 @@ export function RaceCourseCard({ plan, active, ultra }: { plan: OsPlanInfo; acti
     })();
     // The effect runs one time for a load: 'link' reads no state that changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active]);
+  }, [active, attempt]);
 
-  if (!data) return null;
-  const { races, current, suggestion } = data;
-  // An ultra plan has the Packing tab, which sends the runner here for the race: its card shows from the first visit.
-  const quiet = !current && mode === 'view' && !pending && (hidden || (!suggestion && !ultra && visits < COURSE_VISITS));
-  if (quiet && !ultra) return null;
-  if (quiet) {
-    // "Not now" keeps the question away, and one line stays as the way back.
+  if (!data) {
     return (
-      <section style={{ ...card, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <span style={muted}>No race picked for this plan.</span>
-        <button
-          type="button"
-          className="os-btn"
-          onClick={() => {
-            moved.current = true;
-            go('pick');
-          }}
-          style={buttonSecondary}
-        >
-          Pick your race
-        </button>
+      <section style={{ ...card, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <h2 ref={title} tabIndex={-1} style={cardTitle}>YOUR RACE IN 3D</h2>
+        {failed ? (
+          <>
+            <p role="alert" style={muted}>The race list did not load.</p>
+            <button type="button" className="os-btn" onClick={() => {
+                // The button goes away during the read: the focus stays in the card.
+                title.current?.focus();
+                setAttempt((n) => n + 1);
+              }} style={{ ...buttonSecondary, alignSelf: 'flex-start' }}>
+              Try again
+            </button>
+          </>
+        ) : (
+          <p role="status" style={muted}>Loading your race…</p>
+        )}
       </section>
     );
   }
+  const { races, current, suggestion } = data;
   moved.current = true;
 
   async function choose(raceRef: string) {
@@ -377,23 +368,9 @@ export function RaceCourseCard({ plan, active, ultra }: { plan: OsPlanInfo; acti
             <button type="button" className="os-btn" disabled={working} onClick={() => go('add')} style={buttonSecondary}>
               My race is not here
             </button>
-            {current ? (
+            {(current || suggestion) && (
               <button type="button" className="os-btn" disabled={working} onClick={() => go('view')} style={buttonSecondary}>
                 Cancel
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="os-btn"
-                disabled={working}
-                onClick={() => {
-                  writeLocal(hideKey, String(visits));
-                  setHidden(true);
-                  go('view');
-                }}
-                style={buttonSecondary}
-              >
-                Not now
               </button>
             )}
           </div>

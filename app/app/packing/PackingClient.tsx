@@ -536,7 +536,7 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
                     ? setup.raceSlug === preset.race.slug
                       ? `, with the ${preset.race.stops.length} stops of the course`
                       : '. This list uses another race now.'
-                    : '. Pick your race on the Plan tab to add its aid stations here.'}
+                    : '. Pick your race on the Visualize tab to add its aid stations here.'}
                 </p>
               )}
               <div className="pack-fields">
