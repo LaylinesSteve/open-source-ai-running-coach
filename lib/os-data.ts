@@ -612,6 +612,7 @@ export async function loadOsSnapshot(clientToday?: unknown, options?: { form?: b
     ...(pastWeeks.length ? { pastWeeks } : {}),
     ...(ladder && ladder.weeks.length ? { ladder } : {}),
     ...(form ? { form } : {}),
+    ...(sources.strengthRecord ? { strengthId: sources.strengthRecord.id } : {}),
     load: weeklyLoad(all, today),
     entries,
     links: sources.links,

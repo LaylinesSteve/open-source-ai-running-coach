@@ -767,6 +767,8 @@ export interface OsSnapshot {
   pastWeeks?: OsPlanWeek[];
   /** The long-run ladder of the Trends tab. Absent when the read failed. */
   ladder?: OsLadder;
+  /** The id of the strength record of the owner (OS_STRENGTH_ID), when it exists: its sessions are in the log. For the Strength tab. */
+  strengthId?: string;
   /** The short view of the running form data, for the Running form tab. Absent when the read failed. */
   form?: OsFormSummary;
   /** OS_VIEW.loadWeeks items, oldest first. The last item is the current week. */

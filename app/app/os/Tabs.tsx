@@ -11,7 +11,10 @@ export const TABS = [
   { id: 'log', label: 'Log' },
   // The label is short for the tab row. The panel and the phone menu have the full name.
   { id: 'form', label: 'Form', name: 'Running form' },
+  { id: 'strength', label: 'Strength' },
   { id: 'coach', label: 'Coach' },
+  // The 3D course of the race. Only with a plan: the page hides it for an athlete with no plan.
+  { id: 'visualize', label: 'Visualize', name: 'Visualize your race' },
   // Only for an athlete who trains for an ultra: the page hides it for every other plan.
   { id: 'packing', label: 'Packing' },
 ] as const;
@@ -36,25 +39,43 @@ function viewOfHash(hash: string): OsView {
 }
 
 /**
- * The view that the URL hash names (#today, #plan, #trends, #log, #form, #coach, #connections).
+ * The view that the URL hash names (#today, #plan, #trends, #log, #form, #strength, #coach, #visualize, #connections).
  * The first render is always "today", the same as on the server. The hash is read after mount.
  * A change of view adds a history entry, so the Back button and a reload keep the view.
+ * `version`: the page data. It changes when the page data is read again.
  */
-export function useHashView(): [OsView, (next: OsView) => void] {
+export function useHashView(version?: unknown): [OsView, (next: OsView) => void] {
   const [view, setView] = useState<OsView>('today');
+  // The view that the address must name. null before the first read of the hash.
+  const shown = useRef<OsView | null>(null);
 
   useEffect(() => {
-    const read = () => setView(viewOfHash(window.location.hash));
+    const read = () => {
+      const next = viewOfHash(window.location.hash);
+      shown.current = next;
+      setView(next);
+    };
     read();
-    window.addEventListener('hashchange', read);
-    window.addEventListener('popstate', read);
+    // In the capture phase, so this hook has the new view before the router draws the page again.
+    window.addEventListener('hashchange', read, true);
+    window.addEventListener('popstate', read, true);
     return () => {
-      window.removeEventListener('hashchange', read);
-      window.removeEventListener('popstate', read);
+      window.removeEventListener('hashchange', read, true);
+      window.removeEventListener('popstate', read, true);
     };
   }, []);
 
+  // A refresh of the page data (router.refresh) writes the address without the hash. The hash then goes back,
+  // so a reload and a shared link keep the view. Only a change of the page data starts this: the Back button
+  // changes the hash before this hook reads it, and it must not be written over.
+  useEffect(() => {
+    const want = shown.current;
+    if (!want || viewOfHash(window.location.hash) === want) return;
+    window.history.replaceState(window.history.state, '', `#${want}`);
+  }, [version]);
+
   const go = useCallback((next: OsView) => {
+    shown.current = next;
     setView(next);
     const hash = window.location.hash;
     const same = hash === `#${next}` || (!hash && next === 'today');
@@ -72,8 +93,9 @@ export function useHashView(): [OsView, (next: OsView) => void] {
  */
 export const TABS_CSS = `
   .os-tabs { order: 1; width: 100%; max-width: ${T.column}px; margin: 0 auto; padding: 12px 20px 0; }
-  .os-tabs-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; border-bottom: 1px solid ${T.line}; }
-  .os-tab { min-height: 48px; padding: 0; letter-spacing: -0.01em; border: 0; border-top: 3px solid transparent; border-radius: 0; background: transparent; color: ${T.muted}; font-size: 13px; font-weight: 600; cursor: pointer; }
+  /* Each tab is as wide as its label plus an equal share of the free space, so a long label does not touch the next one. */
+  .os-tabs-row { display: flex; gap: 2px; border-bottom: 1px solid ${T.line}; }
+  .os-tab { flex: 1 1 auto; min-width: 0; min-height: 48px; padding: 0 4px; white-space: nowrap; letter-spacing: -0.01em; border: 0; border-top: 3px solid transparent; border-radius: 0; background: transparent; color: ${T.muted}; font-size: 13px; font-weight: 600; cursor: pointer; }
   .os-tab[aria-selected="true"] { border-top-color: ${T.orange}; color: ${T.text}; font-weight: 700; }
   .os-tab:hover { color: ${T.text}; }
   @media (max-width: 720px) {
@@ -83,7 +105,7 @@ export const TABS_CSS = `
     /* Desktop: the tabs sit at the left, each as wide as its label, with the mark on the line below. */
     .os-tabs { padding-top: 20px; }
     .os-tabs-row { display: flex; gap: 4px; }
-    .os-tab { padding: 0 20px; font-size: 15px; letter-spacing: 0; border-top: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+    .os-tab { flex: 0 0 auto; padding: 0 20px; font-size: 15px; letter-spacing: 0; border-top: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; }
     .os-tab[aria-selected="true"] { border-bottom-color: ${T.orange}; }
   }
 `;

@@ -25,6 +25,7 @@ import FitnessPathCard, { CSS as PATH_CSS } from './FitnessPathCard';
 import GhostCard, { CSS as GHOST_CSS } from './GhostCard';
 import HrvCard from './HrvCard';
 import FormPanel from './FormPanel';
+import StrengthPanel from './StrengthPanel';
 import LadderChart, { LADDER_CSS } from './LadderChart';
 import LoadChart from './LoadChart';
 import LogList from './LogList';
@@ -197,10 +198,11 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
   const started = useRef(false);
   const alive = useRef(true);
   // The view (a tab, or Connections) comes from the URL hash. It is "today" on the first render.
-  const [hashView, setView] = useHashView();
+  const [hashView, setView] = useHashView(initial);
   // The Packing tab is for a plan of an ultra. A link to it with another plan opens Today.
   const ultra = !!initial.plan?.distance && isUltraDistance(initial.plan.distance);
-  const view = hashView === 'packing' && !ultra ? 'today' : hashView;
+  // The Visualize tab is for an athlete with a plan: the race of the plan has the course.
+  const view = (hashView === 'packing' && !ultra) || (hashView === 'visualize' && !initial.plan) ? 'today' : hashView;
   // The tab to go back to from Connections.
   const lastTab = useRef<TabId>('today');
   const backButton = useRef<HTMLButtonElement>(null);
@@ -464,7 +466,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
   }
 
   /** The props of a tab's panel. Every panel stays mounted: a hidden one keeps its state and its requests. */
-  const PANEL_LAYOUT: Record<TabId, string> = { today: 'split', plan: 'split', trends: 'even', log: 'narrow', form: 'narrow', coach: 'narrow', packing: 'narrow' };
+  const PANEL_LAYOUT: Record<TabId, string> = { today: 'split', plan: 'split', trends: 'even', log: 'narrow', form: 'narrow', strength: 'narrow', coach: 'narrow', visualize: 'narrow', packing: 'narrow' };
   const panel = (id: TabId) => ({
     role: 'tabpanel',
     id: panelDomId(id),
@@ -472,7 +474,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
     className: `os-panel os-panel--${PANEL_LAYOUT[id]}`,
     hidden: view !== id,
   });
-  const hiddenTabs: TabId[] = ultra ? [] : ['packing'];
+  const hiddenTabs: TabId[] = [...(initial.plan ? [] : (['visualize'] as TabId[])), ...(ultra ? [] : (['packing'] as TabId[]))];
   const section = tabsFor().find((t) => t.id === view);
   const sectionName = section ? (section.name ?? section.label) : 'Connections';
   const busy = syncing || importing || planSyncing || planEditing || daySaving;
@@ -583,7 +585,6 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
           {initial.plan ? (
             <div className="os-col os-side">
               <PlanEdit planId={initial.plan.id} today={today} busy={syncing || planSyncing || daySaving} onWorking={setPlanEditing} seed={planSeed} />
-              <RaceCourseCard plan={initial.plan} active={view === 'plan'} ultra={ultra} />
               {initial.planProfile && (
                 <TunePlanCard
                   profile={initial.planProfile}
@@ -647,6 +648,16 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
         <div {...panel('form')}>
           <FormPanel form={initial.form} today={initial.today} />
         </div>
+
+        <div {...panel('strength')}>
+          <StrengthPanel entries={initial.entries} week={week} planId={initial.plan?.id} ownId={initial.strengthId} today={initial.today} />
+        </div>
+
+        {initial.plan && (
+          <div {...panel('visualize')}>
+            <RaceCourseCard plan={initial.plan} active={view === 'visualize'} />
+          </div>
+        )}
 
         {ultra && initial.plan && (
           <div {...panel('packing')}>
