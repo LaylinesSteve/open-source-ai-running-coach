@@ -12,7 +12,7 @@ const KONAMI = [38, 38, 40, 40, 37, 39, 37, 39, 66, 65]; // up up down down left
 
 type RaceLink = { label: string; detail?: string; href: string };
 
-/** The races that the homepage card shows: the 50 milers, nearest to a first ultra. The other races are in an accordion. */
+/** The races that the homepage card shows: the 50 milers. The other races are in an accordion. */
 const FEATURED_RACES = ['iat50', 'porkies50'];
 const raceLink = (r: { slug: string; name: string; detail: string }): RaceLink => ({
   label: r.name,
@@ -67,7 +67,7 @@ const STEPS = [
   },
 ];
 
-/** The tools around the Athlete OS. Each one answers a question of a runner who is new to ultras. */
+/** The tools around the Athlete OS. Each one answers a question about ultra training. */
 const FEATURES: {
   question: string;
   title: string;
@@ -150,7 +150,7 @@ function HeroActions({ signupOpen }: { signupOpen: boolean }) {
         </>
       ) : (
         <>
-          <Link href={PLAN_HREF} className="landing-cta">Build my first ultra plan</Link>
+          <Link href={PLAN_HREF} className="landing-cta">Build my ultra plan</Link>
           <Link href="/app/os" prefetch={false} className="landing-link">Open Athlete OS (passkey)</Link>
         </>
       )}
@@ -343,14 +343,14 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
                   margin: '0 0 22px',
                 }}
               >
-                Your first ultra.
+                Train for ultras.
                 <br />
                 <span onDoubleClick={handleHeadlineDoubleClick} style={{ color: '#e85d04' }}>
                   One day at a time.
                 </span>
               </h1>
               <p style={{ fontSize: 'clamp(1.05rem, 2.2vw, 1.2rem)', color: '#b8b8b8', maxWidth: 500, margin: '0 0 30px', lineHeight: 1.55 }}>
-                Going past 26.2 is a big leap. Athlete OS turns your Strava runs into one clear page each day: what to run, how to fuel and when to back off, with a coach who knows your training.
+                Ultra training is a lot to balance. Athlete OS turns your Strava runs into one clear page each day: what to run, how to fuel and when to back off, with a coach who knows your training.
               </p>
               <HeroActions signupOpen={signupOpen} />
               {!signupOpen && (
@@ -378,8 +378,8 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
         </section>
 
         <section style={{ padding: 'clamp(56px, 8vw, 96px) 24px', borderTop: '1px solid #1f1f1f' }}>
-          <h2 className="landing-h2">From your last run to your first ultra</h2>
-          <p className="landing-lede">You don’t need to know the lingo or have it all figured out. Bring the running you already do.</p>
+          <h2 className="landing-h2">From your last run to your next ultra</h2>
+          <p className="landing-lede">Whether it’s your first 50K or your next 100 miler, start with the running you already do.</p>
           <ol className="landing-steps">
             {STEPS.map((step, i) => (
               <li key={step.title}>
