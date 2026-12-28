@@ -29,7 +29,7 @@ export default async function EditStandaloneWorkoutPage({
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--c-bg)', color: 'var(--c-text)' }}>
-      <HubBar tab="today" width={560} />
+      <HubBar tab="strength" width={560} />
       <WorkoutEditor
         pageUrl={`/app/strength/${id}`}
         apiUrl={`/api/strength/${id}`}

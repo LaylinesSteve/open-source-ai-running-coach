@@ -70,7 +70,8 @@ const STARTERS = [
 const CSS = `
 .pack-page { min-height: 100vh; background: var(--c-bg); color: var(--c-text); line-height: 1.5; }
 .pack-wrap { max-width: 1240px; margin: 0 auto; padding: 1rem 1rem 3rem; }
-.pack-grid { display: grid; gap: 24px; align-items: start; }
+/* minmax(0, 1fr): a wide child (the item table) scrolls in its own box and does not widen the page. */
+.pack-grid { display: grid; gap: 24px; align-items: start; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 1080px) {
   .pack-grid { grid-template-columns: 400px minmax(0, 1fr); }
   .pack-chat { position: sticky; top: 16px; }
@@ -487,7 +488,7 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
             )}
           </section>
 
-          <div style={{ display: 'grid', gap: 24, minWidth: 0 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 24, minWidth: 0 }}>
             <section className="pack-card" aria-labelledby="pack-race">
               <h2 id="pack-race" className="pack-h2">1. Your race</h2>
               {preset && offerPlan && (
@@ -608,7 +609,7 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
                 </p>
               )}
 
-              <div className="pack-fields" style={{ marginTop: 18, gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
+              <div className="pack-fields" style={{ marginTop: 18, gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))' }}>
                 <label className="pack-label">
                   Gear that the race requires (one item per line)
                   <textarea
@@ -650,7 +651,7 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
                 Each list changes to fit the race above: water for the longest gap, lights for the night, layers for the
                 weather, and the gear that the race requires.
               </p>
-              <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+              <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))' }}>
                 {STOCK_LISTS.map((list) => (
                   <button
                     key={list.key}

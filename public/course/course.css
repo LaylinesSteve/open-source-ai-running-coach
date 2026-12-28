@@ -26,6 +26,13 @@ button,select,input{font:inherit}
 .top #themeBtn span{font-size:14px;color:inherit}
 :root[data-theme=light] #themeBtn .for-dark,:root:not([data-theme=light]) #themeBtn .for-light{display:none}
 .hub+.menu{margin-left:0}
+/* The sections of the Athlete OS. On a narrow screen the row scrolls sideways. */
+.osnav{background:var(--forest);border-bottom:1px solid #ffffff14}
+.osnav .wrap{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+.osnav .wrap::-webkit-scrollbar{display:none}
+.osnav a{flex:0 0 auto;display:flex;align-items:center;min-height:44px;padding:0 12px;border-bottom:3px solid transparent;color:#a9b6a7;font:600 14px Barlow,sans-serif;white-space:nowrap;text-decoration:none}
+.osnav a:hover{color:#fff}
+.osnav a[aria-current=page]{border-bottom-color:#e85d04;color:#fff;font-weight:700}
 #optBtn{min-height:36px;padding:0 14px;border-radius:8px;border:1px solid #ffffff30;background:#ffffff12;color:#fff;font:600 14px Barlow,sans-serif;cursor:pointer}
 #optBtn::after{content:" ▾"}
 #optBtn[aria-expanded=true]{background:#fff;color:#111}
