@@ -191,7 +191,7 @@ function Strip({ days, today }: { days: Readiness[]; today: string }) {
   );
 }
 
-const ESTIMATE = "This is the app's own estimate from your watch data and your training load. It is not Garmin's Training Readiness, and it is not a medical measure.";
+const ESTIMATE = "The app's own estimate, not Garmin's Training Readiness.";
 
 /**
  * The readiness score: HRV, resting heart rate, sleep, Body Battery and training form in one number.

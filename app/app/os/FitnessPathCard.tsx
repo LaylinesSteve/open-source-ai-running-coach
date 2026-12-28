@@ -339,10 +339,7 @@ export default function FitnessPathCard({ training, plan, week, planWeeks, load,
 
       {ok && (
         <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: T.muted, fontVariantNumeric: T.nums }}>
-          This is an estimate, not a promise. It assumes you run the planned miles of each week ({Math.round(finite(path.plannedMiles))} miles from now to the
-          day before the race) and keep your other training as it is. It uses your own recent load per mile: {finite(path.loadPerMile).toFixed(1)} load for
-          each mile, from your last {PATH_WEEKS} full weeks. Fitness is a {LOAD.fitnessDays}-day average of your daily load, and form is fitness minus
-          fatigue: above {FORM_LIMITS.fresh} is fresh, below {FORM_LIMITS.loaded} is loaded.
+          An estimate: it assumes you run the planned miles and keep your other training as it is.
           {finite(path.weeksNoGoal) > 0
             ? ` The plan gives no miles for ${path.weeksNoGoal} ${path.weeksNoGoal === 1 ? 'week' : 'weeks'} on the way, so the estimate has no runs there.`
             : ''}

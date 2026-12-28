@@ -241,10 +241,6 @@ function Chart({ days }: { days: LoadDay[] }) {
   );
 }
 
-function sessions(n: number): string {
-  return `${n} ${n === 1 ? 'session' : 'sessions'}`;
-}
-
 /** account 'user': a signed-in user. The setup texts with env names are the owner's and do not show. */
 export default function FitnessCard({ training, account }: { training: LoadSnapshot | null; account?: 'user' }) {
   const ready = loadReady(training);
@@ -255,11 +251,6 @@ export default function FitnessCard({ training, account }: { training: LoadSnaps
   const verdict = training ? VERDICT[training.verdict] ?? VERDICT.steady : VERDICT.warmup;
   const weeksNeeded = Math.round(LOAD.minHistoryDays / 7);
 
-  const methods = training?.methods;
-  const hr = Math.round(finite(methods?.hr));
-  const effort = Math.round(finite(methods?.effort));
-  const rate = Math.round(finite(methods?.rate));
-  const thresholdHr = training?.thresholdHr;
   const noThreshold = !!training && training.thresholdSource === 'none';
 
   return (
@@ -293,12 +284,6 @@ export default function FitnessCard({ training, account }: { training: LoadSnaps
 
       {showChart && <Chart days={days} />}
 
-      {training && ready && (
-        <p style={{ margin: 0, fontSize: 14, color: T.muted, fontVariantNumeric: T.nums }}>
-          This week: {Math.round(finite(training.weekLoad))} load, 4-week average {Math.round(finite(training.weekLoadAvg4))}
-        </p>
-      )}
-
       {noThreshold && (
         <p style={{ margin: 0, padding: '10px 12px', borderRadius: T.radiusSm, background: T.orangeTint, fontSize: 14, lineHeight: 1.45, color: T.text }}>
           {account === 'user' ? (
@@ -312,17 +297,6 @@ export default function FitnessCard({ training, account }: { training: LoadSnaps
         </p>
       )}
 
-      {training && (
-        <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: T.muted, fontVariantNumeric: T.nums }}>
-          Last {LOAD.fitnessDays} days: {sessions(hr)} by heart rate, {sessions(effort)} by Strava relative effort, {sessions(rate)} by a fixed rate for the
-          kind of session.{' '}
-          {thresholdHr && !noThreshold
-            ? `Threshold heart rate: ${Math.round(thresholdHr)} bpm, from ${training.thresholdSource === 'garmin' ? 'your Garmin heart-rate zones' : 'your settings (OS_THRESHOLD_HR or OS_MAX_HR)'}. `
-            : ''}
-          Fitness is a {LOAD.fitnessDays}-day average of your daily load, fatigue is a {LOAD.fatigueDays}-day average, and form is fitness minus fatigue. These
-          numbers are a model estimate from your own sessions. They are not a medical measure.
-        </p>
-      )}
     </section>
   );
 }

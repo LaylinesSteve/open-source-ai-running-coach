@@ -203,9 +203,6 @@ export default function GhostCard({ year, today }: { year: OsYear | undefined; t
 
       <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: T.muted }}>
         These are training runs, not races, so the effort can differ from day to day.
-        {distance.byPace ? '' : ' A run a little short or long still counts, and its time is adjusted to the exact distance.'}
-        {compare.option === 'best' ? ` "Your best" is your fastest training run near this distance this year, before the last ${weeks} weeks.` : ''} Greyed-out choices have
-        no run to compare yet.
       </p>
     </section>
   );
