@@ -284,7 +284,7 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
         }
         @media (min-width: 900px) {
           .landing-hero { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 48px; }
-          .landing-hero h1 { font-size: clamp(3.75rem, 7.4vw, 5.6rem) !important; }
+          .landing-hero h1 { font-size: clamp(3rem, 6vw, 4.35rem) !important; }
         }
         @media (prefers-reduced-motion: reduce) {
           .landing-cta, .landing-cta:hover { transition: none; transform: none; }
@@ -358,17 +358,20 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
               <h1
                 style={{
                   fontFamily: "'Bebas Neue', sans-serif",
-                  fontSize: 'clamp(2.5rem, 13vw, 5.25rem)',
+                  // Each of the three lines stays on one line, down to a 320 px phone.
+                  fontSize: 'clamp(2rem, 10.8vw, 5.25rem)',
                   fontWeight: 400,
                   letterSpacing: '0.01em',
                   lineHeight: 0.92,
                   margin: '0 0 22px',
                 }}
               >
-                Train for ultras.
+                Ultra Training Plan.
+                <br />
+                Connected Coach.
                 <br />
                 <span onDoubleClick={handleHeadlineDoubleClick} style={{ color: '#e85d04' }}>
-                  One day at a time.
+                  Free and Open Source.
                 </span>
               </h1>
               <p style={{ fontSize: 'clamp(1.05rem, 2.2vw, 1.2rem)', color: '#b8b8b8', maxWidth: 500, margin: '0 0 30px', lineHeight: 1.55 }}>
@@ -381,9 +384,9 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
                 </p>
               )}
               <div style={{ margin: '30px 0 0', padding: '2px 0 2px 16px', borderLeft: '3px solid #e85d04', maxWidth: 500 }}>
-                <p style={{ margin: '0 0 4px', fontSize: '1.2rem', fontWeight: 700 }}>Free and open source</p>
+                <p style={{ margin: '0 0 4px', fontSize: '1.2rem', fontWeight: 700 }}>No subscription, no paywall</p>
                 <p style={{ margin: 0, fontSize: '0.95rem', color: '#b8b8b8', lineHeight: 1.5 }}>
-                  No subscription, no paywall. All the code is public, so you can see how it works or run your own.{' '}
+                  All the code is public, so you can see how it works or run your own.{' '}
                   <a
                     href="https://github.com/LaylinesSteve/open-source-ai-running-coach"
                     target="_blank"
