@@ -107,17 +107,20 @@ body {
 
 /* The bar at the top of a tool page: the way back to the Athlete OS, and the switch. */
 .hub-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
   width: 100%;
   max-width: var(--hub-width, 560px);
   margin: 0 auto;
   padding: 10px 16px 0;
   box-sizing: border-box;
 }
+.hub-bar-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+/* The sections of the Athlete OS. On a narrow screen the row scrolls sideways, so each link keeps its size. */
+.hub-sections { display: flex; gap: 2px; list-style: none; margin: 6px 0 0; padding: 0; border-bottom: 1px solid var(--c-line); overflow-x: auto; scrollbar-width: none; }
+.hub-sections::-webkit-scrollbar { display: none; }
+.hub-sections li { flex: 0 0 auto; }
+.hub-section { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-bottom: 3px solid transparent; color: var(--c-muted); font-size: 14px; font-weight: 600; white-space: nowrap; text-decoration: none; }
+.hub-section:hover { color: var(--c-text); }
+.hub-section[aria-current='page'] { border-bottom-color: var(--c-orange); color: var(--c-text); font-weight: 700; }
 .hub-bar-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 .hub-link {
   display: inline-flex;

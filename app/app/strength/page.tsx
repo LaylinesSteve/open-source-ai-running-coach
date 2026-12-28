@@ -16,7 +16,7 @@ export default function TryStrengthPage() {
   const workout = STRENGTH_WORKOUTS[0];
   return (
     <div style={{ minHeight: '100vh', background: 'var(--c-bg)', color: 'var(--c-text)' }}>
-      <HubBar tab="today" width={560} />
+      <HubBar tab="strength" width={560} />
       <div style={{ maxWidth: 560, margin: '0 auto', padding: '1rem 1rem 0', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <p style={{ margin: 0, color: 'var(--c-muted)', fontSize: '0.95rem', lineHeight: 1.5 }}>
           You&apos;re trying the tracker with a built-in workout. This session is saved on this device only.{' '}

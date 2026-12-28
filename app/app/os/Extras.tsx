@@ -28,35 +28,6 @@ function writeLocal(key: string, value: string): void {
   }
 }
 
-/** The Packing tab: for an athlete who trains for an ultra. The tool has its own page, with the list kept on the device. */
-export function PackingPanel({ plan }: { plan: OsPlanInfo }) {
-  return (
-    <section style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <h2 style={cardTitle}>PACKING LIST</h2>
-      <p style={{ margin: 0, fontSize: 19, lineHeight: 1.3, fontWeight: 700, overflowWrap: 'anywhere' }}>{plan.raceName}</p>
-      <p style={muted}>
-        An ultra is won or lost at the aid stations. The packing tool reads the aid station gaps, the drop bags, the night hours and the expected weather of
-        your race, and builds your list.
-      </p>
-      <ul style={{ margin: 0, paddingLeft: 18, color: T.text, fontSize: 15, display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <li>It starts from a stock list</li>
-        <li>An AI chat fits it to you</li>
-        <li>You download it as a spreadsheet</li>
-      </ul>
-      {/* The plan id tells the tool which race this is: it starts with the name, the date and the length of the plan. */}
-      <a href={`/app/packing?plan=${encodeURIComponent(plan.id)}`} className="os-btn" style={linkButton}>
-        Open my packing list
-      </a>
-      <p style={{ ...muted, fontSize: 13 }}>
-        {plan.courseUrl
-          ? 'It starts with your race and its aid stations, drop bags and climb.'
-          : 'It starts with your race. Pick your race on the Visualize tab, and the list also gets its aid stations and drop bags.'}
-      </p>
-      <p style={{ ...muted, fontSize: 13 }}>The list stays on this device.</p>
-    </section>
-  );
-}
-
 interface RaceAnswer {
   races: RaceListItem[];
   current: RaceListItem | null;
@@ -67,9 +38,9 @@ interface RaceAnswer {
  * The race of the plan, from the race list that every tool shares. The athlete picks their race from the list;
  * a race that is not there is added with the course maker (the GPX file, and links or notes for the aid stations)
  * and goes into the list. The 3D view and the packing list then read that one race.
- * This is the Visualize tab. `active`: the tab is open. The list is read one time for each load of the page.
+ * This is the panel of the Visualize tab. `active`: the tab is open. The list is read one time for each load of the page.
  */
-export function RaceCourseCard({ plan, active }: { plan: OsPlanInfo; active: boolean }) {
+export function RaceCourseCard({ plan, active, pick }: { plan: OsPlanInfo; active: boolean; pick?: boolean }) {
   const router = useRouter();
   const urlKey = `os-course-url:${plan.id}`;
   const [data, setData] = useState<RaceAnswer | null>(null);
@@ -91,6 +62,14 @@ export function RaceCourseCard({ plan, active }: { plan: OsPlanInfo; active: boo
     setError('');
     setMode(next);
   };
+  // `pick`: the athlete came from "Change race" on the course page, so the card opens at the race list, one time.
+  const openedPick = useRef(false);
+  const hasRace = !!data?.current;
+  useEffect(() => {
+    if (!pick || !hasRace || openedPick.current) return;
+    openedPick.current = true;
+    setMode('pick');
+  }, [pick, hasRace]);
   // A new mode starts at the title of the card, for a keyboard and a screen reader.
   const moved = useRef(false);
   useEffect(() => {

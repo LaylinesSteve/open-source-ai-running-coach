@@ -38,12 +38,12 @@ import RunDetailCard, { CSS as RUN_DETAIL_CSS } from './RunDetailCard';
 import RunWave, { CSS as WAVE_CSS } from './RunWave';
 import SeasonTimeline, { CSS as SEASON_CSS } from './SeasonTimeline';
 import SportSplitCard from './SportSplitCard';
-import Tabs, { TABS_CSS, panelDomId, tabDomId, tabsFor, useHashView, type OsView, type TabId } from './Tabs';
+import Tabs, { TABS_CSS, panelDomId, tabDomId, tabsFor, useHashView, type OsView, type TabId, type TabLinks } from './Tabs';
 import TodayCard from './TodayCard';
 import { useTrends } from './useTrends';
 import YearGrid, { CSS as GRID_CSS } from './YearGrid';
 import { isUltraDistance } from '@/lib/ultra-training-prompt';
-import { PackingPanel, RaceCourseCard, ShareWeekCard } from './Extras';
+import { RaceCourseCard, ShareWeekCard } from './Extras';
 import PlanEdit from './PlanEdit';
 import { BUILD_PLAN_ID, BuildPlanCard, TunePlanCard } from './PlanSetup';
 import WeekStrip, { WeekPlan } from './WeekStrip';
@@ -66,7 +66,7 @@ interface PlanSyncResponse {
 }
 
 /** A tab with a panel. The Strength tab is a link (see strengthHref). */
-type PanelId = Exclude<TabId, 'strength'>;
+type PanelId = Exclude<TabId, 'strength' | 'packing'>;
 
 /** A small text control: the Home link, Connections and Back. */
 const textControl = {
@@ -208,14 +208,36 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
   // The Strength tab has no panel: it is a link to the strength page of the athlete. Their own workouts come first,
   // then the tracker of the plan, then the page that starts a workout.
   const strengthHref = initial.strengthId && /^[a-f0-9]{12}$/.test(initial.strengthId) ? `/app/strength/${initial.strengthId}` : initial.plan ? `/app/plan/${encodeURIComponent(initial.plan.id)}/strength` : '/app/strength/new';
-  const tabLinks = { strength: strengthHref };
-  const view = (hashView === 'packing' && !ultra) || (hashView === 'visualize' && !initial.plan) || hashView === 'strength' ? 'today' : hashView;
+  // The Packing tab has no panel either: it is a link to the packing tool, which starts with the race of the plan.
+  const packingHref = ultra && initial.plan ? `/app/packing?plan=${encodeURIComponent(initial.plan.id)}` : '';
+  // The Visualize tab is a link to the 3D course when the plan has its race. The panel stays for the two cases with
+  // work to do in it: a plan with no race yet (the athlete picks or adds it there, and reads the notes on a new course),
+  // and "Change race" on the course page (the address has ?race=pick).
+  const courseHref = initial.plan?.courseUrl && /^\/race\/[A-Za-z0-9_-]+$/.test(initial.plan.courseUrl) ? initial.plan.courseUrl : '';
+  const [raceSetup] = useState(!courseHref);
+  // false until the address is read, after the first draw: the server does not have it.
+  const [addressRead, setAddressRead] = useState(false);
+  const [pickRace, setPickRace] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('race') === 'pick') {
+      setPickRace(true);
+      // The request is for this visit only: without it in the address, a reload or a later visit gets the link to the course again.
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.hash);
+    }
+    setAddressRead(true);
+  }, []);
+  const visualizeHref = courseHref && !raceSetup && !pickRace ? courseHref : '';
+  const tabLinks: TabLinks = { strength: strengthHref, ...(packingHref ? { packing: packingHref } : {}), ...(visualizeHref ? { visualize: visualizeHref } : {}) };
+  const view =
+    (hashView === 'packing' && !ultra) || (hashView === 'visualize' && !initial.plan) || hashView in tabLinks ? 'today' : hashView;
   // A saved mode can differ from the mode of the device: the browser bar then takes the ground of the saved mode.
   useEffect(() => syncThemeColor(), []);
-  // An address with #strength (an old link) goes to the strength page. It takes the place of this history entry, so Back does not loop.
+  // An address with #strength, #packing or #visualize goes to the tool page of that tab. It takes the place of this
+  // history entry, so Back does not loop. It waits for the read of the address: ?race=pick keeps the Visualize panel.
+  const linkedHref = hashView === 'strength' ? strengthHref : hashView === 'packing' ? packingHref : hashView === 'visualize' ? visualizeHref : '';
   useEffect(() => {
-    if (hashView === 'strength') window.location.replace(strengthHref);
-  }, [hashView, strengthHref]);
+    if (addressRead && linkedHref) window.location.replace(linkedHref);
+  }, [addressRead, linkedHref]);
   // The tab to go back to from Connections.
   const lastTab = useRef<TabId>('today');
   const backButton = useRef<HTMLButtonElement>(null);
@@ -479,7 +501,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
   }
 
   /** The props of a tab's panel. Every panel stays mounted: a hidden one keeps its state and its requests. */
-  const PANEL_LAYOUT: Record<PanelId, string> = { today: 'split', plan: 'split', trends: 'even', log: 'narrow', form: 'narrow', coach: 'narrow', visualize: 'narrow', packing: 'narrow' };
+  const PANEL_LAYOUT: Record<PanelId, string> = { today: 'split', plan: 'split', trends: 'even', log: 'narrow', form: 'narrow', coach: 'narrow', visualize: 'narrow' };
   const panel = (id: PanelId) => ({
     role: 'tabpanel',
     id: panelDomId(id),
@@ -667,13 +689,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
 
         {initial.plan && (
           <div {...panel('visualize')}>
-            <RaceCourseCard plan={initial.plan} active={view === 'visualize'} />
-          </div>
-        )}
-
-        {ultra && initial.plan && (
-          <div {...panel('packing')}>
-            <PackingPanel plan={initial.plan} />
+            <RaceCourseCard plan={initial.plan} active={view === 'visualize'} pick={pickRace} />
           </div>
         )}
 

@@ -16,7 +16,7 @@ export const TABS = [
   { id: 'coach', label: 'Coach' },
   // The 3D course of the race. Only with a plan: the page hides it for an athlete with no plan.
   { id: 'visualize', label: 'Visualize', name: 'Visualize your race' },
-  // Only for an athlete who trains for an ultra: the page hides it for every other plan.
+  // Only for an athlete who trains for an ultra: the page hides it for every other plan. Not a panel: a link to the packing tool.
   { id: 'packing', label: 'Packing' },
 ] as const;
 
