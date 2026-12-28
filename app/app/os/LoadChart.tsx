@@ -12,7 +12,7 @@ const SERIES = [
 
 // The viewBox is the width of the card on a 390 px phone, so the SVG text has its real size there.
 const W = 312;
-const H = 190;
+const H = 172;
 const LEFT = 28;
 const RIGHT = 2;
 const TOP = 24;
@@ -60,6 +60,8 @@ export default function LoadChart({ load }: { load: WeekLoad[] }) {
   const maxHours = axisMax(Math.max(0, ...totals) / 3600);
   const slot = (W - LEFT - RIGHT) / Math.max(1, load.length);
   const barW = Math.min(24, slot * 0.62);
+  /** The gym part must be this high to hold the number of classes. */
+  const GYM_LABEL_MIN = 14;
   const y = (hours: number) => BASE - (hours / maxHours) * PLOT_H;
 
   const currentSec = current ? stackSec(current) : 0;
@@ -73,7 +75,7 @@ export default function LoadChart({ load }: { load: WeekLoad[] }) {
   }
   const summary = empty
     ? 'Training hours by week. No training logged yet.'
-    : `Training hours for the last ${load.length} weeks, stacked by run, gym, strength and other. This week so far: ${fmtHours(currentSec)} hours, ${(current?.runMi ?? 0).toFixed(1)} run miles and ${current?.gymSessions ?? 0} gym classes.${trend}`;
+    : `Training hours for the last ${load.length} weeks, stacked by run, gym, strength and other. Gym classes by week: ${load.map((w) => w.gymSessions || 0).join(', ')}. This week so far: ${fmtHours(currentSec)} hours, ${(current?.runMi ?? 0).toFixed(1)} run miles and ${current?.gymSessions ?? 0} gym classes.${trend}`;
 
   return (
     <section style={{ ...card, color: T.text, fontFamily: T.body, display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -92,6 +94,11 @@ export default function LoadChart({ load }: { load: WeekLoad[] }) {
           const cx = LEFT + slot * i + slot / 2;
           const isCurrent = i === load.length - 1;
           let top = BASE;
+          // The middle of the gym part, when it is high enough for the number of classes.
+          let gymMid: number | null = null;
+          // The month shows on the first week and when it changes, so the dates do not touch.
+          const month = week.weekStart.slice(5, 7);
+          const date = i === 0 || load[i - 1].weekStart.slice(5, 7) !== month ? monthDay(week.weekStart) : String(Number(week.weekStart.slice(8, 10)));
           return (
             <g key={week.weekStart}>
               {SERIES.map((s) => {
@@ -100,6 +107,7 @@ export default function LoadChart({ load }: { load: WeekLoad[] }) {
                 top -= h;
                 // A 1 px gap between the parts of a bar, so the parts differ by more than color.
                 const partH = h > 2 ? h - 1 : h;
+                if (s.key === 'gymSec' && partH >= GYM_LABEL_MIN) gymMid = top + partH / 2;
                 // "Other" is an outline with a white middle: gym (green) is directly below it, and the two fills look alike.
                 if (s.key === 'otherSec' && partH >= 4) {
                   return <rect key={s.key} x={cx - barW / 2 + 0.75} y={top + 0.75} width={barW - 1.5} height={partH - 1.5} fill={T.bg} stroke={s.color} strokeWidth={1.5} />;
@@ -112,11 +120,12 @@ export default function LoadChart({ load }: { load: WeekLoad[] }) {
                 </text>
               )}
               <text x={cx} y={BASE + 15} textAnchor="middle" fontSize={12} fontWeight={isCurrent ? 700 : 400} fill={isCurrent ? T.text : T.muted}>
-                {monthDay(week.weekStart)}
+                {date}
               </text>
-              {week.gymSessions > 0 && (
-                <text x={cx} y={BASE + 30} textAnchor="middle" fontSize={12} fill={T.greenText}>
-                  {week.gymSessions} gym
+              {/* The number of gym classes, inside the gym part of the bar. Dark text: white on this green is hard to read. */}
+              {week.gymSessions > 0 && gymMid !== null && (
+                <text x={cx} y={gymMid + 4} textAnchor="middle" fontSize={12} fontWeight={700} fill={T.text}>
+                  {week.gymSessions}
                 </text>
               )}
             </g>
@@ -146,7 +155,7 @@ export default function LoadChart({ load }: { load: WeekLoad[] }) {
         <Tile label="Total time" value={fmtHours(currentSec)} unit="hr" />
       </dl>
       <p style={{ margin: 0, fontSize: 12, color: T.muted }}>
-        Bars show training hours. The number above each bar is run miles; weeks start on Monday.
+        Bars show training hours. The number above a bar is run miles, and the number in the green part is gym classes.
       </p>
     </section>
   );
