@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { CourseVisual, FormVisual, PackingVisual, PlanVisual, StrengthVisual, TrendsVisual, WeekVisual } from '@/app/components/ToolCardVisuals';
 import AthleteOsPreview from '@/app/components/AthleteOsPreview';
 import Logo from '@/app/components/Logo';
+import ThemeToggle from '@/app/components/ThemeToggle';
 import { SKINS } from '@/lib/weekly-skins';
 import RACES from '@/public/course/races/index.json';
 
@@ -30,9 +31,9 @@ function RaceLinks({ items }: { items: RaceLink[] }) {
             style={{
               display: 'block',
               padding: '10px 14px',
-              border: '1px solid rgba(255,255,255,0.12)',
+              border: '1px solid color-mix(in srgb, var(--c-text) 12%, transparent)',
               borderRadius: 8,
-              color: '#f5f5f5',
+              color: 'var(--c-text)',
               textDecoration: 'none',
               fontSize: '0.95rem',
               fontWeight: 600,
@@ -40,7 +41,7 @@ function RaceLinks({ items }: { items: RaceLink[] }) {
           >
             {item.label}
             {item.detail && (
-              <span style={{ display: 'block', fontSize: '0.8rem', fontWeight: 400, color: '#a3a3a3' }}>{item.detail}</span>
+              <span style={{ display: 'block', fontSize: '0.8rem', fontWeight: 400, color: 'var(--c-muted)' }}>{item.detail}</span>
             )}
           </a>
         </li>
@@ -222,7 +223,7 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
           100% { transform: scale(1); opacity: 1; }
         }
         .landing-hero-bg {
-          background: radial-gradient(ellipse 80% 50% at 50% 120%, rgba(232, 93, 4, 0.12) 0%, transparent 50%), #0a0a0a;
+          background: radial-gradient(ellipse 80% 50% at 50% 120%, rgba(232, 93, 4, 0.12) 0%, transparent 50%), var(--c-bg);
         }
         .landing-cta:hover {
           transform: translateY(-2px);
@@ -237,15 +238,15 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
           font-size: 1rem;
           font-weight: 600;
           color: #fff;
-          background: #c94f03;
+          background: var(--c-accent-strong);
           border-radius: 8px;
           text-decoration: none;
           transition: transform 0.2s ease, box-shadow 0.2s ease;
         }
         .egg-word { cursor: pointer; user-select: none; }
-        .egg-word:hover { color: #e85d04; }
-        .landing-link { color: #d4d4d4; font-size: 0.95rem; text-underline-offset: 3px; }
-        .landing-cta:focus-visible, .landing-link:focus-visible { outline: 2px solid #f5f5f5; outline-offset: 3px; }
+        .egg-word:hover { color: var(--c-accent); }
+        .landing-link { color: var(--c-soft); font-size: 0.95rem; text-underline-offset: 3px; }
+        .landing-cta:focus-visible, .landing-link:focus-visible { outline: 2px solid var(--c-text); outline-offset: 3px; }
         .landing-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; }
         .landing-hero {
           max-width: 1080px;
@@ -278,7 +279,7 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
           max-width: 560px;
           margin: 0 auto 44px;
           text-align: center;
-          color: #a3a3a3;
+          color: var(--c-muted);
           font-size: 1.05rem;
           line-height: 1.55;
         }
@@ -332,27 +333,28 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
         }
         .landing-tool-card:hover {
           border-color: rgba(232, 93, 4, 0.55);
-          background: rgba(255, 255, 255, 0.05);
+          background: color-mix(in srgb, var(--c-text) 5%, transparent);
         }
-        .landing-hero-github-link { color: #ff8a3d; text-underline-offset: 3px; }
-        .landing-hero-github-link:focus-visible { outline: 2px solid #f5f5f5; outline-offset: 3px; }
+        .landing-hero-github-link { color: var(--c-accent-text); text-underline-offset: 3px; }
+        .landing-hero-github-link:focus-visible { outline: 2px solid var(--c-text); outline-offset: 3px; }
       `}</style>
 
       <div
         style={{
           minHeight: '100vh',
-          background: '#0a0a0a',
-          color: '#f5f5f5',
+          background: 'var(--c-bg)',
+          color: 'var(--c-text)',
           fontFamily: "'Syne', system-ui, sans-serif",
         }}
       >
         <section className="landing-hero-bg" style={{ padding: 'clamp(24px, 4vw, 44px) 24px clamp(56px, 9vw, 104px)' }}>
-          <div style={{ maxWidth: 1080, margin: '0 auto clamp(36px, 6vw, 64px)' }}>
+          <div style={{ maxWidth: 1080, margin: '0 auto clamp(36px, 6vw, 64px)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <Logo height={32} />
+            <ThemeToggle />
           </div>
           <div className="landing-hero">
             <div style={{ justifySelf: 'stretch' }}>
-              <p style={{ margin: '0 0 14px', color: '#ff8a3d', fontWeight: 700, fontSize: '1rem' }}>
+              <p style={{ margin: '0 0 14px', color: 'var(--c-accent-text)', fontWeight: 700, fontSize: '1rem' }}>
                 Athlete OS for ultra runners
               </p>
               <h1
@@ -370,22 +372,22 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
                 <br />
                 Connected Coach.
                 <br />
-                <span onDoubleClick={handleHeadlineDoubleClick} style={{ color: '#e85d04' }}>
+                <span onDoubleClick={handleHeadlineDoubleClick} style={{ color: 'var(--c-accent)' }}>
                   Free and Open Source.
                 </span>
               </h1>
-              <p style={{ fontSize: 'clamp(1.05rem, 2.2vw, 1.2rem)', color: '#b8b8b8', maxWidth: 500, margin: '0 0 30px', lineHeight: 1.55 }}>
+              <p style={{ fontSize: 'clamp(1.05rem, 2.2vw, 1.2rem)', color: 'var(--c-muted)', maxWidth: 500, margin: '0 0 30px', lineHeight: 1.55 }}>
                 Ultra training is a lot to balance. Athlete OS turns your Strava runs into one clear page each day: what to run, how to fuel and when to back off, with a coach who knows your training.
               </p>
               <HeroActions signupOpen={signupOpen} />
               {!signupOpen && (
-                <p style={{ margin: '20px 0 0', fontSize: '0.9rem', color: '#a3a3a3', lineHeight: 1.5 }}>
+                <p style={{ margin: '20px 0 0', fontSize: '0.9rem', color: 'var(--c-muted)', lineHeight: 1.5 }}>
                   New Athlete OS accounts aren’t open on this site yet. The tools below are free to use today.
                 </p>
               )}
-              <div style={{ margin: '30px 0 0', padding: '2px 0 2px 16px', borderLeft: '3px solid #e85d04', maxWidth: 500 }}>
+              <div style={{ margin: '30px 0 0', padding: '2px 0 2px 16px', borderLeft: '3px solid var(--c-accent)', maxWidth: 500 }}>
                 <p style={{ margin: '0 0 4px', fontSize: '1.2rem', fontWeight: 700 }}>No subscription, no paywall</p>
-                <p style={{ margin: 0, fontSize: '0.95rem', color: '#b8b8b8', lineHeight: 1.5 }}>
+                <p style={{ margin: 0, fontSize: '0.95rem', color: 'var(--c-muted)', lineHeight: 1.5 }}>
                   All the code is public, so you can see how it works or run your own.{' '}
                   <a
                     href="https://github.com/LaylinesSteve/open-source-ai-running-coach"
@@ -402,23 +404,23 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
           </div>
         </section>
 
-        <section style={{ padding: 'clamp(56px, 8vw, 96px) 24px', borderTop: '1px solid #1f1f1f' }}>
+        <section style={{ padding: 'clamp(56px, 8vw, 96px) 24px', borderTop: '1px solid var(--c-line)' }}>
           <h2 className="landing-h2">From your last run to your next ultra</h2>
           <p className="landing-lede">Whether it’s your first 50K or your next 100 miler, start with the running you already do.</p>
           <ol className="landing-steps">
             {STEPS.map((step, i) => (
               <li key={step.title}>
-                <span aria-hidden="true" style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '2.75rem', lineHeight: 1, color: '#e85d04' }}>
+                <span aria-hidden="true" style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '2.75rem', lineHeight: 1, color: 'var(--c-accent)' }}>
                   {i + 1}
                 </span>
                 <h3 style={{ fontSize: '1.25rem', fontWeight: 700, margin: '8px 0 8px' }}>{step.title}</h3>
-                <p style={{ margin: 0, color: '#a3a3a3', lineHeight: 1.55 }}>{step.body}</p>
+                <p style={{ margin: 0, color: 'var(--c-muted)', lineHeight: 1.55 }}>{step.body}</p>
               </li>
             ))}
           </ol>
         </section>
 
-        <section id="features" style={{ padding: 'clamp(56px, 8vw, 96px) 24px 48px', borderTop: '1px solid #1f1f1f' }}>
+        <section id="features" style={{ padding: 'clamp(56px, 8vw, 96px) 24px 48px', borderTop: '1px solid var(--c-line)' }}>
           <h2 className="landing-h2">Train with Confidence</h2>
           <p className="landing-lede">Ultras come with new questions and challenges. Prepare for your race with tools designed to build ultra fitness, knowledge and confidence.</p>
 
@@ -428,24 +430,24 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
                 key={tool.title}
                 className={`landing-tool landing-tool-card${tool.wide ? ' landing-tool-wide' : ''}`}
                 style={{
-                  background: 'rgba(255,255,255,0.03)',
+                  background: 'color-mix(in srgb, var(--c-text) 3%, transparent)',
                   borderRadius: 20,
-                  border: '1px solid rgba(255,255,255,0.08)',
+                  border: '1px solid color-mix(in srgb, var(--c-text) 8%, transparent)',
                 }}
               >
-                <div style={{ padding: '20px 24px', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-                  <p style={{ margin: '0 0 4px', color: '#ff8a3d', fontSize: '0.95rem', fontWeight: 600 }}>{tool.question}</p>
+                <div style={{ padding: '20px 24px', borderBottom: '1px solid color-mix(in srgb, var(--c-text) 8%, transparent)' }}>
+                  <p style={{ margin: '0 0 4px', color: 'var(--c-accent-text)', fontSize: '0.95rem', fontWeight: 600 }}>{tool.question}</p>
                   <h3 style={{ fontSize: '1.45rem', fontWeight: 700, margin: 0 }}>{tool.title}</h3>
                 </div>
                 {tool.visual}
                 <div style={{ display: 'flex', flexDirection: 'column', flex: 1, padding: '22px 24px 26px' }}>
-                  <p style={{ fontSize: '1rem', color: '#a3a3a3', lineHeight: 1.55, margin: '0 0 12px' }}>{tool.body}</p>
+                  <p style={{ fontSize: '1rem', color: 'var(--c-muted)', lineHeight: 1.55, margin: '0 0 12px' }}>{tool.body}</p>
                   {tool.note && (
-                    <p style={{ fontSize: '0.85rem', color: '#a3a3a3', margin: '0 0 18px' }}>{tool.note}</p>
+                    <p style={{ fontSize: '0.85rem', color: 'var(--c-muted)', margin: '0 0 18px' }}>{tool.note}</p>
                   )}
                   {tool.list && (
                     <div style={{ margin: '0 0 18px' }}>
-                      <p style={{ fontSize: '0.8rem', fontWeight: 600, color: '#a3a3a3', margin: '0 0 8px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      <p style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--c-muted)', margin: '0 0 8px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                         {tool.list.heading}
                       </p>
                       <RaceLinks items={tool.list.items} />
@@ -454,9 +456,9 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
                           <summary
                             style={{
                               padding: '10px 14px',
-                              border: '1px solid rgba(255,255,255,0.12)',
+                              border: '1px solid color-mix(in srgb, var(--c-text) 12%, transparent)',
                               borderRadius: 8,
-                              color: '#a3a3a3',
+                              color: 'var(--c-muted)',
                               fontSize: '0.9rem',
                               fontWeight: 600,
                               cursor: 'pointer',
@@ -480,7 +482,7 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
                     {tool.secondary && (
                       <a
                         href={tool.secondary.href}
-                        style={{ fontSize: '0.9rem', color: '#a3a3a3', textUnderlineOffset: 3 }}
+                        style={{ fontSize: '0.9rem', color: 'var(--c-muted)', textUnderlineOffset: 3 }}
                       >
                         {tool.secondary.label}
                       </a>
@@ -493,7 +495,7 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
 
         </section>
 
-        <section style={{ padding: 'clamp(56px, 8vw, 96px) 24px', borderTop: '1px solid #1f1f1f', textAlign: 'center' }}>
+        <section style={{ padding: 'clamp(56px, 8vw, 96px) 24px', borderTop: '1px solid var(--c-line)', textAlign: 'center' }}>
           <h2 className="landing-h2">The start line is closer than you think</h2>
           <p className="landing-lede" style={{ marginBottom: 28 }}>Pick a race that scares you a little. We’ll help with the days in between.</p>
           <div style={{ display: 'flex', justifyContent: 'center' }}>
@@ -505,7 +507,7 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
               style={{
                 marginTop: 36,
                 fontSize: '0.9rem',
-                color: '#8a8a8a',
+                color: 'var(--c-faint)',
               }}
             >
               Built for runners who{' '}
@@ -526,7 +528,7 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
                 style={{
                   marginTop: 8,
                   fontSize: '0.95rem',
-                  color: '#e85d04',
+                  color: 'var(--c-accent)',
                   animation: 'fadeIn 0.5s ease',
                 }}
               >
@@ -548,7 +550,7 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            background: 'rgba(0,0,0,0.7)',
+            background: 'var(--c-scrim)',
             animation: 'fadeIn 0.3s ease',
           }}
           role="dialog"
@@ -556,8 +558,8 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
         >
           <div
             style={{
-              background: '#1a1a1a',
-              border: '2px solid #e85d04',
+              background: 'var(--c-raise)',
+              border: '2px solid var(--c-accent)',
               borderRadius: 16,
               padding: '32px 40px',
               textAlign: 'center',
@@ -568,14 +570,14 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
             <p style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.75rem', marginBottom: 8 }}>
               You&apos;re ready.
             </p>
-            <p style={{ color: '#a3a3a3', fontSize: '1rem' }}>Now run.</p>
+            <p style={{ color: 'var(--c-muted)', fontSize: '1rem' }}>Now run.</p>
             <button
               type="button"
               onClick={() => setKonamiFired(false)}
               style={{
                 marginTop: 20,
                 padding: '10px 24px',
-                background: '#e85d04',
+                background: 'var(--c-accent-strong)',
                 border: 'none',
                 borderRadius: 8,
                 color: '#fff',

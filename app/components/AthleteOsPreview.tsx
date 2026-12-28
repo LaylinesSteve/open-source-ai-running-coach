@@ -39,7 +39,7 @@ export default function AthleteOsPreview() {
           fontSize: 14,
           lineHeight: 1.45,
           borderRadius: 28,
-          border: '6px solid #262626',
+          border: '6px solid var(--c-line)',
           overflow: 'hidden',
           textAlign: 'left',
           boxShadow: '0 30px 80px rgba(232, 93, 4, 0.18)',
@@ -99,7 +99,7 @@ export default function AthleteOsPreview() {
           </div>
         </div>
       </div>
-      <figcaption style={{ marginTop: 12, textAlign: 'center', fontSize: '0.8rem', color: '#a3a3a3' }}>Sample day</figcaption>
+      <figcaption style={{ marginTop: 12, textAlign: 'center', fontSize: '0.8rem', color: 'var(--c-muted)' }}>Sample day</figcaption>
     </figure>
   );
 }

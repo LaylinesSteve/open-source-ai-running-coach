@@ -62,9 +62,9 @@ export default function AddRunButton({ planId }: { planId: string }) {
         style={{
           display: 'inline-block',
           padding: '12px 20px',
-          background: '#262626',
-          border: '1px solid #404040',
-          color: '#f5f5f5',
+          background: 'var(--c-line)',
+          border: '1px solid var(--c-line-strong)',
+          color: 'var(--c-text)',
           fontWeight: 600,
           borderRadius: 8,
           fontSize: '0.9rem',
@@ -78,7 +78,7 @@ export default function AddRunButton({ planId }: { planId: string }) {
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(0,0,0,0.7)',
+            background: 'var(--c-scrim)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -89,8 +89,8 @@ export default function AddRunButton({ planId }: { planId: string }) {
         >
           <div
             style={{
-              background: '#141414',
-              border: '1px solid #262626',
+              background: 'var(--c-card)',
+              border: '1px solid var(--c-line)',
               borderRadius: 12,
               padding: '1.5rem',
               maxWidth: 400,
@@ -100,7 +100,7 @@ export default function AddRunButton({ planId }: { planId: string }) {
           >
             <h3 style={{ fontSize: '1.1rem', marginBottom: '1rem' }}>Manually Add Run</h3>
             <form onSubmit={submit}>
-              <label style={{ display: 'block', fontSize: '0.85rem', color: '#a3a3a3', marginBottom: 4 }}>Date</label>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--c-muted)', marginBottom: 4 }}>Date</label>
               <input
                 type="date"
                 value={date}
@@ -109,14 +109,14 @@ export default function AddRunButton({ planId }: { planId: string }) {
                 style={{
                   width: '100%',
                   padding: '10px 12px',
-                  background: '#0a0a0a',
-                  border: '1px solid #262626',
+                  background: 'var(--c-bg)',
+                  border: '1px solid var(--c-line-field)',
                   borderRadius: 6,
-                  color: '#f5f5f5',
+                  color: 'var(--c-text)',
                   marginBottom: 12,
                 }}
               />
-              <label style={{ display: 'block', fontSize: '0.85rem', color: '#a3a3a3', marginBottom: 4 }}>Mileage</label>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--c-muted)', marginBottom: 4 }}>Mileage</label>
               <input
                 type="number"
                 step="0.1"
@@ -128,14 +128,14 @@ export default function AddRunButton({ planId }: { planId: string }) {
                 style={{
                   width: '100%',
                   padding: '10px 12px',
-                  background: '#0a0a0a',
-                  border: '1px solid #262626',
+                  background: 'var(--c-bg)',
+                  border: '1px solid var(--c-line-field)',
                   borderRadius: 6,
-                  color: '#f5f5f5',
+                  color: 'var(--c-text)',
                   marginBottom: 12,
                 }}
               />
-              <label style={{ display: 'block', fontSize: '0.85rem', color: '#a3a3a3', marginBottom: 4 }}>Time (minutes, optional)</label>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--c-muted)', marginBottom: 4 }}>Time (minutes, optional)</label>
               <input
                 type="number"
                 step="1"
@@ -146,24 +146,24 @@ export default function AddRunButton({ planId }: { planId: string }) {
                 style={{
                   width: '100%',
                   padding: '10px 12px',
-                  background: '#0a0a0a',
-                  border: '1px solid #262626',
+                  background: 'var(--c-bg)',
+                  border: '1px solid var(--c-line-field)',
                   borderRadius: 6,
-                  color: '#f5f5f5',
+                  color: 'var(--c-text)',
                   marginBottom: 12,
                 }}
               />
-              <label style={{ display: 'block', fontSize: '0.85rem', color: '#a3a3a3', marginBottom: 4 }}>Perceived intensity (1–10, optional)</label>
+              <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--c-muted)', marginBottom: 4 }}>Perceived intensity (1–10, optional)</label>
               <select
                 value={intensity}
                 onChange={(e) => setIntensity(e.target.value)}
                 style={{
                   width: '100%',
                   padding: '10px 12px',
-                  background: '#0a0a0a',
-                  border: '1px solid #262626',
+                  background: 'var(--c-bg)',
+                  border: '1px solid var(--c-line-field)',
                   borderRadius: 6,
-                  color: '#f5f5f5',
+                  color: 'var(--c-text)',
                   marginBottom: 12,
                 }}
               >
@@ -172,7 +172,7 @@ export default function AddRunButton({ planId }: { planId: string }) {
                   <option key={n} value={n}>{n}</option>
                 ))}
               </select>
-              {error && <p style={{ color: '#e85d04', fontSize: '0.85rem', marginBottom: 12 }}>{error}</p>}
+              {error && <p style={{ color: 'var(--c-accent-text)', fontSize: '0.85rem', marginBottom: 12 }}>{error}</p>}
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                 <button
                   type="button"
@@ -180,9 +180,9 @@ export default function AddRunButton({ planId }: { planId: string }) {
                   style={{
                     padding: '10px 16px',
                     background: 'transparent',
-                    border: '1px solid #404040',
+                    border: '1px solid var(--c-line-strong)',
                     borderRadius: 6,
-                    color: '#a3a3a3',
+                    color: 'var(--c-muted)',
                     cursor: 'pointer',
                     fontSize: '0.9rem',
                   }}
@@ -194,7 +194,7 @@ export default function AddRunButton({ planId }: { planId: string }) {
                   disabled={loading}
                   style={{
                     padding: '10px 16px',
-                    background: '#e85d04',
+                    background: 'var(--c-accent-strong)',
                     border: 'none',
                     borderRadius: 6,
                     color: '#fff',

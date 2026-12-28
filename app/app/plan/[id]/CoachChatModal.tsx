@@ -13,7 +13,7 @@ const modalStyles = `
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(0, 0, 0, 0.65);
+  background: var(--c-scrim);
   -webkit-tap-highlight-color: transparent;
 }
 .coach-chat-backdrop-dismiss {
@@ -28,8 +28,8 @@ const modalStyles = `
 .coach-chat-panel {
   position: relative;
   z-index: 1;
-  background: #141414;
-  border: 1px solid #262626;
+  background: var(--c-card);
+  border: 1px solid var(--c-line);
   border-radius: 16px;
   width: 100%;
   max-width: 520px;
@@ -41,7 +41,7 @@ const modalStyles = `
 }
 .coach-chat-header {
   padding: 1rem 1rem 1rem 1.25rem;
-  border-bottom: 1px solid #262626;
+  border-bottom: 1px solid var(--c-line);
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -57,10 +57,10 @@ const modalStyles = `
   min-height: 44px;
   margin: -6px -8px -6px 0;
   padding: 0;
-  background: #262626;
-  border: 1px solid #404040;
+  background: var(--c-line);
+  border: 1px solid var(--c-line-strong);
   border-radius: 10px;
-  color: #f5f5f5;
+  color: var(--c-text);
   font-size: 1.5rem;
   line-height: 1;
   cursor: pointer;
@@ -68,7 +68,7 @@ const modalStyles = `
   -webkit-tap-highlight-color: transparent;
 }
 .coach-chat-close:active {
-  background: #404040;
+  background: var(--c-line-strong);
 }
 .coach-chat-messages {
   flex: 1;
@@ -84,11 +84,11 @@ const modalStyles = `
 .coach-chat-form {
   flex-shrink: 0;
   padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
-  border-top: 1px solid #262626;
+  border-top: 1px solid var(--c-line);
   display: flex;
   flex-direction: column;
   gap: 8px;
-  background: #141414;
+  background: var(--c-card);
 }
 .coach-chat-input-row {
   display: flex;
@@ -99,10 +99,10 @@ const modalStyles = `
   flex: 1;
   resize: none;
   padding: 12px;
-  background: #0a0a0a;
-  border: 1px solid #404040;
+  background: var(--c-bg);
+  border: 1px solid var(--c-line-field);
   border-radius: 10px;
-  color: #f5f5f5;
+  color: var(--c-text);
   font-size: 16px;
   font-family: inherit;
   line-height: 1.4;
@@ -113,7 +113,7 @@ const modalStyles = `
   min-width: 72px;
   min-height: 44px;
   padding: 12px 16px;
-  background: #e85d04;
+  background: var(--c-accent-strong);
   border: none;
   border-radius: 10px;
   color: #fff;
@@ -124,7 +124,8 @@ const modalStyles = `
   flex-shrink: 0;
 }
 .coach-chat-send:disabled {
-  background: #404040;
+  background: var(--c-line-strong);
+  color: var(--c-soft);
   cursor: not-allowed;
 }
 .coach-chat-bubble {
@@ -138,13 +139,13 @@ const modalStyles = `
 }
 .coach-chat-bubble-user {
   align-self: flex-end;
-  background: #e85d04;
+  background: var(--c-accent-strong);
   color: #fff;
 }
 .coach-chat-bubble-assistant {
   align-self: flex-start;
-  background: #262626;
-  color: #e5e5e5;
+  background: var(--c-line);
+  color: var(--c-soft);
 }
 @media (max-width: 640px) {
   .coach-chat-backdrop {
@@ -282,13 +283,13 @@ export default function CoachChatModal({
                   fontFamily: '"Bebas Neue", sans-serif',
                   fontSize: '1.35rem',
                   letterSpacing: '0.02em',
-                  color: '#f5f5f5',
+                  color: 'var(--c-text)',
                   margin: 0,
                 }}
               >
                 Coach chat
               </h2>
-              <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: '#737373', lineHeight: 1.4 }}>
+              <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: 'var(--c-faint)', lineHeight: 1.4 }}>
                 Ask about progress, upcoming weeks, or training adjustments.
               </p>
             </div>
@@ -304,7 +305,7 @@ export default function CoachChatModal({
 
           <div ref={scrollRef} className="coach-chat-messages">
             {messages.length === 0 && !loading && (
-              <p style={{ color: '#737373', fontSize: '0.9rem', lineHeight: 1.5, margin: 0 }}>
+              <p style={{ color: 'var(--c-faint)', fontSize: '0.9rem', lineHeight: 1.5, margin: 0 }}>
                 Try: &ldquo;How am I tracking this week?&rdquo; or &ldquo;Should I move my long run?&rdquo;
               </p>
             )}
@@ -319,14 +320,14 @@ export default function CoachChatModal({
               </div>
             ))}
             {loading && (
-              <div style={{ alignSelf: 'flex-start', color: '#737373', fontSize: '0.85rem' }}>
+              <div style={{ alignSelf: 'flex-start', color: 'var(--c-faint)', fontSize: '0.85rem' }}>
                 Coach is thinking…
               </div>
             )}
           </div>
 
           <form className="coach-chat-form" onSubmit={onSubmit}>
-            {error && <p style={{ margin: 0, color: '#e85d04', fontSize: '0.85rem' }}>{error}</p>}
+            {error && <p style={{ margin: 0, color: 'var(--c-accent-text)', fontSize: '0.85rem' }}>{error}</p>}
             <div className="coach-chat-input-row">
               <textarea
                 ref={inputRef}

@@ -1,6 +1,8 @@
 /**
- * The light theme of the Fitness OS pages: the app's own orange and green on white.
+ * The theme of the Fitness OS pages: the app's own orange and green, on white in the light mode and on black in the dark mode.
  * Every /app/os component takes its colors, fonts and sizes from here. No component writes a hex value of its own.
+ * A color here is a CSS variable of app/globals.css, which has the value of each mode. So a color works in a style,
+ * in an SVG attribute and in a CSS string, but not in a canvas and not with a suffix for the alpha (`${T.orange}33`).
  *
  * Color has one meaning each: orange is "run" or "take care", green is "done" or "good".
  * The bright orange and green are for fills (buttons, bars, dots, borders). They are too light for
@@ -8,45 +10,45 @@
  */
 export const T = {
   // Grounds and lines
-  bg: '#FFFFFF',
+  bg: 'var(--c-bg)',
   /** A quiet fill for a nested block, a chip or a pressed state. */
-  subtle: '#F5F5F5',
-  line: '#E5E5E5',
+  subtle: 'var(--c-raise)',
+  line: 'var(--c-line)',
   /** The border of a control (a secondary button, a checkbox ring). */
-  lineStrong: '#D4D4D4',
+  lineStrong: 'var(--c-line-strong)',
   /** The border of a text field. It has no text of its own to show where it is, so the border is 4.7:1 on white. */
-  lineField: '#737373',
+  lineField: 'var(--c-line-field)',
 
   // Text. All three pass 4.5:1 on white.
-  text: '#171717',
-  muted: '#595959',
+  text: 'var(--c-text)',
+  muted: 'var(--c-muted)',
   /** Only for text of 18 px or more, or a decorative label next to a value. */
-  faint: '#737373',
+  faint: 'var(--c-faint)',
 
   // Orange: run, today, "take care"
-  orange: '#E85D04',
+  orange: 'var(--c-orange)',
   /** An orange that white text can sit on (the primary button). 4.5:1 with white. */
-  orangeStrong: '#C94F03',
-  orangeText: '#9A3D02',
-  orangeTint: '#FFF3E8',
+  orangeStrong: 'var(--c-accent-strong)',
+  orangeText: 'var(--c-accent-text)',
+  orangeTint: 'var(--c-accent-tint)',
 
   // Green: done, good
-  green: '#22C55E',
+  green: 'var(--c-green)',
   /** A green that white text can sit on (a primary "yes" button). */
-  greenStrong: '#15803D',
-  greenText: '#15803D',
-  greenTint: '#F3FBF6',
-  greenLine: '#BBE7CB',
+  greenStrong: 'var(--c-good-strong)',
+  greenText: 'var(--c-good-text)',
+  greenTint: 'var(--c-good-tint)',
+  greenLine: 'var(--c-good-line)',
 
   // Red: a red recovery day and errors only
-  red: '#DC2626',
-  redText: '#B91C1C',
-  redTint: '#FEF2F2',
+  red: 'var(--c-red)',
+  redText: 'var(--c-bad-text)',
+  redTint: 'var(--c-bad-tint)',
 
   /** A third series in a chart (strength). Not for text. */
-  ink: '#404040',
+  ink: 'var(--c-ink)',
   /** A quiet chart line (fatigue) and the "no data" fill. Not for text. */
-  grey: '#A3A3A3',
+  grey: 'var(--c-grey)',
 
   // Type
   display: '"Bebas Neue", sans-serif',

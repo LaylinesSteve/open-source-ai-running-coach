@@ -15,11 +15,14 @@ const WeeklySkinDeco = dynamic(() => import('@/app/components/WeeklySkinDeco'), 
 
 const ORANGE = '#e85d04';
 const GREEN = '#22c55e';
-const SURFACE = '#141414';
-const INK = '#f5f5f5';
-const MUTED = '#a3a3a3';
+/** The two accents as text (the unit beside the big number): the bright green is 2:1 on the light card. */
+const ORANGE_TEXT = 'var(--c-accent)';
+const GREEN_TEXT = 'var(--c-good-text)';
+const SURFACE = 'var(--c-card)';
+const INK = 'var(--c-text)';
+const MUTED = 'var(--c-muted)';
 const DISPLAY_FONT = "'Bebas Neue', sans-serif";
-const BASELINE = '1px solid rgba(255,255,255,0.14)';
+const BASELINE = '1px solid color-mix(in srgb, var(--c-text) 14%, transparent)';
 const PLOT_HEIGHT = 150;
 const LABEL_SPACE = 20;
 const SHARE_PLOT_HEIGHT = 104;
@@ -59,7 +62,7 @@ function Panel({
       style={{
         padding: '20px 22px 22px',
         background: `radial-gradient(120% 80% at 50% 115%, ${glow} 0%, transparent 65%), ${SURFACE}`,
-        borderBottom: '1px solid rgba(255,255,255,0.08)',
+        borderBottom: '1px solid color-mix(in srgb, var(--c-text) 8%, transparent)',
       }}
     >
       <p
@@ -159,7 +162,7 @@ export function PlanVisual() {
   ];
   return (
     <Panel
-      color={ORANGE}
+      color={ORANGE_TEXT}
       glow="rgba(232, 93, 4, 0.2)"
       summary="Sample 50K plan: long runs build over 11 weeks from 6 to 12 miles, each at most 30% of its week, then taper for two weeks before race day."
       value={String(bars.length)}
@@ -361,7 +364,7 @@ export function WeekVisual() {
     <div
       onPointerEnter={(event) => setHovering(event.pointerType === 'mouse')}
       onPointerLeave={() => setHovering(false)}
-      style={{ display: 'flex', flexDirection: 'column', background: SURFACE, borderBottom: '1px solid rgba(255,255,255,0.08)' }}
+      style={{ display: 'flex', flexDirection: 'column', background: SURFACE, borderBottom: '1px solid color-mix(in srgb, var(--c-text) 8%, transparent)' }}
     >
       <link rel="stylesheet" href={SKIN_FONT_HREF} precedence="default" />
       <style>{`
@@ -431,7 +434,7 @@ export function CourseVisual() {
         aspectRatio: '800 / 510',
         objectFit: 'cover',
         background: '#10231a',
-        borderBottom: '1px solid rgba(255,255,255,0.08)',
+        borderBottom: '1px solid color-mix(in srgb, var(--c-text) 8%, transparent)',
       }}
     />
   );
@@ -439,7 +442,7 @@ export function CourseVisual() {
 
 export function FormVisual() {
   // Fills the row when the card beside it is taller; the crop keeps the runner in the center.
-  return <FormCheckImage loading="lazy" style={{ height: '100%', borderBottom: '1px solid rgba(255,255,255,0.08)' }} />;
+  return <FormCheckImage loading="lazy" style={{ height: '100%', borderBottom: '1px solid color-mix(in srgb, var(--c-text) 8%, transparent)' }} />;
 }
 
 /** Made up for the preview: a split squat part-way through, the way the tracker shows it. */
@@ -478,20 +481,20 @@ function SetGrid() {
                 style={{
                   ...cell,
                   background: set.state === 'done' ? GREEN : set.state === 'next' ? ORANGE : 'transparent',
-                  border: `1px solid ${set.state === 'done' ? GREEN : set.state === 'next' ? ORANGE : 'rgba(255,255,255,0.2)'}`,
+                  border: `1px solid ${set.state === 'done' ? GREEN : set.state === 'next' ? ORANGE : 'color-mix(in srgb, var(--c-text) 20%, transparent)'}`,
                   color: set.state === 'done' ? '#052e16' : INK,
                 }}
               >
                 {set.state === 'done' ? '✓' : i + 1}
               </span>
-              <span style={{ ...cell, border: '1px solid rgba(255,255,255,0.14)', color: pending ? MUTED : INK }}>{set.reps}</span>
-              <span style={{ ...cell, border: '1px solid rgba(255,255,255,0.14)', color: pending ? MUTED : INK }}>{set.lb}</span>
+              <span style={{ ...cell, border: '1px solid color-mix(in srgb, var(--c-text) 14%, transparent)', color: pending ? MUTED : INK }}>{set.reps}</span>
+              <span style={{ ...cell, border: '1px solid color-mix(in srgb, var(--c-text) 14%, transparent)', color: pending ? MUTED : INK }}>{set.lb}</span>
             </div>
           );
         })}
       </div>
       <div>
-        <div style={{ height: 5, borderRadius: 3, background: 'rgba(255,255,255,0.12)', overflow: 'hidden' }}>
+        <div style={{ height: 5, borderRadius: 3, background: 'color-mix(in srgb, var(--c-text) 12%, transparent)', overflow: 'hidden' }}>
           <div style={{ width: '62%', height: '100%', borderRadius: 3, background: ORANGE }} />
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
@@ -506,7 +509,7 @@ function SetGrid() {
 export function StrengthVisual() {
   return (
     <Panel
-      color={GREEN}
+      color={GREEN_TEXT}
       glow="rgba(34, 197, 94, 0.16)"
       summary="Sample strength session: a Bulgarian split squat with two of four sets done at 8 reps and 35 pounds, a rest timer running, and set 3 next."
       value="2/4"
@@ -539,7 +542,7 @@ function PackGrid() {
     justifyContent: 'center',
     height: 30,
     borderRadius: 6,
-    border: '1px solid rgba(255,255,255,0.14)',
+    border: '1px solid color-mix(in srgb, var(--c-text) 14%, transparent)',
     fontFamily: DISPLAY_FONT,
     fontSize: '1.15rem',
     lineHeight: 1,
@@ -568,7 +571,7 @@ function PackGrid() {
 export function PackingVisual() {
   return (
     <Panel
-      color={ORANGE}
+      color={ORANGE_TEXT}
       glow="rgba(232, 93, 4, 0.16)"
       summary="Sample packing list for a 100 mile race: rows for soft flasks, a headlamp, socks and waffles, with the amount in the vest, worn, and in the drop bags."
       value="1.5"
@@ -599,7 +602,7 @@ const TRENDS_HEIGHT = 216;
 function MiniLadder() {
   // The ground is 0 miles and the top rung is the race.
   const y = (miles: number) => 10 + (miles / SAMPLE_RACE_MILES) * (TRENDS_HEIGHT - 28);
-  const rail = { position: 'absolute', top: 0, bottom: 0, width: 3, borderRadius: 2, background: 'rgba(255,255,255,0.22)' } as const;
+  const rail = { position: 'absolute', top: 0, bottom: 0, width: 3, borderRadius: 2, background: 'color-mix(in srgb, var(--c-text) 22%, transparent)' } as const;
   return (
     <div style={{ position: 'relative', height: TRENDS_HEIGHT }}>
       <span style={{ ...rail, left: 44 }} />
@@ -652,7 +655,7 @@ export function TrendsVisual() {
   const up = Math.round((SAMPLE_LONGEST / SAMPLE_RACE_MILES) * 100);
   return (
     <Panel
-      color={GREEN}
+      color={GREEN_TEXT}
       glow="rgba(34, 197, 94, 0.16)"
       summary={`Sample trends: a ladder of long runs with the longest at ${SAMPLE_LONGEST} miles, ${up}% of the way to a 50K, and lines for fitness from 41 today to 52 on race day, heart rate variability at 64 milliseconds and resting heart rate at 48 beats per minute.`}
       value={`${up}%`}

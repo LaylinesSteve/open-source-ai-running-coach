@@ -4,14 +4,14 @@ import { progressBarDataWithActuals } from '@/lib/plan-progress';
 
 const scopedCss = `
 .plan-long-run-progress {
-  --bg: #0a0a0a;
-  --surface: #141414;
-  --text: #f5f5f5;
-  --text-muted: #737373;
-  --accent: #e85d04;
-  --accent-bright: #ff6b1a;
-  --border: #262626;
-  --success: #22c55e;
+  --bg: var(--c-bg);
+  --surface: var(--c-card);
+  --text: var(--c-text);
+  --text-muted: var(--c-faint);
+  --accent: var(--c-accent);
+  --accent-bright: var(--c-accent-text);
+  --border: var(--c-line);
+  --success: var(--c-good-text);
 }
 .plan-long-run-progress.section-wrap {
   max-width: 1100px;
@@ -63,13 +63,13 @@ const scopedCss = `
   border-radius: 4px 4px 0 0;
 }
 .plan-long-run-progress .progress-bar.race {
-  background: linear-gradient(180deg, var(--success) 0%, #4ade80 100%);
+  background: linear-gradient(180deg, var(--c-green) 0%, var(--c-good-text) 100%);
 }
 .plan-long-run-progress .progress-bar.taper {
-  background: linear-gradient(180deg, var(--text-muted) 0%, #525252 100%);
+  background: linear-gradient(180deg, var(--text-muted) 0%, var(--c-dim) 100%);
 }
 .plan-long-run-progress .progress-bar.goal-met {
-  background: linear-gradient(180deg, var(--success) 0%, #4ade80 100%);
+  background: linear-gradient(180deg, var(--c-green) 0%, var(--c-good-text) 100%);
 }
 .plan-long-run-progress .progress-label {
   margin-top: 0.5rem;

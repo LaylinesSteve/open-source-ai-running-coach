@@ -30,12 +30,12 @@ export default async function StandaloneStrengthPage({
       pageUrl={`/app/strength/${id}`}
       apiUrl={`/api/strength/${id}`}
       owner={id}
-      back={{ href: '/', label: '← Home' }}
+      back={{ href: '/app/os', label: '← Athlete OS' }}
       custom={record.strengthWorkouts}
       log={record.strengthLog}
       workoutId={workoutId}
       note={
-        <p style={{ margin: 0, color: '#a3a3a3', fontSize: '0.9rem', lineHeight: 1.5 }}>
+        <p style={{ margin: 0, color: 'var(--c-muted)', fontSize: '0.9rem', lineHeight: 1.5 }}>
           <RememberWorkouts id={id} />
           Bookmark this page. Its link is how you get back to your workouts and sessions.
         </p>

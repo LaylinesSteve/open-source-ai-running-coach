@@ -7,9 +7,9 @@ export type ChartPoint = { week: string; value?: number; minutes: number; runs: 
 const HEIGHT = 150;
 const MARGIN = { top: 12, right: 14, bottom: 24, left: 48 };
 const SERIES = '#3987e5';
-const SURFACE = '#141414';
-const GRID = '#262626';
-const AXIS_TEXT = '#a3a3a3';
+const SURFACE = 'var(--c-card)';
+const GRID = 'var(--c-line)';
+const AXIS_TEXT = 'var(--c-muted)';
 
 function niceTicks(min: number, max: number): number[] {
   // A flat line sits mid-chart, not on the axis.
@@ -175,7 +175,7 @@ export default function TrendChart({
               x2={x(active)}
               y1={MARGIN.top}
               y2={HEIGHT - MARGIN.bottom}
-              stroke="#525252"
+              stroke="var(--c-dim)"
               strokeWidth={1}
             />
           )}
@@ -225,7 +225,7 @@ export default function TrendChart({
             top: 0,
             left: x(active) + (flip ? -10 : 10),
             transform: flip ? 'translateX(-100%)' : undefined,
-            background: '#0a0a0a',
+            background: 'var(--c-bg)',
             border: `1px solid ${GRID}`,
             borderRadius: 6,
             padding: '0.4rem 0.6rem',
@@ -235,7 +235,7 @@ export default function TrendChart({
             pointerEvents: 'none',
           }}
         >
-          <div style={{ color: '#f5f5f5', fontWeight: 600 }}>
+          <div style={{ color: 'var(--c-text)', fontWeight: 600 }}>
             {shown.value.toFixed(decimals)} {unit}
           </div>
           <div style={{ color: AXIS_TEXT }}>Week of {weekLabel(shown.week)}</div>

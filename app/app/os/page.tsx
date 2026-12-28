@@ -28,8 +28,13 @@ export const metadata: Metadata = {
   },
 };
 
-/** The browser bar and the app's status bar take the page's white. */
-export const viewport: Viewport = { themeColor: '#FFFFFF' };
+/** The browser bar and the app's status bar take the ground of the page, by the mode of the device. */
+export const viewport: Viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#FFFFFF' },
+    { media: '(prefers-color-scheme: dark)', color: '#0A0A0A' },
+  ],
+};
 
 export default async function OsPage() {
   const who = await resolveOsActor();

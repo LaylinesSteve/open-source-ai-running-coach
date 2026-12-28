@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import type { StrengthSession, StrengthWorkout } from '@/lib/strength';
 import { findWorkout, workoutsForPlan } from '@/lib/strength';
+import HubBar from '@/app/components/HubBar';
 import StrengthTracker from './StrengthTracker';
 
 const chip = {
@@ -38,6 +39,7 @@ export default function StrengthHub({
   apiUrl: string;
   /** Id of the plan or record, for the tracker's device copy. */
   owner: string;
+  /** The parent page. A plan shows as a link in the bar; the home page ('/') does not, because the bar has the way back to the Athlete OS. */
   back: { href: string; label: string };
   /** Workouts built for this plan or record. */
   custom?: StrengthWorkout[];
@@ -57,20 +59,24 @@ export default function StrengthHub({
   const sessions = log.filter((s) => s.workoutId === workout.id);
 
   return (
-    <div style={{ minHeight: '100vh', background: '#0a0a0a', color: '#f5f5f5' }}>
-      <div style={{ maxWidth: 560, margin: '0 auto', padding: '1rem 1rem 0', display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}>
-          <Link href={back.href} style={{ ...chip, borderRadius: 8, background: '#262626', color: '#f5f5f5', fontWeight: 500 }}>
+    <div style={{ minHeight: '100vh', background: 'var(--c-bg)', color: 'var(--c-text)' }}>
+      <HubBar tab="today" width={560}>
+        {back.href !== '/' && back.href !== '/app/os' && (
+          <Link href={back.href} className="hub-link">
             {back.label}
           </Link>
+        )}
+      </HubBar>
+      <div style={{ maxWidth: 560, margin: '0 auto', padding: '1rem 1rem 0', display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             <Link
               href={`${pageUrl}/edit?workout=${encodeURIComponent(workout.id)}`}
-              style={{ ...chip, borderRadius: 8, border: '1px solid #404040', color: '#f5f5f5' }}
+              style={{ ...chip, borderRadius: 8, border: '1px solid var(--c-line-strong)', color: 'var(--c-text)' }}
             >
               Edit workout
             </Link>
-            <Link href={`${pageUrl}/edit`} style={{ ...chip, borderRadius: 8, background: '#e85d04', color: '#fff' }}>
+            <Link href={`${pageUrl}/edit`} style={{ ...chip, borderRadius: 8, background: 'var(--c-accent-strong)', color: '#fff' }}>
               New workout
             </Link>
           </div>
@@ -87,9 +93,9 @@ export default function StrengthHub({
                   aria-current={active ? 'page' : undefined}
                   style={{
                     ...chip,
-                    border: `1px solid ${active ? '#f5f5f5' : '#404040'}`,
-                    background: active ? '#f5f5f5' : 'transparent',
-                    color: active ? '#0a0a0a' : '#a3a3a3',
+                    border: `1px solid ${active ? 'var(--c-text)' : 'var(--c-line-strong)'}`,
+                    background: active ? 'var(--c-text)' : 'transparent',
+                    color: active ? 'var(--c-bg)' : 'var(--c-muted)',
                   }}
                 >
                   {w.title}

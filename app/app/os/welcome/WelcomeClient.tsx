@@ -1,6 +1,7 @@
 'use client';
 
 import { T, buttonPrimary } from '../theme';
+import ThemeToggle from '@/app/components/ThemeToggle';
 
 const POINTS = [
   { color: T.orange, text: 'A plan that fits the week you really have' },
@@ -21,7 +22,10 @@ export default function WelcomeClient({ error }: { error?: string }) {
   };
   return (
     <main style={{ minHeight: '100dvh', background: T.bg, color: T.text, fontFamily: T.body, fontSize: 15, lineHeight: 1.5 }}>
-      <div style={{ maxWidth: T.column, minHeight: '100dvh', margin: '0 auto', padding: '56px 24px 28px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 22 }}>
+      <div style={{ maxWidth: T.column, minHeight: '100dvh', margin: '0 auto', padding: '14px 24px 28px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 22 }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <ThemeToggle />
+        </div>
         <span style={{ fontFamily: T.display, fontSize: 22, letterSpacing: '0.08em', color: T.orangeText }}>ATHLETE OS</span>
         <h1 style={{ margin: 0, fontFamily: T.display, fontWeight: 400, fontSize: 60, lineHeight: 0.95, letterSpacing: '0.01em' }}>YOUR NEXT ULTRA STARTS WITH TODAY.</h1>
         <p style={{ margin: 0, color: T.muted, fontSize: 16 }}>Connect once. In about 10 seconds, see what your training says about you.</p>

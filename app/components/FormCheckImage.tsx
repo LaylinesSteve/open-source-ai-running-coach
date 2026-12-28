@@ -16,7 +16,7 @@ export default function FormCheckImage({ style, loading }: { style?: CSSProperti
         height: 'auto',
         aspectRatio: '1120 / 714',
         objectFit: 'cover',
-        background: '#141414',
+        background: 'var(--c-card)',
         ...style,
       }}
     />

@@ -294,12 +294,13 @@ export function runSummary(run: OsRunDetail): string {
 // ---------------------------------------------------------------------------
 
 /** The order of the donut and the list. */
-export const SPORT_ORDER: EntryKind[] = ['run', 'gym', 'strength', 'ride', 'walk', 'other'];
+export const SPORT_ORDER: EntryKind[] = ['run', 'gym', 'strength', 'yoga', 'ride', 'walk', 'other'];
 
 export const SPORT_LABEL: Record<EntryKind, string> = {
   run: 'Run',
   gym: 'Gym',
   strength: 'Strength',
+  yoga: 'Yoga',
   ride: 'Ride',
   walk: 'Walk',
   other: 'Other',
@@ -356,7 +357,7 @@ export function sportSentence(view: SportView): string {
   const pctOf = (kinds: EntryKind[]) => Math.round(view.rows.filter((r) => kinds.includes(r.kind)).reduce((a, r) => a + r.share, 0) * 100);
   const run = pctOf(['run']);
   const strong = pctOf(['gym', 'strength']);
-  const rest = pctOf(['ride', 'walk', 'other']);
+  const rest = pctOf(['yoga', 'ride', 'walk', 'other']);
   if (run === 0) {
     return strong > 0
       ? `No running in this window. Gym and strength work is ${strong}% of your training time.`

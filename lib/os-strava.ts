@@ -152,6 +152,15 @@ function newestFirst(a: StravaEntry, b: StravaEntry): number {
   return (Date.parse(b.startAt) || 0) - (Date.parse(a.startAt) || 0) || b.id - a.id;
 }
 
+/** The athlete's description as one short line. '' when there is none. */
+function cleanNote(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  // Control characters go out, and all white space becomes one space.
+  const text = value.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  // A cut in the middle of an emoji leaves half of it: that half goes out.
+  return text.slice(0, STRAVA_SYNC.noteMax).replace(/[\uD800-\uDBFF]$/, '').trim();
+}
+
 function ymdOf(epochSec: number): string {
   return new Date(epochSec * 1000).toISOString().slice(0, 10);
 }
@@ -223,6 +232,9 @@ async function runSync(): Promise<StravaSyncResult> {
     // The list endpoint has no calories, so the detail values stay with the row.
     if (entry.calories === undefined && old.calories !== undefined) entry.calories = old.calories;
     if (old.detailAt) entry.detailAt = old.detailAt;
+    // The description comes from the detail endpoint too.
+    if (old.note !== undefined) entry.note = old.note;
+    if (old.detailV) entry.detailV = old.detailV;
   }
   let removed = 0;
   for (const id of inWindow.keys()) if (!fetched.has(id)) removed++;
@@ -236,11 +248,21 @@ async function runSync(): Promise<StravaSyncResult> {
     if (JSON.stringify(rows) !== JSON.stringify(stored.get(ym) ?? [])) await setStravaMonth(ym, rows);
   }
 
-  // Calories come from the detail endpoint. Only gym-like rows need them, and only a few per sync.
+  // Calories and the athlete's description come from the detail endpoint. Only gym-like rows need them, and only a few per sync.
   const cutoff = ymdOf(now - STRAVA_SYNC.detailWindowDays * DAY_SEC);
+  const noteCutoff = ymdOf(now - STRAVA_SYNC.noteBackfillDays * DAY_SEC);
+  const freshCutoff = ymdOf(now - STRAVA_SYNC.noteFreshDays * DAY_SEC);
+  const needsDetail = (row: StravaEntry) => {
+    if (row.date < cutoff || !isGymLikeSport(row.sportType)) return false;
+    if (!row.detailAt) return true;
+    // A row from before the description field.
+    if (row.detailV !== 2 && row.date >= noteCutoff) return true;
+    // The athlete often writes the description some time after the upload.
+    return row.date >= freshCutoff && !(now * 1000 - Date.parse(row.detailAt) < STRAVA_SYNC.noteFreshMs);
+  };
   const need = [...next.values()]
     .flat()
-    .filter((row) => !row.detailAt && row.date >= cutoff && isGymLikeSport(row.sportType))
+    .filter(needsDetail)
     .sort(newestFirst)
     .slice(0, STRAVA_SYNC.detailPerSync);
   let detailed = 0;
@@ -255,6 +277,10 @@ async function runSync(): Promise<StravaSyncResult> {
     // Null is a rate limit or an error. The next sync continues from here.
     if (!detail) break;
     if (typeof detail.calories === 'number' && Number.isFinite(detail.calories)) row.calories = detail.calories;
+    const note = cleanNote(detail.description);
+    if (note) row.note = note;
+    else delete row.note;
+    row.detailV = 2;
     row.detailAt = new Date().toISOString();
     touched.add(row.date.slice(0, 7));
     detailed++;

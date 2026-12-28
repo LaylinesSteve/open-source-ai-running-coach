@@ -114,7 +114,7 @@ export function StartRecordButton({
           padding: '0 20px',
           borderRadius: 10,
           border: 'none',
-          background: '#e85d04',
+          background: 'var(--c-accent-strong)',
           color: '#fff',
           fontWeight: 600,
           fontSize: 16,
@@ -125,7 +125,7 @@ export function StartRecordButton({
         {busy ? 'Starting…' : label}
       </button>
       {error && (
-        <p role="alert" style={{ margin: 0, color: '#e85d04', fontSize: 15 }}>
+        <p role="alert" style={{ margin: 0, color: 'var(--c-accent-text)', fontSize: 15 }}>
           {error}
         </p>
       )}

@@ -46,14 +46,14 @@ export default function RevisionForm({ planId, hasWeeksData }: { planId: string;
         maxWidth: 720,
         margin: '0 auto',
         padding: '3rem 1.5rem',
-        background: '#141414',
-        borderTop: '1px solid #262626',
+        background: 'var(--c-card)',
+        borderTop: '1px solid var(--c-line)',
       }}
     >
-      <p style={{ fontSize: '0.7rem', letterSpacing: '0.2em', textTransform: 'uppercase', color: '#e85d04', marginBottom: '0.5rem' }}>
+      <p style={{ fontSize: '0.7rem', letterSpacing: '0.2em', textTransform: 'uppercase', color: 'var(--c-accent-text)', marginBottom: '0.5rem' }}>
         Ask for revisions
       </p>
-      <p style={{ color: '#a3a3a3', fontSize: '0.9rem', marginBottom: '1rem' }}>
+      <p style={{ color: 'var(--c-muted)', fontSize: '0.9rem', marginBottom: '1rem' }}>
         Describe what you’d like to change (e.g. less mileage, more trail focus, different long-run day). The coach will update your plan.
       </p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
@@ -68,10 +68,10 @@ export default function RevisionForm({ planId, hasWeeksData }: { planId: string;
             onClick={() => setRequest((prev) => (prev ? `${prev}\n\n${text}` : text))}
             style={{
               padding: '8px 12px',
-              background: '#262626',
-              border: '1px solid #404040',
+              background: 'var(--c-line)',
+              border: '1px solid var(--c-line-strong)',
               borderRadius: 6,
-              color: '#a3a3a3',
+              color: 'var(--c-muted)',
               fontSize: '0.8rem',
               cursor: 'pointer',
               whiteSpace: 'nowrap',
@@ -91,22 +91,22 @@ export default function RevisionForm({ planId, hasWeeksData }: { planId: string;
           style={{
             width: '100%',
             padding: '12px 16px',
-            background: '#0a0a0a',
-            border: '1px solid #262626',
+            background: 'var(--c-bg)',
+            border: '1px solid var(--c-line-field)',
             borderRadius: 8,
-            color: '#f5f5f5',
+            color: 'var(--c-text)',
             fontSize: 16,
             marginBottom: 12,
             resize: 'vertical',
           }}
         />
-        {error && <p style={{ color: '#e85d04', fontSize: '0.85rem', marginBottom: 12 }}>{error}</p>}
+        {error && <p style={{ color: 'var(--c-accent-text)', fontSize: '0.85rem', marginBottom: 12 }}>{error}</p>}
         <button
           type="submit"
           disabled={loading}
           style={{
             padding: '12px 20px',
-            background: '#e85d04',
+            background: 'var(--c-accent-strong)',
             border: 'none',
             borderRadius: 8,
             color: '#fff',

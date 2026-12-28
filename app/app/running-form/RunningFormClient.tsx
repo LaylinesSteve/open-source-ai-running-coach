@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState, type CSSProperties } from 'react';
+import HubBar from '@/app/components/HubBar';
 import FormChat from './FormChat';
 import VideoCheckPanel from './VideoCheckPanel';
 import type { VideoCheck } from '@/lib/video-form';
@@ -39,8 +40,8 @@ export type FormPageMode =
   | { kind: 'record'; id: string; garmin: { available: boolean; connectedAt?: string; status?: string } };
 
 const card: CSSProperties = {
-  background: '#141414',
-  border: '1px solid #262626',
+  background: 'var(--c-card)',
+  border: '1px solid var(--c-line)',
   borderRadius: 8,
   padding: '1rem',
 };
@@ -50,13 +51,13 @@ const heading: CSSProperties = {
   letterSpacing: '0.02em',
   margin: '2.5rem 0 0.5rem',
 };
-const muted: CSSProperties = { color: '#a3a3a3', fontSize: '0.9rem', margin: 0 };
+const muted: CSSProperties = { color: 'var(--c-muted)', fontSize: '0.9rem', margin: 0 };
 const button: CSSProperties = {
   padding: '0.6rem 1rem',
   borderRadius: 8,
   border: 'none',
-  background: '#f5f5f5',
-  color: '#0a0a0a',
+  background: 'var(--c-text)',
+  color: 'var(--c-bg)',
   fontWeight: 600,
   fontSize: '0.95rem',
   fontFamily: 'inherit',
@@ -65,15 +66,15 @@ const button: CSSProperties = {
 const secondaryButton: CSSProperties = {
   ...button,
   background: 'transparent',
-  border: '1px solid #525252',
-  color: '#f5f5f5',
+  border: '1px solid var(--c-dim)',
+  color: 'var(--c-text)',
 };
 const control: CSSProperties = {
   padding: '0.5rem 0.6rem',
   borderRadius: 8,
-  border: '1px solid #262626',
-  background: '#141414',
-  color: '#f5f5f5',
+  border: '1px solid var(--c-line)',
+  background: 'var(--c-card)',
+  color: 'var(--c-text)',
   fontSize: '0.9rem',
   fontFamily: 'inherit',
 };
@@ -81,7 +82,7 @@ const control: CSSProperties = {
 const paceControl: CSSProperties = {
   ...control,
   border: '2px solid #3987e5',
-  background: '#122031',
+  background: 'color-mix(in srgb, #3987e5 16%, var(--c-card))',
   fontWeight: 600,
 };
 const cell: CSSProperties = {
@@ -90,7 +91,7 @@ const cell: CSSProperties = {
   fontVariantNumeric: 'lining-nums tabular-nums',
   whiteSpace: 'nowrap',
 };
-const headCell: CSSProperties = { ...cell, color: '#a3a3a3', fontWeight: 600 };
+const headCell: CSSProperties = { ...cell, color: 'var(--c-muted)', fontWeight: 600 };
 
 function shiftDate(date: string, days: number): string {
   const day = new Date(`${date}T12:00:00Z`);
@@ -243,12 +244,13 @@ export default function RunningFormClient({
     <div
       style={{
         minHeight: '100vh',
-        background: '#0a0a0a',
-        color: '#f5f5f5',
+        background: 'var(--c-bg)',
+        color: 'var(--c-text)',
         fontFamily: "'Syne', system-ui, sans-serif",
         fontVariantNumeric: 'lining-nums',
       }}
     >
+      <HubBar tab="form" width={1000} />
       <div style={{ maxWidth: 1000, margin: '0 auto', padding: '2rem 1rem 4rem' }}>
         <h1
           style={{
@@ -334,7 +336,7 @@ export default function RunningFormClient({
               <label
                 style={{
                   ...muted,
-                  color: '#f5f5f5',
+                  color: 'var(--c-text)',
                   fontWeight: 600,
                   display: 'flex',
                   alignItems: 'center',
@@ -380,7 +382,7 @@ export default function RunningFormClient({
                           <span style={{ fontSize: '1.5rem', fontWeight: 600 }}>
                             {summary.recent.toFixed(decimals)}
                           </span>{' '}
-                          <span style={{ color: '#a3a3a3', fontSize: '0.85rem' }}>
+                          <span style={{ color: 'var(--c-muted)', fontSize: '0.85rem' }}>
                             {unit}
                             {summary.change !== undefined && summary.since
                               ? `, ${signed(summary.change, decimals)} since ${shortDate(summary.since)}`
@@ -421,7 +423,7 @@ export default function RunningFormClient({
                 <div style={{ ...card, marginTop: '0.75rem', padding: 0, overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
                     <thead>
-                      <tr style={{ borderBottom: '1px solid #262626' }}>
+                      <tr style={{ borderBottom: '1px solid var(--c-line)' }}>
                         <th style={{ ...headCell, textAlign: 'left' }}>Week of</th>
                         <th style={headCell}>Runs</th>
                         <th style={headCell}>Minutes</th>
@@ -434,7 +436,7 @@ export default function RunningFormClient({
                     </thead>
                     <tbody>
                       {[...ordered].reverse().map((point) => (
-                        <tr key={point.key} style={{ borderBottom: '1px solid #262626' }}>
+                        <tr key={point.key} style={{ borderBottom: '1px solid var(--c-line)' }}>
                           <td style={{ ...cell, textAlign: 'left' }}>{shortDate(point.key)}</td>
                           <td style={cell}>{point.runs}</td>
                           <td style={cell}>{Math.round(point.minutes)}</td>
@@ -460,7 +462,7 @@ export default function RunningFormClient({
                 <div style={{ ...card, padding: 0, overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
                     <thead>
-                      <tr style={{ borderBottom: '1px solid #262626' }}>
+                      <tr style={{ borderBottom: '1px solid var(--c-line)' }}>
                         <th style={{ ...headCell, textAlign: 'left' }}>Run</th>
                         <th style={headCell}>Miles</th>
                         {fadeMetrics.map(({ key, label, unit }) => (
@@ -472,7 +474,7 @@ export default function RunningFormClient({
                     </thead>
                     <tbody>
                       {longRuns.map((run) => (
-                        <tr key={run.id} style={{ borderBottom: '1px solid #262626' }}>
+                        <tr key={run.id} style={{ borderBottom: '1px solid var(--c-line)' }}>
                           <td style={{ ...cell, textAlign: 'left' }}>{shortDate(run.date)}</td>
                           <td style={cell}>{run.miles.toFixed(1)}</td>
                           {fadeMetrics.map(({ key, decimals }) => {
@@ -519,7 +521,7 @@ export default function RunningFormClient({
           {review && <p style={muted}>Written {shortDate(review.at.slice(0, 10))}</p>}
         </div>
         {reviewError && (
-          <p role="alert" style={{ color: '#f87171', fontSize: '0.9rem', marginTop: '0.75rem' }}>
+          <p role="alert" style={{ color: 'var(--c-bad-text)', fontSize: '0.9rem', marginTop: '0.75rem' }}>
             {reviewError}
           </p>
         )}
@@ -532,7 +534,7 @@ export default function RunningFormClient({
                 </h3>
               ) : (
                 line.trim() && (
-                  <p key={index} style={{ margin: '0 0 0.5rem', color: '#d4d4d4' }}>
+                  <p key={index} style={{ margin: '0 0 0.5rem', color: 'var(--c-soft)' }}>
                     {line}
                   </p>
                 )
@@ -566,17 +568,17 @@ function UploadHelp({ garminAvailable }: { garminAvailable: boolean }) {
       <h2 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 0.75rem' }}>Add your runs</h2>
       {garminAvailable && (
         <p style={item}>
-          <strong style={{ color: '#f5f5f5' }}>Garmin:</strong> select Link Garmin. Your last 6 months
+          <strong style={{ color: 'var(--c-text)' }}>Garmin:</strong> select Link Garmin. Your last 6 months
           arrive in a few minutes, and new runs arrive after each watch sync.
         </p>
       )}
       <p style={item}>
-        <strong style={{ color: '#f5f5f5' }}>One run at a time:</strong> in Garmin Connect on the web,
+        <strong style={{ color: 'var(--c-text)' }}>One run at a time:</strong> in Garmin Connect on the web,
         open a run, select the gear icon, then Export File (or Export Original). Coros, Suunto, Polar
         and Wahoo can export .fit files too.
       </p>
       <p style={item}>
-        <strong style={{ color: '#f5f5f5' }}>Everything at once:</strong> request your data from your
+        <strong style={{ color: 'var(--c-text)' }}>Everything at once:</strong> request your data from your
         Garmin account (Data Management, then Export Your Data). When the email arrives, unzip the
         download and upload the ZIP files in DI_CONNECT/DI-Connect-Uploaded-Files.
       </p>

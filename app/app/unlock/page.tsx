@@ -2,6 +2,7 @@
 
 import { Suspense, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
+import ThemeToggle from '@/app/components/ThemeToggle';
 
 function UnlockForm() {
   const next = useSearchParams().get('next') ?? '';
@@ -40,7 +41,7 @@ function UnlockForm() {
 
   return (
     <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-      <label htmlFor="passkey" style={{ color: '#a3a3a3', fontSize: '0.9rem' }}>
+      <label htmlFor="passkey" style={{ color: 'var(--c-muted)', fontSize: '0.9rem' }}>
         Passkey
       </label>
       <input
@@ -53,14 +54,14 @@ function UnlockForm() {
         style={{
           padding: '0.75rem',
           borderRadius: 8,
-          border: '1px solid #262626',
-          background: '#141414',
-          color: '#f5f5f5',
+          border: '1px solid var(--c-line-field)',
+          background: 'var(--c-card)',
+          color: 'var(--c-text)',
           fontSize: '1rem',
         }}
       />
       {error && (
-        <p role="alert" style={{ color: '#f87171', fontSize: '0.9rem', margin: 0 }}>
+        <p role="alert" style={{ color: 'var(--c-bad-text)', fontSize: '0.9rem', margin: 0 }}>
           {error}
         </p>
       )}
@@ -71,8 +72,8 @@ function UnlockForm() {
           padding: '0.75rem',
           borderRadius: 8,
           border: 'none',
-          background: '#f5f5f5',
-          color: '#0a0a0a',
+          background: 'var(--c-text)',
+          color: 'var(--c-bg)',
           fontWeight: 600,
           fontSize: '1rem',
           cursor: busy ? 'default' : 'pointer',
@@ -89,13 +90,17 @@ export default function UnlockPage() {
   return (
     <div
       style={{
+        position: 'relative',
         minHeight: '100vh',
-        background: '#0a0a0a',
-        color: '#f5f5f5',
+        background: 'var(--c-bg)',
+        color: 'var(--c-text)',
         padding: '4rem 1.5rem',
         fontFamily: "'Syne', system-ui, sans-serif",
       }}
     >
+      <div style={{ position: 'absolute', top: 10, right: 16 }}>
+        <ThemeToggle />
+      </div>
       <div style={{ maxWidth: 420, margin: '0 auto' }}>
         <h1
           style={{
@@ -107,15 +112,15 @@ export default function UnlockPage() {
         >
           This page is private
         </h1>
-        <p style={{ color: '#a3a3a3', marginBottom: '1.5rem' }}>
+        <p style={{ color: 'var(--c-muted)', marginBottom: '1.5rem' }}>
           Enter your passkey to open it.
         </p>
         <Suspense>
           <UnlockForm />
         </Suspense>
-        <p style={{ color: '#a3a3a3', marginTop: '1.5rem', fontSize: '0.9rem' }}>
+        <p style={{ color: 'var(--c-muted)', marginTop: '1.5rem', fontSize: '0.9rem' }}>
           Signed up with Strava?{' '}
-          <a href="/app/os/welcome" style={{ color: '#f5f5f5', textUnderlineOffset: 3 }}>
+          <a href="/app/os/welcome" style={{ color: 'var(--c-text)', textUnderlineOffset: 3 }}>
             Sign in here
           </a>
         </p>

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
 import Link from 'next/link';
-import { tabsFor, type OsView, type TabId } from './Tabs';
+import ThemeToggle from '@/app/components/ThemeToggle';
+import { tabsFor, type OsView, type TabId, type TabLinks } from './Tabs';
 import { T } from './theme';
 
 /** The height of the bar. The page keeps the same space free at its top when it scrolls to an element. */
@@ -22,7 +23,7 @@ export const PHONE_MENU_CSS = `
     .os-wide-only { display: none !important; }
     .os-bar-row { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; height: ${BAR}px; padding: 0 10px 0 20px; background: ${T.bg}; border-bottom: 1px solid ${T.line}; }
     .os-menu-button { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: ${T.radiusSm}px; background: transparent; color: ${T.text}; cursor: pointer; }
-    .os-menu-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.4); }
+    .os-menu-backdrop { position: fixed; inset: 0; background: var(--c-scrim); }
     .os-menu { position: absolute; z-index: 1; top: 100%; left: 0; right: 0; max-height: calc(100vh - ${BAR}px); max-height: calc(100dvh - ${BAR}px); overflow-y: auto; overscroll-behavior: contain; padding: 8px 12px 14px; background: ${T.bg}; border-bottom: 1px solid ${T.line}; }
     .os-menu ul { list-style: none; margin: 0; padding: 0; }
     .os-menu ul + ul { margin-top: 8px; padding-top: 8px; border-top: 1px solid ${T.line}; }
@@ -34,18 +35,20 @@ export const PHONE_MENU_CSS = `
   }
 `;
 
-/** The menu of the Athlete OS on a phone. `hide`: tabs that this athlete does not have. */
+/** The menu of the Athlete OS on a phone. `hide`: tabs that this athlete does not have. `links`: tabs that open a tool page. */
 export default function PhoneMenu({
   view,
   onSelect,
   onConnections,
   hide,
+  links,
   buttonRef,
 }: {
   view: OsView;
   onSelect: (id: TabId) => void;
   onConnections: () => void;
   hide?: TabId[];
+  links?: TabLinks;
   buttonRef: RefObject<HTMLButtonElement | null>;
 }) {
   const [open, setOpen] = useState(false);
@@ -96,9 +99,15 @@ export default function PhoneMenu({
           <ul>
             {tabsFor(hide).map((tab) => (
               <li key={tab.id}>
-                <button type="button" className="os-menu-item" aria-current={tab.id === view ? 'page' : undefined} onClick={() => choose(tab.id)}>
-                  {tab.name ?? tab.label}
-                </button>
+                {links?.[tab.id] ? (
+                  <a href={links[tab.id]} className="os-menu-item" onClick={() => setOpen(false)}>
+                    {tab.name ?? tab.label}
+                  </a>
+                ) : (
+                  <button type="button" className="os-menu-item" aria-current={tab.id === view ? 'page' : undefined} onClick={() => choose(tab.id)}>
+                    {tab.name ?? tab.label}
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -120,6 +129,9 @@ export default function PhoneMenu({
               <Link href="/" className="os-menu-item">
                 Home page
               </Link>
+            </li>
+            <li style={{ padding: '8px 12px 0' }}>
+              <ThemeToggle />
             </li>
           </ul>
         </nav>

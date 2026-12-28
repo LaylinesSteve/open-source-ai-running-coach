@@ -38,23 +38,23 @@ export default function PlanSummary({
     maxWidth: 720,
     margin: '0 auto',
     padding: '2rem 1.5rem',
-    background: '#141414',
-    borderBottom: '1px solid #262626',
+    background: 'var(--c-card)',
+    borderBottom: '1px solid var(--c-line)',
   };
   const labelStyle = {
     fontSize: '0.7rem',
     letterSpacing: '0.2em',
     textTransform: 'uppercase' as const,
-    color: '#e85d04',
+    color: 'var(--c-accent)',
     marginBottom: '0.5rem',
   };
-  const textStyle = { color: '#f5f5f5', fontSize: '0.95rem', lineHeight: 1.6, whiteSpace: 'pre-wrap' as const };
-  const mutedStyle = { color: '#737373', fontSize: '0.9rem' };
+  const textStyle = { color: 'var(--c-text)', fontSize: '0.95rem', lineHeight: 1.6, whiteSpace: 'pre-wrap' as const };
+  const mutedStyle = { color: 'var(--c-faint)', fontSize: '0.9rem' };
 
   const showPlanPhase = runLog.some((r) => r.weekNum === 0);
 
   return (
-    <div style={{ background: '#0a0a0a' }}>
+    <div style={{ background: 'var(--c-bg)' }}>
       <section style={{ ...sectionStyle, paddingTop: '3rem' }}>
         <p style={labelStyle}>Your plan</p>
         <h1 style={{ fontFamily: 'Bebas Neue, sans-serif', fontSize: 'clamp(1.75rem, 4vw, 2.25rem)', letterSpacing: '0.02em', marginBottom: '0.25rem' }}>
@@ -83,51 +83,51 @@ export default function PlanSummary({
                   {runLog.length} activit{runLog.length === 1 ? 'y' : 'ies'}
                   {showPlanPhase ? ' — baseline + during plan' : ' — during plan'}
                 </span>
-                <span style={{ marginLeft: 'auto', color: '#737373', fontSize: '0.75rem' }}>▼</span>
+                <span style={{ marginLeft: 'auto', color: 'var(--c-faint)', fontSize: '0.75rem' }}>▼</span>
               </summary>
               <div style={{ marginTop: '1rem' }}>
                 {stravaSummaryText && <p style={{ ...textStyle, marginBottom: '1rem' }}>{stravaSummaryText}</p>}
-                <div style={{ background: '#0a0a0a', border: '1px solid #262626', borderRadius: 8, overflow: 'hidden' }}>
+                <div style={{ background: 'var(--c-bg)', border: '1px solid var(--c-line)', borderRadius: 8, overflow: 'hidden' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
                     <thead>
-                      <tr style={{ borderBottom: '1px solid #262626' }}>
-                        <th style={{ textAlign: 'left', padding: '0.6rem 0.75rem', color: '#737373', fontWeight: 500 }}>Date</th>
+                      <tr style={{ borderBottom: '1px solid var(--c-line)' }}>
+                        <th style={{ textAlign: 'left', padding: '0.6rem 0.75rem', color: 'var(--c-faint)', fontWeight: 500 }}>Date</th>
                         {showPlanPhase && (
-                          <th style={{ textAlign: 'left', padding: '0.6rem 0.75rem', color: '#737373', fontWeight: 500 }}>
+                          <th style={{ textAlign: 'left', padding: '0.6rem 0.75rem', color: 'var(--c-faint)', fontWeight: 500 }}>
                             Plan
                           </th>
                         )}
-                        <th style={{ textAlign: 'left', padding: '0.6rem 0.75rem', color: '#737373', fontWeight: 500 }}>Type</th>
-                        <th style={{ textAlign: 'left', padding: '0.6rem 0.75rem', color: '#737373', fontWeight: 500 }}>Name</th>
-                        <th style={{ textAlign: 'right', padding: '0.6rem 0.75rem', color: '#737373', fontWeight: 500 }}>Distance</th>
-                        <th style={{ textAlign: 'right', padding: '0.6rem 0.75rem', color: '#737373', fontWeight: 500 }}>Time</th>
+                        <th style={{ textAlign: 'left', padding: '0.6rem 0.75rem', color: 'var(--c-faint)', fontWeight: 500 }}>Type</th>
+                        <th style={{ textAlign: 'left', padding: '0.6rem 0.75rem', color: 'var(--c-faint)', fontWeight: 500 }}>Name</th>
+                        <th style={{ textAlign: 'right', padding: '0.6rem 0.75rem', color: 'var(--c-faint)', fontWeight: 500 }}>Distance</th>
+                        <th style={{ textAlign: 'right', padding: '0.6rem 0.75rem', color: 'var(--c-faint)', fontWeight: 500 }}>Time</th>
                       </tr>
                     </thead>
                     <tbody>
                       {runLog.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 25).map((r, i) => (
-                        <tr key={r.stravaId !== 0 ? r.stravaId : `m-${r.date}-${i}`} style={{ borderBottom: '1px solid #262626' }}>
-                          <td style={{ padding: '0.6rem 0.75rem', color: '#a3a3a3' }}>{r.dayLabel}</td>
+                        <tr key={r.stravaId !== 0 ? r.stravaId : `m-${r.date}-${i}`} style={{ borderBottom: '1px solid var(--c-line)' }}>
+                          <td style={{ padding: '0.6rem 0.75rem', color: 'var(--c-muted)' }}>{r.dayLabel}</td>
                           {showPlanPhase && (
-                            <td style={{ padding: '0.6rem 0.75rem', color: '#737373', fontSize: '0.8rem' }}>
+                            <td style={{ padding: '0.6rem 0.75rem', color: 'var(--c-faint)', fontSize: '0.8rem' }}>
                               {r.weekNum === 0 ? 'Baseline' : `Week ${r.weekNum}`}
                             </td>
                           )}
-                          <td style={{ padding: '0.6rem 0.75rem', color: '#e85d04', fontSize: '0.8rem' }}>
+                          <td style={{ padding: '0.6rem 0.75rem', color: 'var(--c-accent)', fontSize: '0.8rem' }}>
                             {r.activityType != null && r.activityType !== ''
                               ? stravaActivityLabel({ sport_type: r.activityType, type: r.activityType })
                               : 'Run'}
                           </td>
-                          <td style={{ padding: '0.6rem 0.75rem', color: '#f5f5f5' }}>{r.name}</td>
-                          <td style={{ padding: '0.6rem 0.75rem', textAlign: 'right', color: '#22c55e' }}>
+                          <td style={{ padding: '0.6rem 0.75rem', color: 'var(--c-text)' }}>{r.name}</td>
+                          <td style={{ padding: '0.6rem 0.75rem', textAlign: 'right', color: 'var(--c-good-text)' }}>
                             {r.distanceMi > 0 ? `${r.distanceMi} mi` : '—'}
                           </td>
-                          <td style={{ padding: '0.6rem 0.75rem', textAlign: 'right', color: '#a3a3a3' }}>{formatDuration(r.movingTimeSec)}</td>
+                          <td style={{ padding: '0.6rem 0.75rem', textAlign: 'right', color: 'var(--c-muted)' }}>{formatDuration(r.movingTimeSec)}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                   {runLog.length > 25 && (
-                    <p style={{ padding: '0.5rem 0.75rem', color: '#737373', fontSize: '0.8rem' }}>
+                    <p style={{ padding: '0.5rem 0.75rem', color: 'var(--c-faint)', fontSize: '0.8rem' }}>
                       + {runLog.length - 25} more activities — full list on the training log section below
                     </p>
                   )}
@@ -139,7 +139,7 @@ export default function PlanSummary({
               <summary style={{ cursor: 'pointer', listStyle: 'none', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <span style={labelStyle}>Recent training</span>
                 <span style={{ ...mutedStyle, fontSize: '0.8rem' }}>Strava summary</span>
-                <span style={{ marginLeft: 'auto', color: '#737373', fontSize: '0.75rem' }}>▼</span>
+                <span style={{ marginLeft: 'auto', color: 'var(--c-faint)', fontSize: '0.75rem' }}>▼</span>
               </summary>
               <div style={{ marginTop: '1rem' }}>
                 {stravaSummaryText && <p style={{ ...textStyle, marginBottom: 0 }}>{stravaSummaryText}</p>}

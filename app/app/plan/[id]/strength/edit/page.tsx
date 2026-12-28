@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { getPlan } from '@/lib/store';
 import { canAccessPlan } from '@/lib/auth';
 import { findWorkout, isBuiltInWorkout } from '@/lib/strength';
+import HubBar from '@/app/components/HubBar';
 import WorkoutEditor from './WorkoutEditor';
 
 export const dynamic = 'force-dynamic';
@@ -25,7 +26,8 @@ export default async function EditWorkoutPage({
   const source = findWorkout(plan.strengthWorkouts, workoutId);
 
   return (
-    <div style={{ minHeight: '100vh', background: '#0a0a0a', color: '#f5f5f5' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--c-bg)', color: 'var(--c-text)' }}>
+      <HubBar tab="today" width={560} />
       <WorkoutEditor
         pageUrl={`/app/plan/${id}/strength`}
         apiUrl={`/api/plan/${id}/strength`}

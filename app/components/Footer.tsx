@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import Logo from './Logo';
+import ThemeToggle from './ThemeToggle';
 
 export default function Footer() {
   const contactEmail = process.env.NEXT_PUBLIC_CONTACT_EMAIL;
@@ -10,9 +11,9 @@ export default function Footer() {
       style={{
         marginTop: 'auto',
         padding: '2rem 1.5rem',
-        background: '#0a0a0a',
-        borderTop: '1px solid #262626',
-        color: '#737373',
+        background: 'var(--c-bg)',
+        borderTop: '1px solid var(--c-line)',
+        color: 'var(--c-faint)',
         fontSize: '0.8rem',
         textAlign: 'center',
         lineHeight: 1.6,
@@ -35,7 +36,7 @@ export default function Footer() {
             Contact us with feedback at{' '}
             <a
               href={`mailto:${contactEmail}`}
-              style={{ color: '#e85d04', textDecoration: 'none' }}
+              style={{ color: 'var(--c-accent)', textDecoration: 'none' }}
             >
               {contactEmail}
             </a>
@@ -46,6 +47,9 @@ export default function Footer() {
           </>
         )}
       </p>
+      <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'center' }}>
+        <ThemeToggle />
+      </div>
     </footer>
   );
 }

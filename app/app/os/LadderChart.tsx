@@ -274,7 +274,7 @@ export default function LadderChart({ ladder, today, raceName }: { ladder: OsLad
                       padding: '2px 7px',
                       borderRadius: 9,
                       background: T.greenStrong,
-                      color: T.bg,
+                      color: '#FFFFFF',
                       fontSize: 11,
                       fontWeight: 700,
                       lineHeight: 1.2,

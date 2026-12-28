@@ -325,6 +325,14 @@ export const STRAVA_SYNC = {
   detailPerSync: 10,
   /** Only gym-like activities this new get a detail request. */
   detailWindowDays: 60,
+  /** A gym-like row from before the description field gets a new detail request when it is this new. */
+  noteBackfillDays: 14,
+  /** The athlete often writes the description after the upload: a row this new is read again ... */
+  noteFreshDays: 2,
+  /** ... when its last detail request is this old. */
+  noteFreshMs: 3 * 60 * 60 * 1000,
+  /** Characters of the description that stay. */
+  noteMax: 300,
 } as const;
 
 /** One Strava activity, all sport types, in the units the repo uses (miles, feet, seconds). */
@@ -354,6 +362,10 @@ export interface StravaEntry {
   manual?: boolean;
   /** ISO time of the detail fetch. Set even when the detail had no calories. */
   detailAt?: string;
+  /** The athlete's own description of the session, from the detail endpoint, max STRAVA_SYNC.noteMax. Gym-like rows only. */
+  note?: string;
+  /** 2 when the detail fetch read the description. Absent on a row from before that field. */
+  detailV?: 2;
 }
 
 export interface OsStravaAuth {
@@ -429,7 +441,8 @@ export const GYM_LIKE_SPORTS: readonly string[] = [
 ];
 
 export type EntrySource = 'strava' | 'gym' | 'strength';
-export type EntryKind = 'run' | 'gym' | 'strength' | 'ride' | 'walk' | 'other';
+/** 'yoga' is yoga, Pilates and other mobility work: recovery work, not a hard day. */
+export type EntryKind = 'run' | 'gym' | 'strength' | 'yoga' | 'ride' | 'walk' | 'other';
 
 /** One in-app strength session, with its summary made at read time. */
 export interface StrengthEntry {
@@ -651,6 +664,8 @@ export interface TodayNotes {
   headline: string;
   run?: string;
   gym?: string;
+  /** The sessions in today's log that are not a run and not today's class. From the rules only. */
+  done?: string;
   recovery?: string;
   fuel?: string;
   /** What to watch for today. */

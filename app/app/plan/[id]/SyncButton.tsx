@@ -85,7 +85,7 @@ export default function SyncButton({
             }
           : {
               padding: '12px 24px',
-              background: '#e85d04',
+              background: 'var(--c-accent-strong)',
               border: 'none',
               borderRadius: 8,
               color: '#fff',
@@ -136,7 +136,7 @@ export default function SyncButton({
       {notice && (
         <p
           style={{
-            color: notice.tone === 'error' ? '#e85d04' : '#a3a3a3',
+            color: notice.tone === 'error' ? 'var(--c-accent-text)' : 'var(--c-muted)',
             marginTop: '0.5rem',
             fontSize: notice.tone === 'error' ? '0.9rem' : '0.85rem',
           }}

@@ -73,7 +73,7 @@ function DayCell({ day, isToday, isPast, intents, ownGymDays }: { day: OsWeekDay
   // A class with a yes, or a gym day of the athlete's own with a yes.
   const gymPlanned = gymPlanOf(day, intents) === 'planned' || (!!ownGymDays && !day.gym && !isPast && intents?.[day.date] === 'yes');
   const strengthDone = day.entries.some((e) => e.kind === 'strength');
-  const otherDone = day.entries.some((e) => e.kind === 'ride' || e.kind === 'walk' || e.kind === 'other');
+  const otherDone = day.entries.some((e) => e.kind === 'yoga' || e.kind === 'ride' || e.kind === 'walk' || e.kind === 'other');
 
   // Done is green, today is orange, a day to come is white. The word under the number says the same.
   const tone = ran

@@ -33,8 +33,8 @@ const BONES: [number, number][] = [
   [24, 26], [26, 28], [28, 30], [30, 32], [28, 32],
 ];
 
-const card: CSSProperties = { background: '#141414', border: '1px solid #262626', borderRadius: 8, padding: '1rem' };
-const muted: CSSProperties = { color: '#a3a3a3', fontSize: '0.9rem', margin: 0 };
+const card: CSSProperties = { background: 'var(--c-card)', border: '1px solid var(--c-line)', borderRadius: 8, padding: '1rem' };
+const muted: CSSProperties = { color: 'var(--c-muted)', fontSize: '0.9rem', margin: 0 };
 const cell: CSSProperties = { padding: '0.45rem 0.6rem', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' };
 
 type Landmarker = {
@@ -320,15 +320,15 @@ export default function VideoCheckPanel({
     if (res?.ok && Array.isArray(data.videoChecks)) onChecks(data.videoChecks);
   }
 
-  const field: CSSProperties = { padding: '0.45rem', borderRadius: 8, border: '1px solid #262626', background: '#141414', color: '#f5f5f5', fontFamily: 'inherit' };
-  const quiet: CSSProperties = { ...buttonStyle, background: 'transparent', border: '1px solid #404040', color: '#f5f5f5' };
+  const field: CSSProperties = { padding: '0.45rem', borderRadius: 8, border: '1px solid var(--c-line)', background: 'var(--c-card)', color: 'var(--c-text)', fontFamily: 'inherit' };
+  const quiet: CSSProperties = { ...buttonStyle, background: 'transparent', border: '1px solid var(--c-line-strong)', color: 'var(--c-text)' };
   const other = (view: VideoView): VideoView => (view === 'side' ? 'rear' : 'side');
 
   return (
     <section>
       <h2 style={{ fontFamily: '"Bebas Neue", sans-serif', fontSize: '1.35rem', letterSpacing: '0.02em', margin: '2.5rem 0 0.5rem' }}>
         Video form check{' '}
-        <span style={{ fontFamily: "'Syne', system-ui, sans-serif", fontSize: '0.75rem', color: '#a3a3a3', letterSpacing: 0, verticalAlign: 'middle' }}>
+        <span style={{ fontFamily: "'Syne', system-ui, sans-serif", fontSize: '0.75rem', color: 'var(--c-muted)', letterSpacing: 0, verticalAlign: 'middle' }}>
           BETA
         </span>
       </h2>
@@ -412,7 +412,7 @@ export default function VideoCheckPanel({
 
             {asked && (
               <div role="alert" style={{ marginTop: '0.75rem' }}>
-                <p style={{ color: '#fbbf24', fontSize: '0.9rem', margin: '0 0 0.5rem' }}>
+                <p style={{ color: 'var(--c-warn-text)', fontSize: '0.9rem', margin: '0 0 0.5rem' }}>
                   {asked.found === 'side' || asked.found === 'rear'
                     ? `This video looks filmed ${FILMED[asked.found]}, not ${FILMED[view]}.`
                     : asked.problems.join(' ')}
@@ -449,7 +449,7 @@ export default function VideoCheckPanel({
             {here && (
               <div style={{ marginTop: '1rem' }}>
                 {here.problems.map((problem) => (
-                  <p key={problem} role="alert" style={{ color: '#fbbf24', fontSize: '0.9rem', margin: '0 0 0.5rem' }}>
+                  <p key={problem} role="alert" style={{ color: 'var(--c-warn-text)', fontSize: '0.9rem', margin: '0 0 0.5rem' }}>
                     {problem}
                   </p>
                 ))}
@@ -463,12 +463,12 @@ export default function VideoCheckPanel({
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
                     <tbody>
                       {shown.map(({ key, label, unit, decimals, typical }) => (
-                        <tr key={key} style={{ borderBottom: '1px solid #262626' }}>
+                        <tr key={key} style={{ borderBottom: '1px solid var(--c-line)' }}>
                           <td style={{ ...cell, textAlign: 'left', whiteSpace: 'normal' }}>{label}</td>
                           <td style={{ ...cell, fontWeight: 600 }}>
                             {(here.check[key] as number).toFixed(decimals)} {unit}
                           </td>
-                          <td style={{ ...cell, color: '#a3a3a3', whiteSpace: 'normal' }}>{typical}</td>
+                          <td style={{ ...cell, color: 'var(--c-muted)', whiteSpace: 'normal' }}>{typical}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -487,7 +487,7 @@ export default function VideoCheckPanel({
             )}
 
             {rows.length > 0 && (
-              <div style={{ marginTop: '1rem', borderTop: '1px solid #262626' }}>
+              <div style={{ marginTop: '1rem', borderTop: '1px solid var(--c-line)' }}>
                 {/* Outside the table: a caption gets the width of the table and goes off the screen on a phone. */}
                 <p id={`video-checks-${view}`} style={{ ...muted, fontSize: '0.85rem', padding: '0.45rem 0' }}>
                   Saved checks: {VIEW_LABEL[view].toLowerCase()}
@@ -496,10 +496,10 @@ export default function VideoCheckPanel({
                 <div style={{ overflowX: 'auto' }}>
                 <table aria-labelledby={`video-checks-${view}`} style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
                   <thead>
-                    <tr style={{ borderBottom: '1px solid #262626' }}>
-                      <th scope="col" style={{ ...cell, textAlign: 'left', color: '#a3a3a3', paddingLeft: 0 }}>Date</th>
+                    <tr style={{ borderBottom: '1px solid var(--c-line)' }}>
+                      <th scope="col" style={{ ...cell, textAlign: 'left', color: 'var(--c-muted)', paddingLeft: 0 }}>Date</th>
                       {columns.map(({ key, label, unit }) => (
-                        <th key={key} scope="col" style={{ ...cell, color: '#a3a3a3' }}>
+                        <th key={key} scope="col" style={{ ...cell, color: 'var(--c-muted)' }}>
                           {label} ({unit})
                         </th>
                       ))}
@@ -508,7 +508,7 @@ export default function VideoCheckPanel({
                   </thead>
                   <tbody>
                     {rows.map((check) => (
-                      <tr key={check.id} style={{ borderBottom: '1px solid #262626' }}>
+                      <tr key={check.id} style={{ borderBottom: '1px solid var(--c-line)' }}>
                         <td style={{ ...cell, textAlign: 'left', paddingLeft: 0 }}>{shortDate(check.date)}</td>
                         {columns.map(({ key, decimals }) => (
                           <td key={key} style={cell}>
@@ -521,7 +521,7 @@ export default function VideoCheckPanel({
                               type="button"
                               onClick={() => remove(check.id)}
                               aria-label={`Delete the check from ${shortDate(check.date)}, ${VIEW_LABEL[view].toLowerCase()}`}
-                              style={{ background: 'none', border: 'none', color: '#a3a3a3', cursor: 'pointer', fontSize: '1rem' }}
+                              style={{ background: 'none', border: 'none', color: 'var(--c-muted)', cursor: 'pointer', fontSize: '1rem' }}
                             >
                               ×
                             </button>

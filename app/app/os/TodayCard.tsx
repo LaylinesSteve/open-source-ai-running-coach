@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { classPlan } from '@/lib/gym';
-import type { GymClass, GymIntent, GymLevel, GymPick, OsSnapshot } from '@/lib/os-types';
+import { classPlan, entryLegLoad } from '@/lib/gym';
+import { stravaActivityLabel } from '@/lib/strava';
+import type { GymClass, GymIntent, GymLevel, GymPick, OsSnapshot, TrainingEntry } from '@/lib/os-types';
 import GymWorkout, { clock, pill, summaryStyle } from './GymWorkout';
 import { T, buttonGood, buttonPrimary, buttonSecondary, card, eyebrow } from './theme';
 
@@ -41,6 +42,14 @@ function ClassHead({ gymClass, children }: { gymClass: GymClass; children?: Reac
 /** "Long run tomorrow" in the middle of a sentence: "long run tomorrow". */
 function lowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
+const KIND_WORD: Partial<Record<TrainingEntry['kind'], string>> = { gym: 'Gym', strength: 'Strength', yoga: 'Yoga', ride: 'Ride', walk: 'Walk' };
+
+/** "Strength", "Yoga", or the sport name of Strava for a kind with no word of its own. */
+function kindWord(e: TrainingEntry): string {
+  if (e.kind === 'yoga' && e.strava && !/^yoga$/i.test(e.strava.sportType)) return stravaActivityLabel({ sport_type: e.strava.sportType, type: e.strava.sportType });
+  return KIND_WORD[e.kind] ?? (e.strava ? stravaActivityLabel({ sport_type: e.strava.sportType, type: e.strava.sportType }) : 'Activity');
 }
 
 function Done({ children }: { children: ReactNode }) {
@@ -103,6 +112,10 @@ export default function TodayCard({
             : pick
               ? 'skip'
               : null;
+  // Sessions in today's log that are not a run and not today's class: a weight session, yoga, a ride.
+  const alsoDone = snapshot.entries.filter((e) => e.date === snapshot.today && e.kind !== 'run' && !(gymToday && e.gym?.id === gymToday.id));
+  // The list below names the gym session, so the plain "Done" card of an own gym day is not shown with it.
+  const ownGymCard = ownGym && !(ownGym === 'done' && alsoDone.some((e) => e.kind === 'gym' || e.kind === 'strength'));
   const runsToday = snapshot.entries.filter((e) => e.date === snapshot.today && e.kind === 'run');
   const runMiles = runsToday.reduce((sum, e) => sum + (e.distanceMi ?? 0), 0);
   const ranToday = runsToday.length > 0;
@@ -164,7 +177,36 @@ export default function TodayCard({
       </section>
 
       {/* A gym day of the athlete's own (from the setup), with no class schedule: the app suggests it when it fits the runs. */}
-      {!gymToday && ownGym && (
+      {/* What the log has for today besides the run and the class. */}
+      {alsoDone.length > 0 && (
+        <section style={{ ...card, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <Label>DONE TODAY</Label>
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {alsoDone.map((e) => {
+              const legs = entryLegLoad(e, level);
+              const min = e.durationSec && e.durationSec > 0 ? Math.round(e.durationSec / 60) : 0;
+              return (
+                <li key={e.id} style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+                  <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 8px' }}>
+                    <Done>{kindWord(e)}</Done>
+                    {(legs === 'heavy' || legs === 'moderate') && (
+                      <span style={legs === 'heavy' ? { ...pill, background: T.orangeTint, color: T.orangeText } : pill}>{legs === 'heavy' ? 'LEGS HEAVY' : 'LEGS MODERATE'}</span>
+                    )}
+                  </span>
+                  <span style={{ fontSize: 15, fontWeight: 700, overflowWrap: 'anywhere' }}>{e.title}</span>
+                  {(min > 0 || e.strava?.note) && (
+                    <span style={{ color: T.muted, fontSize: 14, overflowWrap: 'anywhere', ...nums }}>
+                      {[min > 0 ? `${min} min` : '', e.strava?.note ?? ''].filter(Boolean).join(' · ')}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {!gymToday && ownGymCard && (
         <section style={{ ...card, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
           {ownGym === 'done' ? (
             <>
