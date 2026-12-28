@@ -5,7 +5,7 @@ import { currentActor } from '@/lib/os-actor';
 import type { OsFormSummary } from '@/lib/os-types';
 import { getFormRecord, getFormStore } from '@/lib/store';
 import { getUserFormRecord } from '@/lib/users';
-import { VIDEO_METRICS, type VideoCheck } from '@/lib/video-form';
+import { metricsOf, viewOf, type VideoCheck } from '@/lib/video-form';
 
 /** The numbers of the Running form tab: the same four that lead the form page. */
 const TAB_METRICS: FormMetric[] = ['cadence', 'gct', 'stride', 'vertOsc'];
@@ -54,11 +54,12 @@ export function formSummary(href: string, runs: RunForm[], videoChecks: VideoChe
 
   const check = (Array.isArray(videoChecks) ? videoChecks : []).find((c) => c && YMD.test(c.date));
   if (check) {
-    const items = VIDEO_METRICS.flatMap((m) => {
+    const view = viewOf(check);
+    const items = metricsOf(view).flatMap((m) => {
       const value = check[m.key];
       return typeof value === 'number' && Number.isFinite(value) ? [{ label: m.label, unit: m.unit, value: value.toFixed(m.decimals), typical: m.typical }] : [];
     });
-    if (items.length) out.video = { date: check.date, items };
+    if (items.length) out.video = { date: check.date, view, items };
   }
   return out;
 }
