@@ -4,12 +4,12 @@ import HomePage from '@/app/components/HomePage';
 import { signupOpen } from '@/lib/users';
 
 export const metadata: Metadata = {
-  title: 'Athlete OS | Train for your first ultramarathon',
+  title: 'Athlete OS | Ultramarathon training, one day at a time',
   description:
     'Free, open source training for ultra runners. Athlete OS turns your Strava runs into one clear page each day, with ultra plans, 3D race courses and packing lists.',
   keywords: [
-    'first ultramarathon',
-    'ultra running for beginners',
+    'ultramarathon training',
+    'ultra running',
     'ultramarathon training plan',
     '50K training plan',
     '50 mile training plan',
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     'open source',
   ],
   openGraph: {
-    title: 'Athlete OS | Train for your first ultramarathon',
+    title: 'Athlete OS | Ultramarathon training, one day at a time',
     description:
       'Your Strava runs, turned into one clear page each day. Free, open source training for ultra runners.',
     url: '/',
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Athlete OS | Train for your first ultramarathon',
+    title: 'Athlete OS | Ultramarathon training, one day at a time',
     description:
       'Your Strava runs, turned into one clear page each day. Free, open source training for ultra runners.',
     images: ['/meta-image.png'],

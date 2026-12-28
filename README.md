@@ -1,6 +1,6 @@
 # Open Source AI Running Coach
 
-A Strava + AI training app for **runners who are new to ultras**. The Athlete OS is the main page: what to do today, from your own training. Around it are ultra training plans, 3D race courses, a packing list, strength sessions and running form analysis. Plans also work for shorter distances.
+A Strava + AI training app for **ultra runners**. The Athlete OS is the main page: what to do today, from your own training. Around it are ultra training plans, 3D race courses, a packing list, strength sessions and running form analysis. Plans also work for shorter distances.
 
 ## What's in the repo
 

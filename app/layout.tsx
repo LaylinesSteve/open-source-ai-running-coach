@@ -9,13 +9,13 @@ const baseUrl =
 export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),
   title: {
-    default: 'Open Running Coach | Train for your first ultra',
+    default: 'Open Running Coach | Ultramarathon training',
     template: '%s | Open Running Coach',
   },
   description:
     'Free, open source training for ultra runners. Athlete OS turns your Strava runs into one clear page each day, with ultra plans, 3D race courses and packing lists.',
   openGraph: {
-    title: 'Open Running Coach | Train for your first ultra',
+    title: 'Open Running Coach | Ultramarathon training',
     description:
       'Your Strava runs, turned into one clear page each day. Free, open source training for ultra runners.',
     url: baseUrl,
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Open Running Coach | Train for your first ultra',
+    title: 'Open Running Coach | Ultramarathon training',
     description: 'Your Strava runs, turned into one clear page each day. Free, open source training for ultra runners.',
     images: ['/meta-image.png'],
   },
