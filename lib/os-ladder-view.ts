@@ -14,6 +14,8 @@ export const DONE_SHARE = 0.9;
 export const MIN_RUNG_MILES = 3;
 
 export type RungKind = 'done' | 'plan' | 'race';
+/** What a rung measures: the longest single run of a week, or the best two days in a row of a week. */
+export type LadderMode = 'day' | 'pair';
 
 export interface RungRun {
   mi: number;
@@ -47,8 +49,11 @@ export interface LadderView {
   rungs: Rung[];
   best: Rung | null;
   next: Rung | null;
-  /** The best two days in a row, when they add miles to the longest run. */
+  mode: LadderMode;
+  /** Mode 'day': the best two days in a row, when they add miles to the longest run. */
   pair: { mi: number; weekStart: string } | null;
+  /** Mode 'pair': the longest single run, when it is less than the best two days. */
+  single: { mi: number; date: string; week: boolean } | null;
   hasPlan: boolean;
   /** The Monday of the race week, when the plan has one that is not over. */
   raceWeek: string | null;
@@ -63,7 +68,7 @@ function mondayOf(ymd: string): string {
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
-export function ladderView(ladder: OsLadder | undefined | null, today: string): LadderView {
+export function ladderView(ladder: OsLadder | undefined | null, today: string, mode: LadderMode = 'day'): LadderView {
   const weeks: OsLadderWeek[] = (Array.isArray(ladder?.weeks) ? ladder!.weeks : []).filter((w) => w && typeof w.weekStart === 'string');
   const raceMiles = num(ladder?.raceMiles) > 0 ? num(ladder?.raceMiles) : undefined;
   const thisMonday = mondayOf(today);
@@ -84,22 +89,29 @@ export function ladderView(ladder: OsLadder | undefined | null, today: string): 
   };
 
   let pair: LadderView['pair'] = null;
+  let single: LadderView['single'] = null;
   let raceWeek: string | null = null;
   /** The race itself, when it is in the log: it goes on the race rung, not on a rung of its own. */
   let raceRun: RungRun | null = null;
   for (const w of weeks) {
     const later = w.weekStart > thisMonday;
     const now = w.weekStart === thisMonday;
-    const ran = later ? 0 : num(w.longMi);
-    const plan = num(w.planLongMi);
+    const longMi = later ? 0 : num(w.longMi);
+    // Two days are never less than the long day of the week.
+    const pairMi = later ? 0 : Math.max(num(w.pairMi), longMi);
+    const ran = mode === 'pair' ? pairMi : longMi;
+    const plan = mode === 'pair' ? num(w.planPairMi) || num(w.planLongMi) : num(w.planLongMi);
     if (w.race && (later || now)) raceWeek = w.weekStart;
 
-    const run: RungRun = { mi: ran, date: w.longDate || w.weekStart, week: !w.longDate };
-    if (w.race && raceMiles && ran >= DONE_SHARE * raceMiles) raceRun = run;
+    const longRun: RungRun = { mi: longMi, date: w.longDate || w.weekStart, week: !w.longDate };
+    // The two days of a week have no day of their own: the rung names the week.
+    const run: RungRun = mode === 'pair' ? { mi: ran, date: w.weekStart, week: true } : longRun;
+    // The race is one run, in each mode.
+    if (w.race && raceMiles && longMi >= DONE_SHARE * raceMiles) raceRun = longRun;
     else if (ran >= MIN_RUNG_MILES) rungIn(doneAt, 'done', ran).runs.push(run);
 
-    const pairMi = later ? 0 : num(w.pairMi);
-    if (!w.race && pairMi > ran + 0.05 && pairMi > (pair?.mi ?? 0)) pair = { mi: pairMi, weekStart: w.weekStart };
+    if (!w.race && pairMi > longMi + 0.05 && pairMi > (pair?.mi ?? 0)) pair = { mi: pairMi, weekStart: w.weekStart };
+    if (!w.race && longMi > (single?.mi ?? 0)) single = { mi: longMi, date: longRun.date, week: longRun.week };
 
     // A long run of the plan that is still to do. The race has its own rung.
     const open = !w.race && plan >= MIN_RUNG_MILES && (later || (now && ran < DONE_SHARE * plan));
@@ -132,8 +144,9 @@ export function ladderView(ladder: OsLadder | undefined | null, today: string): 
   const best = race && raceRun ? race : done.length ? done[done.length - 1] : null;
   if (best) best.best = true;
   const bestMi = raceRun ? (raceRun as RungRun).mi : best?.mi ?? 0;
-  // The two days count only when they are more than the longest single run.
-  if (pair && pair.mi <= bestMi + 0.05) pair = null;
+  // The other measure shows as a mark beside the ladder, only when it differs from the best rung.
+  if (mode === 'pair' || (pair && pair.mi <= bestMi + 0.05)) pair = null;
+  if (mode === 'day' || raceRun || (single && (single.mi < MIN_RUNG_MILES || single.mi >= bestMi - 0.05))) single = null;
 
   const next = raceRun ? null : rungs.find((r) => r.kind === 'plan' && r.mi > bestMi + 0.05) ?? null;
   if (next) next.next = true;
@@ -146,7 +159,7 @@ export function ladderView(ladder: OsLadder | undefined | null, today: string): 
   // In the order of the drawing: a run longer than the race sits at the top, after the race rung.
   rungs.sort((a, b) => Math.min(a.mi, top) - Math.min(b.mi, top) || a.mi - b.mi);
 
-  return { top, raceMiles, rungs, best, next, pair, hasPlan, raceWeek };
+  return { top, raceMiles, rungs, best, next, mode, pair, single, hasPlan, raceWeek };
 }
 
 /**
