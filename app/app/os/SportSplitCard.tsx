@@ -118,9 +118,6 @@ export default function SportSplitCard({ year, today }: { year: OsYear | undefin
           </div>
 
           <p style={{ margin: 0, fontSize: 14, lineHeight: 1.45, color: T.text }}>{sportSentence(view)}</p>
-          <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: T.muted }}>
-            Run is orange, gym is green and strength is dark grey. Ride, walk and other sports are grey outlines; the list has their names.
-          </p>
         </>
       )}
     </section>

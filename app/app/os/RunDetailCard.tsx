@@ -116,9 +116,7 @@ function Splits({ view }: { view: SplitView }) {
         </ol>
       </div>
       <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: T.muted }}>
-        A taller bar is a faster mile. The number on top is the pace per mile{anyHr ? ', and the number under the mile is the average heart rate' : ''}.
-        {bars.some((b) => b.part) ? ' The last, narrow bar is a part of a mile.' : ''}
-        {fastest && slowest ? ' The fastest and slowest mile have a dark frame.' : ''}
+        A taller bar is a faster mile{anyHr ? '; the number under each mile is the average heart rate' : ''}.
       </p>
     </div>
   );

@@ -254,8 +254,7 @@ export default function DriftCard({ details, loading, today }: { details: OsRunD
           </p>
 
           <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: T.muted }}>
-            Hills, heat, stops and walk breaks change this number, so compare runs that are alike. A run needs {DRIFT_MIN_MINUTES} minutes or more and a heart
-            rate to get a number.
+            Hills, heat and stops change this number, so compare runs that are alike.
           </p>
         </>
       )}

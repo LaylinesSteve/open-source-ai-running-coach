@@ -1,105 +1,82 @@
 'use client';
 
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { OsLadder, OsLadderWeek } from '@/lib/os-types';
+import { useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { labelledRungs, ladderView, type LadderView, type Rung } from '@/lib/os-ladder-view';
+import type { OsLadder } from '@/lib/os-types';
 import { T, card, cardTitle } from './theme';
 
-/** CSS of the chart. The page adds it to its own rules. */
+/** CSS of the card. The page adds it to its own rules. */
 export const LADDER_CSS = `
-  .os-ladder-col { background: transparent; }
-  .os-ladder-col:hover { background: ${T.subtle}; }
-  /* The selected week: a grey frame that has 4.7:1 on white, so the fill is not the only mark. */
-  .os-ladder-col[aria-pressed="true"] { background: ${T.subtle}; box-shadow: inset 0 0 0 1.5px ${T.lineField}; }
+  .os-ladder-plot { cursor: pointer; }
+  .os-ladder-rung { background: transparent; }
   @media (min-width: 1024px) {
     .os-ladder { grid-column: 1 / -1; }
   }
 `;
 
-const PLOT_H = 170;
-const AXIS_W = 34;
-/** Room above the plot for the number of the tallest bar. */
-const LABEL_H = 16;
-/** The smallest width of a week. A chart with more weeks than the card has room for scrolls sideways. */
-const COL_MIN = 38;
-/** The share of the planned long run that counts as done. The same share as a run day of the plan. */
-const DONE_SHARE = 0.9;
+/** The height of the ladder, and the room above the top rung and under the ground. */
+const LADDER_H = 420;
+const PAD = 16;
+/** The room for the miles at the left of the ladder and for the note at its right. */
+const LEFT_W = 58;
+const RIGHT_W = 132;
+const RAIL_W = 4;
+/** The room one label needs, so two labels do not touch. */
+const LABEL_GAP = 14;
+/** How many open rungs the list beside the ladder names. */
+const LIST_MAX = 6;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-type When = 'past' | 'now' | 'later';
-
-function shortDate(ymd: string): string {
-  const [, m, d] = ymd.split('-');
-  return m && d ? `${Number(m)}/${Number(d)}` : '';
-}
-
-function longDate(ymd: string): string {
+function day(ymd: string, today: string): string {
   const month = MONTHS[Number(ymd.slice(5, 7)) - 1];
-  return month ? `${month} ${Number(ymd.slice(8, 10))}` : ymd;
+  if (!month) return ymd;
+  // A date of another year says its year: the ladder can hold a year of weeks.
+  const year = ymd.slice(0, 4) === today.slice(0, 4) ? '' : `, ${ymd.slice(0, 4)}`;
+  return `${month} ${Number(ymd.slice(8, 10))}${year}`;
 }
 
 function one(n: number): string {
   return String(Math.round(n * 10) / 10);
 }
 
-function mondayOf(ymd: string): string {
-  const ms = Date.parse(`${ymd}T00:00:00Z`);
-  if (!Number.isFinite(ms)) return ymd;
-  const dow = new Date(ms).getUTCDay();
-  return new Date(ms - ((dow + 6) % 7) * 86400000).toISOString().slice(0, 10);
+function share(miles: number, view: LadderView): string {
+  return view.raceMiles ? `${Math.round((miles / view.raceMiles) * 100)}% of the ${view.hasPlan ? 'race' : 'goal'} distance` : '';
 }
 
-function whenOf(week: OsLadderWeek, thisMonday: string): When {
-  return week.weekStart === thisMonday ? 'now' : week.weekStart < thisMonday ? 'past' : 'later';
-}
-
-/** "44% of the race" when the race length is known. */
-function share(miles: number, raceMiles: number | undefined): string {
-  return raceMiles ? `${Math.round((miles / raceMiles) * 100)}%` : '';
-}
-
-/** A two-day mark shows only when a second day adds miles to the long run. */
-function hasPair(long: number, pair: number | undefined): pair is number {
-  return typeof pair === 'number' && pair > long + 0.05;
-}
-
-/** What the page knows about the weeks, for the text of one week. */
-interface Frame {
-  raceMiles: number | undefined;
-  hasPlan: boolean;
-  /** The Monday of the first week of the plan. '' with no plan. */
-  planFirst: string;
-}
-
-function weekName(w: OsLadderWeek, when: When, frame: Frame): string {
-  const start = `${when === 'later' ? 'starts' : 'started'} ${longDate(w.weekStart)}`;
-  if (w.num) return `Week ${w.num}, ${start}`;
-  return `Week ${w.weekStart < frame.planFirst ? 'before' : 'after'} the plan, ${start}`;
-}
-
-/** The full sentence of a week, for the screen reader and for the line under the chart. */
-function weekText(w: OsLadderWeek, when: When, frame: Frame): string {
-  const { raceMiles, hasPlan } = frame;
-  const pct = (mi: number) => (raceMiles ? ` (${share(mi, raceMiles)} of ${hasPlan ? 'the race' : 'your goal distance'})` : '');
-  const parts = [hasPlan ? weekName(w, when, frame) : `Week of ${longDate(w.weekStart)}`];
-  if (when === 'now') parts.push('this week, not complete');
-  if (w.race) parts.push('race week');
-  else if (w.taper) parts.push('taper');
-  if (when !== 'later') {
-    if (w.longMi > 0) {
-      parts.push(`longest run ${one(w.longMi)} miles${pct(w.longMi)}`);
-      if (hasPair(w.longMi, w.pairMi)) parts.push(`best two days in a row ${one(w.pairMi)} miles${pct(w.pairMi)}`);
-      // The green fill is not the only mark of a long run that met the plan.
-      if (!w.race && typeof w.planLongMi === 'number' && w.longMi >= DONE_SHARE * w.planLongMi) parts.push('plan met');
-    } else {
-      parts.push(when === 'now' ? 'no run yet' : 'no run');
-    }
+/** The full sentence of a rung, for the screen reader and for the line beside the ladder. */
+function rungText(rung: Rung, view: LadderView, today: string, raceName?: string): string {
+  const pct = share(rung.mi, view);
+  if (rung.kind === 'race') {
+    const what = view.hasPlan ? `the race${raceName ? `, ${raceName}` : ''}` : 'your goal distance';
+    const when = view.raceWeek ? ` Race week starts ${day(view.raceWeek, today)}.` : '';
+    if (rung.runs.length) return `${one(rung.mi)} mi: the top of the ladder, ${what}. You ran it: ${one(rung.runs[0].mi)} mi, ${rung.runs[0].week ? `the week of ${day(rung.runs[0].date, today)}` : day(rung.runs[0].date, today)}.`;
+    const bestMi = view.best?.mi ?? 0;
+    const gap = !view.best ? '' : bestMi >= rung.mi ? ` Your longest run so far is ${one(bestMi)} mi, longer than this.` : ` Your longest run so far is ${one(bestMi)} mi, ${Math.round((bestMi / rung.mi) * 100)}% of the way up.`;
+    return `${one(rung.mi)} mi: the top of the ladder, ${what}.${when}${gap}`;
   }
-  if (w.race && when !== 'past') parts.push(raceMiles ? `the race is ${one(raceMiles)} miles` : 'the race');
-  else if (typeof w.planLongMi === 'number' && !w.race) {
-    parts.push(`plan: long run ${one(w.planLongMi)} miles${pct(w.planLongMi)}`);
-    if (hasPair(w.planLongMi, w.planPairMi)) parts.push(`two days in a row ${one(w.planPairMi)} miles${pct(w.planPairMi)}`);
+  if (rung.kind === 'plan') {
+    const weeks = rung.planned.map((w) => day(w.weekStart, today));
+    const when = weeks.length > 1 ? `the weeks of ${weeks.slice(0, 3).join(', ')}${weeks.length > 3 ? ` and ${weeks.length - 3} more` : ''}` : `the week of ${weeks[0]}`;
+    return `${one(rung.mi)} mi: ${rung.next ? 'your next rung, ' : 'an open rung, '}in the plan for ${when}.${pct ? ` ${pct}.` : ''}`;
   }
-  return `${parts.join(', ')}.`;
+  const [first, ...rest] = rung.runs;
+  const over = view.raceMiles && rung.mi > view.raceMiles;
+  const when = first.week ? `the week of ${day(first.date, today)}` : day(first.date, today);
+  const parts = [`${one(rung.mi)} mi: ${rung.best ? 'your longest run so far' : 'a long run you did'}, ${when}.`];
+  if (rest.length) parts.push(`${rest.length === 1 ? 'One more run' : `${rest.length} more runs`} of about this length.`);
+  if (over) parts.push(`Longer than the ${view.hasPlan ? 'race' : 'goal'} distance, so it sits at the top.`);
+  else if (pct) parts.push(`${pct}.`);
+  if (rung.planned.length) parts.push(`The plan asks for it again in the week of ${day(rung.planned[0].weekStart, today)}.`);
+  return parts.join(' ');
+}
+
+/** The short note at the right of a rung. */
+function rungNote(rung: Rung, today: string, raceName?: string, hasPlan = true): string {
+  if (rung.kind === 'race') return raceName || (hasPlan ? 'Race' : 'Goal');
+  if (rung.kind === 'plan') return `plan · ${day(rung.planned[0].weekStart, today).replace(/, \d{4}$/, '')}`;
+  const first = rung.runs[0];
+  const when = day(first.date, today).replace(/, \d{4}$/, '');
+  return rung.runs.length > 1 ? `${when} · ${rung.runs.length} runs` : when;
 }
 
 function Tile({ label, value, unit, note }: { label: string; value: string; unit?: string; note?: string }) {
@@ -115,273 +92,266 @@ function Tile({ label, value, unit, note }: { label: string; value: string; unit
   );
 }
 
-const swatch = { width: 10, height: 10, boxSizing: 'border-box', flex: 'none' } as const;
 const legendItem = { display: 'inline-flex', alignItems: 'center', gap: 6 } as const;
 
 /**
- * The long-run ladder. For each week: the longest run and the best two days in a row, against the length of the race.
- * An outline is the plan of a week and a filled bar is the run in the log. A week is a button: it shows its numbers under the chart.
+ * The long-run ladder: a ladder from the ground to the race distance. Each long run in the log is a rung at the
+ * height of its miles, each long run the plan still asks for is an open rung, and the race is the top rung.
+ * A rung is a button: it shows its runs beside the ladder.
  */
 export default function LadderChart({ ladder, today, raceName }: { ladder: OsLadder | undefined; today: string; raceName?: string }) {
-  const weeks = ladder?.weeks ?? [];
-  const raceMiles = ladder?.raceMiles;
-  const thisMonday = mondayOf(today);
-  const nowIndex = weeks.findIndex((w) => w.weekStart === thisMonday);
-  const startIndex = nowIndex >= 0 ? nowIndex : weeks.length && weeks[0].weekStart > thisMonday ? 0 : weeks.length - 1;
-  // The picked week is kept by its Monday: a refresh of the page can change the list of weeks.
+  const view = ladderView(ladder, today);
+  const { rungs, best, next, pair, top } = view;
+  // The picked rung is kept by its id: a refresh of the page can change the list of rungs.
   const [picked, setPicked] = useState<string | null>(null);
-  const pickedIndex = picked ? weeks.findIndex((w) => w.weekStart === picked) : -1;
-  const selected = pickedIndex >= 0 ? pickedIndex : startIndex;
-  const scroller = useRef<HTMLDivElement>(null);
-  const lastWidth = useRef(0);
-  const selectedRef = useRef(selected);
-  selectedRef.current = selected;
+  const start = best ?? next ?? rungs[rungs.length - 1];
+  const selected = rungs.find((r) => r.id === picked) ?? start;
 
-  const hasPlan = weeks.some((w) => typeof w.num === 'number');
-  const anyRun = weeks.some((w) => w.longMi > 0);
-  const anyRung = weeks.some((w) => typeof w.planLongMi === 'number');
-  const hasChart = weeks.length >= 2 && (anyRun || anyRung);
-
-  // The chart opens with the selected week in the middle. A hidden tab has no width, so this waits for the first width.
-  // The empty card has no chart: the effect runs again when the chart comes.
-  useEffect(() => {
-    const el = scroller.current;
-    if (!hasChart || !el || typeof ResizeObserver === 'undefined') return;
-    lastWidth.current = 0;
-    const ro = new ResizeObserver(() => {
-      const was = lastWidth.current;
-      lastWidth.current = el.clientWidth;
-      if (was > 0 || el.clientWidth === 0) return;
-      const col = el.querySelector<HTMLElement>(`[data-col="${selectedRef.current}"]`);
-      if (col) el.scrollLeft = col.offsetLeft - (el.clientWidth - col.offsetWidth) / 2;
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [hasChart]);
-
-  if (!hasChart) {
+  if (!rungs.some((r) => r.kind !== 'race')) {
     return (
       <section className="os-ladder" style={{ ...card, display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
         <h2 style={cardTitle}>LONG-RUN LADDER</h2>
-        <p style={{ margin: 0, color: T.muted, fontSize: 14 }}>No runs in the log yet. Sync Strava, and your longest run of each week shows here.</p>
+        <p style={{ margin: 0, color: T.muted, fontSize: 14 }}>
+          No long run in the log yet. Sync Strava, and each long run becomes a rung on the way up to your race distance.
+        </p>
       </section>
     );
   }
 
-  const when = weeks.map((w) => whenOf(w, thisMonday));
-  const done = weeks.filter((_, i) => when[i] !== 'later');
-  const bestLong = done.reduce<OsLadderWeek | null>((best, w) => (w.longMi > (best?.longMi ?? 0) ? w : best), null);
-  const bestPair = done.reduce<OsLadderWeek | null>((best, w) => (hasPair(w.longMi, w.pairMi) && w.pairMi > (best?.pairMi ?? 0) ? w : best), null);
-  // The long runs of the plan that are still to do, in order.
-  const toDo = weeks.filter((w, i) => when[i] !== 'past' && !w.race && typeof w.planLongMi === 'number' && !(when[i] === 'now' && w.longMi >= DONE_SHARE * w.planLongMi));
-  // The next rung: the first of them that is longer than the longest run so far. With no such run, the next long run.
-  const higher = toDo.find((w) => (w.planLongMi ?? 0) > (bestLong?.longMi ?? 0));
-  const nextRung = higher ?? toDo[0];
+  const plotH = LADDER_H - 2 * PAD;
+  const pxPerMile = plotH / top;
+  const y = (mi: number) => PAD + Math.min(top, Math.max(0, mi)) * pxPerMile;
+  // The two-day mark asks for a label as an open rung does.
+  const pairRung: Rung | null = pair ? { id: 'pair', kind: 'plan', mi: pair.mi, runs: [], planned: [] } : null;
+  const labels = labelledRungs(pairRung ? [...rungs, pairRung] : rungs, pxPerMile, LABEL_GAP, top);
 
-  // The top of the axis. With a race length, the race is the 100% line and the axis is in percent of it.
-  const tallest = Math.max(0, ...weeks.map((w, i) => Math.max(when[i] === 'later' ? 0 : w.pairMi, w.race ? 0 : w.planPairMi ?? w.planLongMi ?? 0)));
-  const topPct = raceMiles ? Math.max(100, Math.ceil(((tallest / raceMiles) * 100) / 25) * 25) : 0;
-  const topMiles = raceMiles ? (raceMiles * topPct) / 100 : Math.max(10, Math.ceil(tallest / 5) * 5);
-  const h = (miles: number) => Math.min(100, (miles / topMiles) * 100);
-  const ticks = raceMiles ? [...new Set([topPct, 100, 50, 0])] : [topMiles, topMiles / 2, 0];
-  const tickPos = (t: number) => (raceMiles ? (t / topPct) * 100 : (t / topMiles) * 100);
-  const num = (miles: number) => (raceMiles ? String(Math.round((miles / raceMiles) * 100)) : String(Math.round(miles)));
-
-  const anyTaper = weeks.some((w) => w.taper);
-  const anyPairRan = weeks.some((w, i) => when[i] !== 'later' && hasPair(w.longMi, w.pairMi));
-  const anyPairPlan = weeks.some((w, i) => when[i] !== 'past' && !(when[i] === 'now' && hasPair(w.longMi, w.pairMi)) && hasPair(w.planLongMi ?? 0, w.planPairMi));
-  const frame: Frame = { raceMiles, hasPlan, planFirst: weeks.find((w) => typeof w.num === 'number')?.weekStart ?? '' };
-
-  // Only one bar is a tab stop. The arrow keys move between the weeks.
+  const index = rungs.indexOf(selected);
+  // Only one rung is a tab stop. Up and Down move between the rungs.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const move = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
-    const next = e.key === 'Home' ? 0 : e.key === 'End' ? weeks.length - 1 : move ? selected + move : -1;
-    if (next < 0 || next >= weeks.length || next === selected) return;
+    const move = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? rungs.length - 1 : move ? index + move : -1;
+    if (to < 0 || to >= rungs.length || to === index) return;
     e.preventDefault();
-    setPicked(weeks[next].weekStart);
+    setPicked(rungs[to].id);
     const group = e.currentTarget;
-    requestAnimationFrame(() => group.querySelector<HTMLButtonElement>(`[data-col="${next}"]`)?.focus());
+    requestAnimationFrame(() => group.querySelector<HTMLButtonElement>(`[data-rung="${to}"]`)?.focus());
+  };
+  // Rungs can be a few pixels apart, so a tap picks the rung nearest to the finger.
+  const onClick = (e: MouseEvent<HTMLDivElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const at = box.bottom - e.clientY;
+    const near = rungs.reduce((a, b) => (Math.abs(y(b.mi) - at) < Math.abs(y(a.mi) - at) ? b : a));
+    setPicked(near.id);
   };
 
-  const goal = raceMiles ? `${one(raceMiles)} mi` : '';
-  const intro = raceMiles
-    ? hasPlan
-      ? `Your longest run of each week${raceName ? ` on the way to ${raceName}` : ''}, as a share of the ${goal} race. Outlines are the plan, filled bars are what you ran.`
-      : `Your longest run of each week, as a share of your ${goal} goal distance.`
-    : `Your longest run of each week, in miles. ${hasPlan ? 'Outlines are the plan, filled bars are what you ran.' : ''}`;
-  const picks = weeks[selected];
+  const goal = view.raceMiles ? `${one(view.raceMiles)} mi` : '';
+  const intro = view.raceMiles
+    ? `A ladder from the ground to ${view.hasPlan ? `the ${goal} of ${raceName || 'your race'}` : `your ${goal} goal`}. Each long run you did is a rung at the height of its miles${view.hasPlan ? ', and each long run still in the plan is an open rung' : ''}.`
+    : `Each long run you did is a rung at the height of its miles${view.hasPlan ? ', and each long run still in the plan is an open rung' : ''}.`;
+
+  // The open rungs in the order of the plan, for the list beside the ladder.
+  const toClimb = rungs
+    .flatMap((r) => r.planned)
+    .sort((a, b) => a.weekStart.localeCompare(b.weekStart));
+  const summary = `Ladder with ${rungs.length} rungs from 0 to ${one(top)} miles. ${best ? `Your longest run is ${one(best.mi)} miles.` : 'No long run yet.'} ${next ? `The next rung is ${one(next.mi)} miles.` : ''}`;
 
   return (
     <section className="os-ladder" style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <h2 style={cardTitle}>LONG-RUN LADDER</h2>
-        <p style={{ margin: 0, color: T.muted, fontSize: 14, overflowWrap: 'anywhere' }}>{intro.trim()}</p>
+        <p style={{ margin: 0, color: T.muted, fontSize: 14, overflowWrap: 'anywhere' }}>{intro}</p>
       </div>
-      <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 14, margin: 0 }}>
-        <Tile
-          label="Longest run"
-          value={bestLong ? one(bestLong.longMi) : '0'}
-          unit="mi"
-          note={bestLong ? [raceMiles ? `${share(bestLong.longMi, raceMiles)} of ${goal}` : '', bestLong.longDate ? longDate(bestLong.longDate) : ''].filter(Boolean).join(' · ') : undefined}
-        />
-        <Tile
-          label="Best two days in a row"
-          value={bestPair ? one(bestPair.pairMi) : '—'}
-          unit={bestPair ? 'mi' : undefined}
-          note={bestPair ? [raceMiles ? `${share(bestPair.pairMi, raceMiles)} of ${goal}` : '', `week of ${longDate(bestPair.weekStart)}`].filter(Boolean).join(' · ') : 'No two run days in a row yet'}
-        />
-        {hasPlan && (
-          <Tile
-            label={higher || !nextRung ? 'Next rung' : 'Next long run'}
-            value={nextRung?.planLongMi ? one(nextRung.planLongMi) : '—'}
-            unit={nextRung ? 'mi' : undefined}
-            note={nextRung ? (nextRung.weekStart === thisMonday ? 'this week' : `week of ${longDate(nextRung.weekStart)}`) : anyRung ? 'The long runs of the plan are done' : 'The plan gives no long run in miles'}
-          />
-        )}
-      </dl>
-      <div style={{ display: 'flex', gap: 6, fontVariantNumeric: T.nums }}>
-        <div aria-hidden="true" style={{ position: 'relative', flex: 'none', width: AXIS_W, height: PLOT_H, marginTop: LABEL_H, fontSize: 12, color: T.muted }}>
-          {ticks.map((t) => (
-            <span key={t} style={{ position: 'absolute', right: 0, bottom: `${tickPos(t)}%`, transform: 'translateY(50%)', lineHeight: 1, whiteSpace: 'nowrap' }}>
-              {raceMiles ? `${t}%` : t}
-            </span>
-          ))}
-        </div>
-        <div ref={scroller} style={{ flex: '1 1 0', minWidth: 0, overflowX: 'auto', overflowY: 'hidden', paddingTop: LABEL_H, paddingBottom: 4 }}>
-          <div style={{ minWidth: weeks.length * COL_MIN }}>
-            <div
-              role="group"
-              aria-label={raceMiles ? `Weeks, by longest run as a share of ${hasPlan ? 'the race' : 'your goal distance'}` : 'Weeks, by longest run in miles'}
-              onKeyDown={onKeyDown}
-              style={{ position: 'relative', display: 'flex', height: PLOT_H }}
-            >
-              {ticks.map((t) => {
-                const raceLine = !!raceMiles && t === 100;
-                return (
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px 32px', alignItems: 'flex-start' }}>
+        <div
+          role="group"
+          aria-label={summary.trim()}
+          className="os-ladder-plot"
+          onKeyDown={onKeyDown}
+          onClick={onClick}
+          style={{ position: 'relative', flex: '1 1 280px', maxWidth: 440, minWidth: 0, height: LADDER_H, fontVariantNumeric: T.nums }}
+        >
+          {/* The two rails. */}
+          <span aria-hidden="true" style={{ position: 'absolute', left: LEFT_W, top: PAD - 10, bottom: PAD - 2, width: RAIL_W, borderRadius: 2, background: T.lineStrong }} />
+          <span aria-hidden="true" style={{ position: 'absolute', right: RIGHT_W, top: PAD - 10, bottom: PAD - 2, width: RAIL_W, borderRadius: 2, background: T.lineStrong }} />
+          {/* The ground. */}
+          <span aria-hidden="true" style={{ position: 'absolute', left: LEFT_W - 6, right: RIGHT_W - 14, bottom: PAD - 2, borderTop: `2px solid ${T.lineField}` }} />
+          <span aria-hidden="true" style={{ position: 'absolute', left: 0, width: LEFT_W - 12, bottom: PAD - 8, textAlign: 'right', fontSize: 12, lineHeight: 1, color: T.muted }}>
+            0
+          </span>
+
+          {rungs.map((rung, i) => {
+            const on = rung === selected;
+            const labelled = labels.has(rung.id);
+            // A label that moved up to make room. A picked rung with no label of its own shows it on the rung.
+            const lift = labels.get(rung.id) ?? 0;
+            const labelTop = `calc(50% - ${lift}px)`;
+            const line =
+              rung.kind === 'race'
+                ? { borderTop: `5px solid ${T.green}` }
+                : rung.kind === 'plan'
+                  ? { borderTop: `3px dashed ${T.orange}` }
+                  : { borderTop: `${rung.best ? 6 : 4}px solid ${T.greenStrong}` };
+            const strong = rung.kind === 'race' || rung.best || rung.next || on;
+            return (
+              <button
+                key={rung.id}
+                type="button"
+                className="os-ladder-rung"
+                data-rung={i}
+                aria-label={rungText(rung, view, today, raceName)}
+                aria-pressed={on}
+                tabIndex={on ? 0 : -1}
+                // The plot picks the nearest rung for a tap. The button is for the keyboard and the screen reader.
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setPicked(rung.id);
+                }}
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  right: 0,
+                  bottom: y(rung.mi) - 11,
+                  height: 22,
+                  padding: 0,
+                  border: 0,
+                  borderRadius: 4,
+                  cursor: 'pointer',
+                  pointerEvents: 'none',
+                  zIndex: on ? 2 : 1,
+                }}
+              >
+                {/* A frame only: a fill would hide the rungs a few pixels away. */}
+                {on && <span style={{ position: 'absolute', inset: 0, borderRadius: 4, boxShadow: `inset 0 0 0 1.5px ${T.lineField}` }} />}
+                <span style={{ position: 'absolute', left: LEFT_W + RAIL_W, right: RIGHT_W + RAIL_W, top: '50%', transform: 'translateY(-50%)', height: 0, ...line }} />
+                {rung.best && (
                   <span
-                    key={t}
-                    aria-hidden="true"
                     style={{
                       position: 'absolute',
-                      left: 0,
-                      right: 0,
-                      bottom: `${tickPos(t)}%`,
-                      borderTop: raceLine ? `2px dashed ${T.green}` : `1px solid ${t === 0 ? T.lineStrong : T.line}`,
+                      left: `calc(${LEFT_W}px + (100% - ${LEFT_W + RIGHT_W}px) / 2)`,
+                      top: '50%',
+                      transform: 'translate(-50%, -50%)',
+                      padding: '2px 7px',
+                      borderRadius: 9,
+                      background: T.greenStrong,
+                      color: T.bg,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      lineHeight: 1.2,
+                      letterSpacing: '0.04em',
                     }}
-                  />
-                );
-              })}
-              {weeks.map((w, i) => {
-                const at = when[i];
-                const plan = w.race ? raceMiles ?? w.planLongMi ?? 0 : w.planLongMi ?? 0;
-                const ran = at === 'later' ? 0 : w.longMi;
-                const met = plan > 0 && ran >= DONE_SHARE * plan;
-                const edge = w.race ? T.green : w.taper ? T.grey : T.orange;
-                const tint = w.race ? T.greenTint : w.taper ? T.subtle : T.orangeTint;
-                const planH = plan > 0 ? h(plan) : 0;
-                const ranH = ran > 0 ? h(ran) : 0;
-                // A past week shows its two days in the log; a later week shows the two days of the plan.
-                const pairRan = at !== 'later' && hasPair(w.longMi, w.pairMi) ? h(w.pairMi) : 0;
-                const pairPlan = at !== 'past' && !pairRan && hasPair(w.planLongMi ?? 0, w.planPairMi) ? h(w.planPairMi) : 0;
-                // The number is for the run of a past week, so it sits on the filled bar. An outline or a two-day mark
-                // that is too near moves it above that mark.
-                const near = (mark: number, base: number) => mark > base && ((mark - base) * PLOT_H) / 100 < 22;
-                const ownTop = at !== 'later' && ranH > 0 ? ranH : planH;
-                const barTop = near(planH, ownTop) ? planH : ownTop;
-                const mark = Math.max(pairRan, pairPlan);
-                const top = near(mark, barTop) ? mark : barTop;
-                const value = at === 'later' ? (w.race ? 'Race' : plan > 0 ? num(plan) : '') : ran > 0 ? num(ran) : w.race ? 'Race' : '';
-                const bar = { position: 'absolute', left: '50%', bottom: 0, width: '70%', maxWidth: 40, transform: 'translateX(-50%)', borderRadius: '3px 3px 0 0', boxSizing: 'border-box' } as const;
-                const tick = { position: 'absolute', left: '8%', right: '8%', height: 0, boxSizing: 'border-box' } as const;
-                return (
-                  <button
-                    key={w.weekStart}
-                    type="button"
-                    className="os-ladder-col"
-                    data-col={i}
-                    aria-label={weekText(w, at, frame)}
-                    aria-pressed={i === selected}
-                    tabIndex={i === selected ? 0 : -1}
-                    onClick={() => setPicked(w.weekStart)}
-                    style={{ position: 'relative', flex: '1 1 0', minWidth: 0, height: '100%', padding: 0, border: 0, borderRadius: 4, cursor: 'pointer' }}
                   >
-                    {planH > 0 && <span style={{ ...bar, height: `${planH}%`, minHeight: 3, background: tint, border: `1.5px solid ${edge}`, borderBottom: 0 }} />}
-                    {ranH > 0 && <span style={{ ...bar, width: '46%', maxWidth: 26, height: `${ranH}%`, minHeight: 3, background: met ? T.green : T.orange }} />}
-                    {pairRan > 0 && <span style={{ ...tick, bottom: `calc(${pairRan}% - 1.5px)`, borderTop: `3px solid ${T.ink}` }} />}
-                    {pairPlan > 0 && <span style={{ ...tick, bottom: `calc(${pairPlan}% - 1px)`, borderTop: `2px dashed ${T.ink}` }} />}
-                    {value && (
-                      <span style={{ position: 'absolute', left: '50%', bottom: `calc(${top}% + 4px)`, transform: 'translateX(-50%)', fontSize: 12, fontWeight: 600, lineHeight: 1, color: T.text, whiteSpace: 'nowrap' }}>
-                        {value}
-                      </span>
-                    )}
-                    {at === 'now' && <span style={{ position: 'absolute', left: '15%', right: '15%', bottom: -6, height: 3, borderRadius: 2, background: T.text }} />}
-                  </button>
-                );
-              })}
-            </div>
-            <div aria-hidden="true" style={{ display: 'flex', marginTop: 10, height: 16 }}>
-              {weeks.map((w, i) => (
-                <span key={w.weekStart} style={{ position: 'relative', flex: '1 1 0', minWidth: 0 }}>
-                  <span
-                    style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', fontSize: 12, lineHeight: '16px', whiteSpace: 'nowrap', color: when[i] === 'now' ? T.text : T.muted, fontWeight: when[i] === 'now' ? 700 : 400 }}
-                  >
-                    {shortDate(w.weekStart)}
+                    YOU
                   </span>
+                )}
+                {(labelled || on) && (
+                  <>
+                    <span style={{ position: 'absolute', left: 0, width: LEFT_W - 8, top: labelTop, transform: 'translateY(-50%)', textAlign: 'right', fontSize: 12, lineHeight: 1, whiteSpace: 'nowrap', color: strong ? T.text : T.muted, fontWeight: strong ? 700 : 400 }}>
+                      {one(rung.mi)} mi
+                    </span>
+                    <span
+                      style={{ position: 'absolute', right: 0, width: RIGHT_W - 10, top: labelTop, transform: 'translateY(-50%)', textAlign: 'left', fontSize: 12, lineHeight: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: rung.kind === 'race' ? T.greenText : rung.kind === 'plan' ? T.orangeText : strong ? T.text : T.muted, fontWeight: strong ? 700 : 400 }}
+                    >
+                      {rungNote(rung, today, raceName, view.hasPlan)}
+                    </span>
+                  </>
+                )}
+              </button>
+            );
+          })}
+
+          {/* The best two days in a row: a mark on the right rail, above the longest run. */}
+          {pair && (
+            <span aria-hidden="true" style={{ position: 'absolute', left: 0, right: 0, bottom: y(pair.mi) - 8, height: 16, pointerEvents: 'none' }}>
+              <span style={{ position: 'absolute', right: RIGHT_W - 4, top: '50%', width: 12, height: 12, transform: 'translateY(-50%) rotate(45deg)', background: T.ink }} />
+              {labels.has('pair') && (
+                <span style={{ position: 'absolute', right: 0, width: RIGHT_W - 16, top: '50%', transform: 'translateY(-50%)', fontSize: 12, lineHeight: 1, whiteSpace: 'nowrap', color: T.muted }}>
+                  2 days · {one(pair.mi)} mi
                 </span>
-              ))}
+              )}
+            </span>
+          )}
+        </div>
+
+        <div style={{ flex: '1 1 260px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 14, margin: 0 }}>
+            <Tile
+              label="Longest run"
+              value={best?.runs.length ? one(best.runs[0].mi) : '0'}
+              unit="mi"
+              note={best?.runs.length ? [view.raceMiles ? `${Math.round((best.runs[0].mi / view.raceMiles) * 100)}% of ${goal}` : '', best.runs[0].week ? `week of ${day(best.runs[0].date, today)}` : day(best.runs[0].date, today)].filter(Boolean).join(' · ') : 'No long run yet'}
+            />
+            <Tile
+              label="Best two days in a row"
+              value={pair ? one(pair.mi) : '—'}
+              unit={pair ? 'mi' : undefined}
+              note={pair ? [view.raceMiles ? `${Math.round((pair.mi / view.raceMiles) * 100)}% of ${goal}` : '', `week of ${day(pair.weekStart, today)}`].filter(Boolean).join(' · ') : 'No two run days that beat your longest run'}
+            />
+            {view.hasPlan && (
+              <Tile
+                label="Next rung"
+                value={next ? one(next.mi) : '—'}
+                unit={next ? 'mi' : undefined}
+                note={next ? `week of ${day(next.planned[0].weekStart, today)}` : toClimb.length ? 'The plan has no longer run than your longest' : 'The long runs of the plan are done'}
+              />
+            )}
+          </dl>
+
+          {/* No live region: the button of the rung has the same text as its label. */}
+          <p style={{ margin: 0, padding: '10px 12px', borderRadius: T.radiusSm, background: T.subtle, fontSize: 14, color: T.text, overflowWrap: 'anywhere' }}>
+            {rungText(selected, view, today, raceName)}
+          </p>
+
+          {toClimb.length > 0 && (
+            <div>
+              <h3 style={{ margin: '0 0 6px', fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: T.muted }}>Long runs still in the plan</h3>
+              <ol style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14, color: T.text, fontVariantNumeric: T.nums }}>
+                {toClimb.slice(0, LIST_MAX).map((item) => (
+                  <li key={item.weekStart} style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+                    <span style={{ color: T.muted }}>Week of {day(item.weekStart, today)}</span>
+                    <span style={{ fontWeight: 600 }}>{one(item.mi)} mi</span>
+                  </li>
+                ))}
+                {toClimb.length > LIST_MAX && (
+                  <li style={{ color: T.muted }}>
+                    and {toClimb.length - LIST_MAX} more long {toClimb.length - LIST_MAX === 1 ? 'run' : 'runs'}
+                  </li>
+                )}
+                {view.raceMiles && view.hasPlan && (
+                  <li style={{ display: 'flex', justifyContent: 'space-between', gap: 12, paddingTop: 4, borderTop: `1px solid ${T.line}` }}>
+                    <span style={{ color: T.greenText, fontWeight: 600 }}>{raceName || 'Race'}</span>
+                    <span style={{ fontWeight: 600 }}>{goal}</span>
+                  </li>
+                )}
+              </ol>
             </div>
+          )}
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', fontSize: 13, color: T.muted }}>
+            <span style={legendItem}>
+              <span aria-hidden="true" style={{ width: 16, height: 0, borderTop: `4px solid ${T.greenStrong}` }} />
+              A long run you did
+            </span>
+            {rungs.some((r) => r.kind === 'plan') && (
+              <span style={legendItem}>
+                <span aria-hidden="true" style={{ width: 16, height: 0, borderTop: `3px dashed ${T.orange}` }} />
+                Open rung, in the plan
+              </span>
+            )}
+            {view.raceMiles && (
+              <span style={legendItem}>
+                <span aria-hidden="true" style={{ width: 16, height: 0, borderTop: `5px solid ${T.green}` }} />
+                {view.hasPlan ? 'Race distance' : 'Goal distance'}
+              </span>
+            )}
+            {pair && (
+              <span style={legendItem}>
+                <span aria-hidden="true" style={{ width: 9, height: 9, transform: 'rotate(45deg)', background: T.ink }} />
+                Best two days in a row
+              </span>
+            )}
           </div>
         </div>
-      </div>
-      {/* No live region: the button of the week has the same text as its label. */}
-      <p style={{ margin: 0, padding: '10px 12px', borderRadius: T.radiusSm, background: T.subtle, fontSize: 14, color: T.text, overflowWrap: 'anywhere' }}>
-        {picks ? weekText(picks, when[selected], frame) : ''}
-      </p>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', fontSize: 13, color: T.muted }}>
-        {anyRung && (
-          <span style={legendItem}>
-            <span aria-hidden="true" style={{ ...swatch, background: T.orangeTint, border: `1.5px solid ${T.orange}` }} />
-            Planned long run
-          </span>
-        )}
-        <span style={legendItem}>
-          <span aria-hidden="true" style={{ ...swatch, background: T.orange }} />
-          Longest run
-        </span>
-        {anyRung && (
-          <span style={legendItem}>
-            <span aria-hidden="true" style={{ ...swatch, background: T.green }} />
-            Longest run, plan met
-          </span>
-        )}
-        {anyPairRan && (
-          <span style={legendItem}>
-            <span aria-hidden="true" style={{ width: 14, height: 0, borderTop: `3px solid ${T.ink}` }} />
-            Two days in a row
-          </span>
-        )}
-        {anyPairPlan && (
-          <span style={legendItem}>
-            <span aria-hidden="true" style={{ width: 14, height: 0, borderTop: `2px dashed ${T.ink}` }} />
-            Two days in a row, plan
-          </span>
-        )}
-        {anyTaper && (
-          <span style={legendItem}>
-            <span aria-hidden="true" style={{ ...swatch, background: T.subtle, border: `1.5px solid ${T.grey}` }} />
-            Taper
-          </span>
-        )}
-        {raceMiles && (
-          <span style={legendItem}>
-            <span aria-hidden="true" style={{ width: 14, height: 0, borderTop: `2px dashed ${T.green}` }} />
-            {hasPlan ? 'Race distance' : 'Goal distance'}
-          </span>
-        )}
-        <span style={legendItem}>
-          <span aria-hidden="true" style={{ width: 12, height: 3, borderRadius: 2, background: T.text }} />
-          This week
-        </span>
       </div>
     </section>
   );

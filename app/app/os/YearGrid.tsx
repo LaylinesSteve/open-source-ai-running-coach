@@ -243,7 +243,7 @@ export default function YearGrid({ year, today }: { year: OsYear | undefined; to
           ))}
           <span style={{ marginLeft: 2 }}>More</span>
         </span>
-        <span>Grey is a day with no training. The four greens are the quarters of your own training days, from short to long.</span>
+        <span>Grey is a day with no training.</span>
       </div>
     </section>
   );
