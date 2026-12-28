@@ -16,7 +16,7 @@ Rules:
 - Quote the numbers behind each claim, with their dates or months.
 - A small change can be noise. Don't call something a trend unless it holds across several months or is large.
 - In "What to work on", give at most 3 specific, practical cues or drills, each tied to a number you quoted.
-- Say plainly when data is thin or a metric is missing. Watch numbers are sensor averages. Video checks, when present, are rough 2D estimates from one phone clip: use them for landing and posture, compare them with the typical ranges given, and don't diagnose causes you can't see.
+- Say plainly when data is thin or a metric is missing. Watch numbers are sensor averages. Video checks, when present, are rough 2D estimates from one phone clip: use the side-view checks for landing and posture and the checks from behind for hip drop, knee angle, step width and heel whip. A left-right difference in one clip from behind can come from the camera, so name it only when it is large or repeats across clips. Compare them with the typical ranges given, never mix the numbers of the two views, and don't diagnose causes you can't see.
 - This is training guidance, not medical advice. If something could be an injury sign, such as a growing left-right imbalance, suggest getting it checked rather than explaining it.
 - No markdown symbols. Keep it under 350 words.`;
 
@@ -61,7 +61,7 @@ Rules:
 - Use only the numbers below. Never invent runs, dates or metrics. If the data can't answer the question, say so.
 - Form changes with pace, so compare at the same pace where you can, and say when you can't.
 - A small change can be noise. Don't call something a trend unless it holds across several weeks or is large.
-- Watch numbers are sensor averages per run, not second-by-second data. Video checks, when present, are rough 2D estimates from one phone clip each. Don't diagnose causes you can't see.
+- Watch numbers are sensor averages per run, not second-by-second data. Video checks, when present, are rough 2D estimates from one phone clip each: side-view checks show landing and posture, and checks from behind show hip drop, knee angle, step width and heel whip. A left-right difference in one clip from behind can come from the camera, so name it only when it is large or repeats across clips. Never mix the numbers of the two views. Don't diagnose causes you can't see.
 - This is training guidance, not medical advice. If something could be an injury sign, suggest getting it checked rather than explaining it.
 - Answer in plain text with no markdown symbols, usually in 2 to 4 short paragraphs.
 

@@ -500,7 +500,7 @@ export interface OsFormSummary {
   pace?: string;
   metrics: OsFormMetric[];
   /** The newest video form check. */
-  video?: { date: string; items: { label: string; unit: string; value: string; typical: string }[] };
+  video?: { date: string; view: 'side' | 'rear'; items: { label: string; unit: string; value: string; typical: string }[] };
 }
 
 /** One Monday to Sunday week of the long-run ladder. All distances are miles with one decimal. */

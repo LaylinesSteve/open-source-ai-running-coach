@@ -102,7 +102,7 @@ export default function FormPanel({ form, today }: { form: OsFormSummary | undef
         </p>
         <ul style={{ margin: 0, paddingLeft: 18, color: T.text, fontSize: 15, display: 'flex', flexDirection: 'column', gap: 4 }}>
           <li>Reads the .fit files from your watch, or your Garmin account</li>
-          <li>Checks a 10 to 20 second video of you from the side</li>
+          <li>Checks a 10 to 20 second video of you, from the side or from behind</li>
           <li>An AI coach tells you what to work on</li>
         </ul>
         {/* No data from the server (the read failed): the button asks the server for the page of the account. */}
@@ -137,7 +137,7 @@ export default function FormPanel({ form, today }: { form: OsFormSummary | undef
         <section style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <h2 style={cardTitle}>VIDEO FORM CHECK</h2>
-            <p style={muted}>Your newest check, from {longDate(video.date, today)}. These are estimates from a side-view phone video.</p>
+            <p style={muted}>Your newest check, from {longDate(video.date, today)}. These are estimates from a phone video filmed from {video.view === 'rear' ? 'behind' : 'the side'}.{video.view === 'rear' ? ' Left and right are your own sides. A knee or heel number above 0 points in toward your other leg, and a number below 0 points out.' : ''}</p>
           </div>
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column' }}>
             {video.items.map((item) => (
