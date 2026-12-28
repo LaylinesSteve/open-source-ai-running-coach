@@ -583,3 +583,96 @@ export function PackingVisual() {
     />
   );
 }
+
+/** Made up for the preview: the long runs of a 50K build. 'done' was run, 'plan' is still in the plan. */
+const SAMPLE_RUNGS = [
+  { miles: 8, kind: 'done' },
+  { miles: 12, kind: 'done' },
+  { miles: 16, kind: 'done' },
+  { miles: 20, kind: 'done' },
+  { miles: 24, kind: 'plan' },
+  { miles: SAMPLE_RACE_MILES, kind: 'race' },
+] as const;
+const SAMPLE_LONGEST = 20;
+const TRENDS_HEIGHT = 216;
+
+function MiniLadder() {
+  // The ground is 0 miles and the top rung is the race.
+  const y = (miles: number) => 10 + (miles / SAMPLE_RACE_MILES) * (TRENDS_HEIGHT - 28);
+  const rail = { position: 'absolute', top: 0, bottom: 0, width: 3, borderRadius: 2, background: 'rgba(255,255,255,0.22)' } as const;
+  return (
+    <div style={{ position: 'relative', height: TRENDS_HEIGHT }}>
+      <span style={{ ...rail, left: 44 }} />
+      <span style={{ ...rail, right: 0 }} />
+      {SAMPLE_RUNGS.map((rung) => {
+        const you = rung.miles === SAMPLE_LONGEST;
+        const line = rung.kind === 'plan' ? `3px dashed ${ORANGE}` : `${rung.kind === 'race' ? 5 : 4}px solid ${GREEN}`;
+        return (
+          <div key={rung.miles} style={{ position: 'absolute', left: 0, right: 0, bottom: y(rung.miles), height: 0 }}>
+            <span style={{ ...smallText, position: 'absolute', left: 0, width: 38, textAlign: 'right', transform: 'translateY(-50%)', lineHeight: 1, whiteSpace: 'nowrap', color: you || rung.kind === 'race' ? INK : MUTED }}>
+              {rung.kind === 'race' ? '50K' : `${rung.miles} mi`}
+            </span>
+            <span style={{ position: 'absolute', left: 47, right: 3, transform: 'translateY(-50%)', borderTop: line }} />
+            {you && (
+              <span style={{ position: 'absolute', left: 'calc(47px + (100% - 50px) / 2)', transform: 'translate(-50%, -50%)', padding: '3px 8px', borderRadius: 10, background: GREEN, color: '#052e16', fontSize: '0.68rem', fontWeight: 700, lineHeight: 1 }}>
+                YOU
+              </span>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** One small line. `future`: the points after today, drawn as a dashed line. */
+function Spark({ label, value, points, future = [], color }: { label: string; value: string; points: number[]; future?: number[]; color: string }) {
+  const all = [...points, ...future];
+  const min = Math.min(...all);
+  const span = Math.max(...all) - min;
+  const at = (v: number, i: number) => `${((i / (all.length - 1)) * 100).toFixed(1)},${(34 - ((v - min) / span) * 30).toFixed(1)}`;
+  const line = { fill: 'none', stroke: color, strokeWidth: 2.5, strokeLinecap: 'round', strokeLinejoin: 'round', vectorEffect: 'non-scaling-stroke' } as const;
+  return (
+    <div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '0 8px' }}>
+        <span style={{ ...smallText, whiteSpace: 'nowrap' }}>{label}</span>
+        <span style={{ ...smallText, color: INK, whiteSpace: 'nowrap' }}>{value}</span>
+      </div>
+      <svg viewBox="0 0 100 38" preserveAspectRatio="none" aria-hidden="true" style={{ display: 'block', width: '100%', height: 38, marginTop: 4, overflow: 'visible' }}>
+        <polyline points={points.map(at).join(' ')} {...line} />
+        {future.length > 0 && (
+          <polyline points={[points[points.length - 1], ...future].map((v, i) => at(v, points.length - 1 + i)).join(' ')} {...line} strokeDasharray="2 6" />
+        )}
+      </svg>
+    </div>
+  );
+}
+
+export function TrendsVisual() {
+  const up = Math.round((SAMPLE_LONGEST / SAMPLE_RACE_MILES) * 100);
+  return (
+    <Panel
+      color={GREEN}
+      glow="rgba(34, 197, 94, 0.16)"
+      summary={`Sample trends: a ladder of long runs with the longest at ${SAMPLE_LONGEST} miles, ${up}% of the way to a 50K, and lines for fitness from 41 today to 52 on race day, heart rate variability at 64 milliseconds and resting heart rate at 48 beats per minute.`}
+      value={`${up}%`}
+      unit="of the way up"
+      note={`Sample: longest run ${SAMPLE_LONGEST} mi, race ${SAMPLE_RACE_MILES} mi`}
+      chart={
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.1fr) minmax(0, 1fr)', gap: 22, alignItems: 'center' }}>
+          <MiniLadder />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <Spark label="Fitness" value="to race day" points={[28, 30, 31, 34, 33, 37, 39, 41]} future={[44, 47, 51, 54, 52]} color={ORANGE} />
+            <Spark label="HRV" value="64 ms" points={[56, 59, 55, 58, 61, 57, 60, 63, 59, 62, 60, 65, 64]} color={GREEN} />
+            <Spark label="Resting HR" value="48 bpm" points={[53, 52, 53, 51, 52, 50, 51, 50, 49, 50, 48, 49, 48]} color={INK} />
+          </div>
+        </div>
+      }
+      stats={[
+        { label: 'Next rung', value: '24', unit: 'mi' },
+        { label: 'Race fitness', value: '52' },
+        { label: 'Readiness', value: '82' },
+      ]}
+    />
+  );
+}
