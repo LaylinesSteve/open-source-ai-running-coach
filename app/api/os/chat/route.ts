@@ -39,7 +39,7 @@ async function handlePOST(request: Request) {
   }
 
   try {
-    const s = await loadOsSnapshot(body?.today, { form: false });
+    const s = await loadOsSnapshot(body?.today, { form: 'coach' });
     const prior = await getOsChat();
     const reply = await osChat(s, prior, message);
 

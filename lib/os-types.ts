@@ -751,6 +751,8 @@ export interface OsSnapshot {
   planProfile?: OsPlanProfile;
   /** The race of the plan as a block for the coach prompts (lib/race-context.ts). Absent when the plan has no race of the race list. */
   raceBrief?: string;
+  /** The running form numbers as text for the coach chat: watch data by month and the saved video checks. Set only for the chat, never for the page. */
+  formBrief?: string;
   /** The weekdays (0 Monday to 6 Sunday) that a signed-in user picked for the gym in the setup. The gym-day rule picks from them. */
   gymDays?: number[];
   /** 'user': the page is for a signed-in user, not the owner. The owner setup texts (env names) do not show. */
