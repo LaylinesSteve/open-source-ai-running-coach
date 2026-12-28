@@ -26,7 +26,8 @@ import LoadChart from './LoadChart';
 import LogList from './LogList';
 import NotesCard from './NotesCard';
 import OsChat from './OsChat';
-import Tabs, { TABS_CSS, panelDomId, tabDomId, useHashView, type OsView, type TabId } from './Tabs';
+import PhoneMenu, { PHONE_MENU_CSS } from './PhoneMenu';
+import Tabs, { TABS_CSS, panelDomId, tabDomId, tabsFor, useHashView, type OsView, type TabId } from './Tabs';
 import TodayCard from './TodayCard';
 import { isUltraDistance } from '@/lib/ultra-training-prompt';
 import { PackingPanel, RaceCourseCard, ShareWeekCard } from './Extras';
@@ -76,7 +77,10 @@ const SHELL_CSS = `
   .os-shell button:disabled { cursor: default; }
   .os-shell summary { cursor: pointer; }
   .os-head, .os-main { width: 100%; max-width: ${T.column}px; margin: 0 auto; }
-  .os-head { order: 0; padding: 8px 20px 0; }
+  .os-head { order: 0; padding: 14px 20px 0; }
+  @media (min-width: 721px) {
+    .os-head { padding-top: 8px; }
+  }
   .os-main { order: 2; flex: 1 0 auto; padding: 18px 20px 32px; overflow-x: clip; }
   .os-panel { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
   .os-panel[hidden] { display: none; }
@@ -85,6 +89,7 @@ const SHELL_CSS = `
   .os-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
   .os-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   ${TABS_CSS}
+  ${PHONE_MENU_CSS}
   ${BUILD_CSS}
   ${LADDER_CSS}
   /* Desktop: a wide page. Two columns for Today, Plan and Trends; one reading column for the rest. */
@@ -181,6 +186,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
   const lastTab = useRef<TabId>('today');
   const backButton = useRef<HTMLButtonElement>(null);
   const connectionsButton = useRef<HTMLButtonElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
   // Where the keyboard focus goes after Connections opens or closes from its own controls.
   const focusNext = useRef<'back' | 'connections' | null>(null);
   // The signature that the coach notes were last requested for: one request for each signature.
@@ -403,7 +409,11 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
     const target = focusNext.current;
     focusNext.current = null;
     if (target === 'back' && view === 'connections') backButton.current?.focus();
-    if (target === 'connections' && view !== 'connections') connectionsButton.current?.focus();
+    if (target === 'connections' && view !== 'connections') {
+      // On a phone the header button is hidden: Connections is in the menu.
+      const header = connectionsButton.current;
+      (header?.offsetParent ? header : menuButton.current)?.focus();
+    }
   }, [view]);
 
   function openConnections() {
@@ -438,6 +448,9 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
     className: `os-panel os-panel--${PANEL_LAYOUT[id]}`,
     hidden: view !== id,
   });
+  const hiddenTabs: TabId[] = ultra ? [] : ['packing'];
+  const section = tabsFor().find((t) => t.id === view);
+  const sectionName = section ? (section.name ?? section.label) : 'Connections';
   const busy = syncing || importing || planSyncing || planEditing || daySaving;
   const week = initial.load[initial.load.length - 1];
 
@@ -445,8 +458,10 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
     <div className="os-shell">
       <style>{SHELL_CSS}</style>
 
+      <PhoneMenu view={view} onSelect={setView} onConnections={openConnections} hide={hiddenTabs} buttonRef={menuButton} />
+
       <div className="os-head">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <div className="os-wide-only" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <Link href="/" className="os-text-btn" style={textControl}>
             <span aria-hidden="true">←&nbsp;</span>Home
           </Link>
@@ -466,7 +481,9 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
         <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <div style={{ minWidth: 0 }}>
             <h1 style={{ margin: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '0 10px', fontFamily: T.display, fontSize: 48, lineHeight: 1, letterSpacing: '0.02em', fontWeight: 400 }}>
-              TODAY
+              {/* On a phone no tab row shows the section, so the title names it. */}
+              <span className="os-wide-only">TODAY</span>
+              <span className="os-phone-only">{sectionName.toUpperCase()}</span>
               <span style={{ fontSize: 22, letterSpacing: '0.04em', color: T.faint, fontVariantNumeric: T.nums, whiteSpace: 'nowrap' }}>{dateLabel(initial.today)}</span>
             </h1>
             <p role={syncing ? 'status' : undefined} style={{ margin: '4px 0 0', color: T.muted, fontSize: 13, fontVariantNumeric: T.nums }}>
@@ -500,7 +517,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
         )}
       </div>
 
-      <Tabs view={view} onSelect={setView} hide={ultra ? [] : ['packing']} />
+      <Tabs view={view} onSelect={setView} hide={hiddenTabs} />
 
       <div className="os-main">
         <div {...panel('today')}>
