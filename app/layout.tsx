@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import Footer from '@/app/components/Footer';
 import FooterGate from '@/app/components/FooterGate';
+import { THEME_SCRIPT } from '@/app/components/ThemeToggle';
+import './globals.css';
 
 const baseUrl =
   process.env.NEXT_PUBLIC_APP_URL ||
@@ -38,8 +40,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    // The script sets data-theme before the first paint, so the server HTML and the page differ in that one attribute.
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Syne:wght@400;500;600;700;800&display=swap" rel="stylesheet" />

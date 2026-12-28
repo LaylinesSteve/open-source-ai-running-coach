@@ -4,13 +4,34 @@ import React from 'react';
 import PlanStickyActions from './PlanStickyActions';
 import type { CoachChatMessage } from '@/lib/store';
 
+/**
+ * The plan HTML (lib/plan-generator.ts) has its own ":root { --bg: …; --text: … }". A plan made before the light mode
+ * can hold that HTML with dark hex values. This CSS maps those variables to the shared ones (app/globals.css), so the
+ * plan HTML follows the light and dark switch. ":root:root" has more specificity than ":root": it wins in any order.
+ */
+const planThemeOverride = `
+:root:root {
+  --bg: var(--c-bg);
+  --surface: var(--c-card);
+  --text: var(--c-text);
+  --text-muted: var(--c-faint);
+  --accent: var(--c-accent);
+  --accent-bright: var(--c-accent-text);
+  --border: var(--c-line);
+  --success: var(--c-good-text);
+}
+.plan-content .hero { background: radial-gradient(ellipse 80% 50% at 50% 120%, color-mix(in srgb, var(--c-accent) 15%, transparent) 0%, transparent 50%), var(--c-bg); }
+.plan-content .progress-bar.race { background: linear-gradient(180deg, var(--c-green) 0%, var(--c-good-text) 100%); }
+.plan-content .progress-bar.taper { background: linear-gradient(180deg, var(--c-faint) 0%, var(--c-dim) 100%); }
+`;
+
 /** Override so "Build to race day" bars are height-proportional for both new and legacy stored plans. */
 const progressBarChartOverride = `
 .plan-content { overflow-x: clip; max-width: 100%; }
 .plan-content .progress-grid { align-items: stretch !important; }
 .plan-content .progress-bar-wrap { height: 100% !important; justify-content: flex-end !important; }
-.plan-sync-strava-sticky:hover { background: rgba(232, 93, 4, 0.12) !important; color: #ff6b1a !important; }
-.plan-coach-chat-sticky:hover { background: rgba(232, 93, 4, 0.12) !important; color: #ff6b1a !important; }
+.plan-sync-strava-sticky:hover { background: color-mix(in srgb, var(--c-accent) 12%, transparent) !important; color: var(--c-accent-text) !important; }
+.plan-coach-chat-sticky:hover { background: color-mix(in srgb, var(--c-accent) 12%, transparent) !important; color: var(--c-accent-text) !important; }
 .plan-sticky-actions {
   position: fixed;
   top: max(12px, env(safe-area-inset-top, 0px));
@@ -41,23 +62,23 @@ const progressBarChartOverride = `
   width: min(340px, 100%);
   box-sizing: border-box;
   padding: 10px 34px 10px 12px;
-  background: #141414;
-  border: 1px solid #2a2a2a;
-  border-left: 3px solid #e85d04;
+  background: var(--c-card);
+  border: 1px solid var(--c-line);
+  border-left: 3px solid var(--c-accent);
   border-radius: 10px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-  color: #d4d4d4;
+  color: var(--c-soft);
   text-align: left;
 }
-.plan-sync-toast--updated { border-left-color: #22c55e; }
+.plan-sync-toast--updated { border-left-color: var(--c-green); }
 .plan-sync-toast-title {
   margin: 0;
   font-size: 0.8rem;
   font-weight: 600;
-  color: #f5f5f5;
+  color: var(--c-text);
 }
-.plan-sync-toast--updated .plan-sync-toast-title { color: #4ade80; }
-.plan-sync-toast--error .plan-sync-toast-title { color: #ff6b1a; }
+.plan-sync-toast--updated .plan-sync-toast-title { color: var(--c-good-text); }
+.plan-sync-toast--error .plan-sync-toast-title { color: var(--c-accent-text); }
 .plan-sync-toast-text {
   margin: 4px 0 0;
   font-size: 0.78rem;
@@ -74,19 +95,19 @@ const progressBarChartOverride = `
   background: none;
   border: none;
   border-radius: 6px;
-  color: #a3a3a3;
+  color: var(--c-muted);
   font-size: 1.1rem;
   line-height: 1;
   cursor: pointer;
 }
 .plan-sync-toast-close:hover,
-.plan-sync-toast-close:focus-visible { color: #f5f5f5; background: rgba(255, 255, 255, 0.08); }
+.plan-sync-toast-close:focus-visible { color: var(--c-text); background: color-mix(in srgb, var(--c-text) 8%, transparent); }
 .plan-sync-strava-sticky,
 .plan-coach-chat-sticky {
   padding: 8px 10px;
-  background: #0a0a0a;
-  color: #e85d04;
-  border: 1px solid #e85d04;
+  background: var(--c-bg);
+  color: var(--c-accent);
+  border: 1px solid var(--c-accent);
   border-radius: 8px;
   font-size: 0.8rem;
   font-weight: 600;
@@ -128,6 +149,8 @@ function PlanView({
         dangerouslySetInnerHTML={{ __html: html }}
         style={{ minHeight: '100vh' }}
       />
+      {/* After the plan HTML, which has its own <style>. */}
+      <style dangerouslySetInnerHTML={{ __html: planThemeOverride }} />
     </div>
   );
 }

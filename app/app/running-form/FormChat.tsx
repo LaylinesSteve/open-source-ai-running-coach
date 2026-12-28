@@ -68,7 +68,7 @@ export default function FormChat({
     : messages;
 
   return (
-    <div style={{ background: '#141414', border: '1px solid #262626', borderRadius: 8, padding: '1rem' }}>
+    <div style={{ background: 'var(--c-card)', border: '1px solid var(--c-line)', borderRadius: 8, padding: '1rem' }}>
       {shown.length > 0 && (
         <div
           ref={log}
@@ -90,10 +90,10 @@ export default function FormChat({
               style={{
                 alignSelf: message.role === 'user' ? 'flex-end' : 'flex-start',
                 maxWidth: '85%',
-                background: message.role === 'user' ? '#262626' : 'transparent',
+                background: message.role === 'user' ? 'var(--c-line)' : 'transparent',
                 borderRadius: 8,
                 padding: message.role === 'user' ? '0.5rem 0.75rem' : 0,
-                color: message.role === 'user' ? '#f5f5f5' : '#d4d4d4',
+                color: message.role === 'user' ? 'var(--c-text)' : 'var(--c-soft)',
                 lineHeight: 1.55,
                 whiteSpace: 'pre-wrap',
                 overflowWrap: 'anywhere',
@@ -102,7 +102,7 @@ export default function FormChat({
               {message.content}
             </div>
           ))}
-          {asking && <p style={{ color: '#a3a3a3', margin: 0 }}>Thinking…</p>}
+          {asking && <p style={{ color: 'var(--c-muted)', margin: 0 }}>Thinking…</p>}
         </div>
       )}
 
@@ -121,9 +121,9 @@ export default function FormChat({
             resize: 'vertical',
             padding: '0.6rem 0.75rem',
             borderRadius: 8,
-            border: '1px solid #262626',
-            background: '#0a0a0a',
-            color: '#f5f5f5',
+            border: '1px solid var(--c-line)',
+            background: 'var(--c-bg)',
+            color: 'var(--c-text)',
             fontSize: '1rem',
             fontFamily: 'inherit',
           }}
@@ -135,8 +135,8 @@ export default function FormChat({
             padding: '0.6rem 1rem',
             borderRadius: 8,
             border: 'none',
-            background: '#f5f5f5',
-            color: '#0a0a0a',
+            background: 'var(--c-text)',
+            color: 'var(--c-bg)',
             fontWeight: 600,
             fontSize: '0.95rem',
             fontFamily: 'inherit',
@@ -149,7 +149,7 @@ export default function FormChat({
       </form>
 
       {error && (
-        <p role="alert" style={{ color: '#f87171', fontSize: '0.9rem', margin: '0.75rem 0 0' }}>
+        <p role="alert" style={{ color: 'var(--c-bad-text)', fontSize: '0.9rem', margin: '0.75rem 0 0' }}>
           {error}
         </p>
       )}
@@ -162,7 +162,7 @@ export default function FormChat({
             padding: 0,
             border: 'none',
             background: 'none',
-            color: '#a3a3a3',
+            color: 'var(--c-muted)',
             fontSize: '0.85rem',
             fontFamily: 'inherit',
             textDecoration: 'underline',

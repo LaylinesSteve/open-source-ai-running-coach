@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import ThemeToggle, { syncThemeColor } from '@/app/components/ThemeToggle';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -25,7 +26,6 @@ import FitnessPathCard, { CSS as PATH_CSS } from './FitnessPathCard';
 import GhostCard, { CSS as GHOST_CSS } from './GhostCard';
 import HrvCard from './HrvCard';
 import FormPanel from './FormPanel';
-import StrengthPanel from './StrengthPanel';
 import LadderChart, { LADDER_CSS } from './LadderChart';
 import LoadChart from './LoadChart';
 import LogList from './LogList';
@@ -64,6 +64,9 @@ interface PlanSyncResponse {
   error?: string;
   rebalance?: { status: 'updated'; weekNum: number; note: string } | { status: 'skipped'; reason: string } | { status: 'failed'; error: string };
 }
+
+/** A tab with a panel. The Strength tab is a link (see strengthHref). */
+type PanelId = Exclude<TabId, 'strength'>;
 
 /** A small text control: the Home link, Connections and Back. */
 const textControl = {
@@ -202,7 +205,17 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
   // The Packing tab is for a plan of an ultra. A link to it with another plan opens Today.
   const ultra = !!initial.plan?.distance && isUltraDistance(initial.plan.distance);
   // The Visualize tab is for an athlete with a plan: the race of the plan has the course.
-  const view = (hashView === 'packing' && !ultra) || (hashView === 'visualize' && !initial.plan) ? 'today' : hashView;
+  // The Strength tab has no panel: it is a link to the strength page of the athlete. Their own workouts come first,
+  // then the tracker of the plan, then the page that starts a workout.
+  const strengthHref = initial.strengthId && /^[a-f0-9]{12}$/.test(initial.strengthId) ? `/app/strength/${initial.strengthId}` : initial.plan ? `/app/plan/${encodeURIComponent(initial.plan.id)}/strength` : '/app/strength/new';
+  const tabLinks = { strength: strengthHref };
+  const view = (hashView === 'packing' && !ultra) || (hashView === 'visualize' && !initial.plan) || hashView === 'strength' ? 'today' : hashView;
+  // A saved mode can differ from the mode of the device: the browser bar then takes the ground of the saved mode.
+  useEffect(() => syncThemeColor(), []);
+  // An address with #strength (an old link) goes to the strength page. It takes the place of this history entry, so Back does not loop.
+  useEffect(() => {
+    if (hashView === 'strength') window.location.replace(strengthHref);
+  }, [hashView, strengthHref]);
   // The tab to go back to from Connections.
   const lastTab = useRef<TabId>('today');
   const backButton = useRef<HTMLButtonElement>(null);
@@ -466,8 +479,8 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
   }
 
   /** The props of a tab's panel. Every panel stays mounted: a hidden one keeps its state and its requests. */
-  const PANEL_LAYOUT: Record<TabId, string> = { today: 'split', plan: 'split', trends: 'even', log: 'narrow', form: 'narrow', strength: 'narrow', coach: 'narrow', visualize: 'narrow', packing: 'narrow' };
-  const panel = (id: TabId) => ({
+  const PANEL_LAYOUT: Record<PanelId, string> = { today: 'split', plan: 'split', trends: 'even', log: 'narrow', form: 'narrow', coach: 'narrow', visualize: 'narrow', packing: 'narrow' };
+  const panel = (id: PanelId) => ({
     role: 'tabpanel',
     id: panelDomId(id),
     'aria-labelledby': tabDomId(id),
@@ -484,24 +497,27 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
     <div className="os-shell">
       <style>{SHELL_CSS}</style>
 
-      <PhoneMenu view={view} onSelect={setView} onConnections={openConnections} hide={hiddenTabs} buttonRef={menuButton} />
+      <PhoneMenu view={view} onSelect={setView} onConnections={openConnections} hide={hiddenTabs} links={tabLinks} buttonRef={menuButton} />
 
       <div className="os-head">
         <div className="os-wide-only" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <Link href="/" className="os-text-btn" style={textControl}>
             <span aria-hidden="true">←&nbsp;</span>Home
           </Link>
-          <button
-            ref={connectionsButton}
-            type="button"
-            className="os-text-btn"
-            aria-controls={panelDomId('connections')}
-            aria-expanded={view === 'connections'}
-            onClick={openConnections}
-            style={textControl}
-          >
-            Connections
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <ThemeToggle />
+            <button
+              ref={connectionsButton}
+              type="button"
+              className="os-text-btn"
+              aria-controls={panelDomId('connections')}
+              aria-expanded={view === 'connections'}
+              onClick={openConnections}
+              style={textControl}
+            >
+              Connections
+            </button>
+          </div>
         </div>
 
         <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -543,7 +559,7 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
         )}
       </div>
 
-      <Tabs view={view} onSelect={setView} hide={hiddenTabs} />
+      <Tabs view={view} onSelect={setView} hide={hiddenTabs} links={tabLinks} />
 
       <div className="os-main">
         <div {...panel('today')}>
@@ -647,10 +663,6 @@ export default function OsClient({ initial }: { initial: OsSnapshot }) {
 
         <div {...panel('form')}>
           <FormPanel form={initial.form} today={initial.today} />
-        </div>
-
-        <div {...panel('strength')}>
-          <StrengthPanel entries={initial.entries} week={week} planId={initial.plan?.id} ownId={initial.strengthId} today={initial.today} />
         </div>
 
         {initial.plan && (

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { GymLevel, OsLogResponse, TrainingEntry } from '@/lib/os-types';
+import { entryLegLoad } from '@/lib/gym';
 import { stravaActivityLabel } from '@/lib/strava';
 import GymWorkout from './GymWorkout';
 import { T, buttonSecondary, card, cardTitle, eyebrow } from './theme';
@@ -16,6 +17,7 @@ const KIND_PILL: Record<TrainingEntry['kind'], Pill> = {
   run: { background: T.orangeTint, color: T.orangeText },
   gym: { background: T.greenTint, color: T.greenText },
   strength: PILL_QUIET,
+  yoga: PILL_QUIET,
   ride: PILL_QUIET,
   walk: PILL_QUIET,
   other: PILL_QUIET,
@@ -255,6 +257,7 @@ export default function LogList({ initial, today, level }: { initial: TrainingEn
                 >
                   <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 8px' }}>
                     <Badge pill={KIND_PILL[entry.kind]}>{kindLabel(entry)}</Badge>
+                    {!entry.gym && entryLegLoad(entry, level) === 'heavy' && <Badge pill={{ background: T.orangeTint, color: T.orangeText }}>Legs heavy</Badge>}
                     <span style={{ color: T.muted, fontSize: 13, fontVariantNumeric: T.nums }}>
                       {dayLabel(entry.date)}
                       {entry.startLocal ? ` · ${clock(entry.startLocal)}` : ''}
@@ -262,6 +265,7 @@ export default function LogList({ initial, today, level }: { initial: TrainingEn
                     <Chevron open={isOpen} />
                   </span>
                   <span style={{ fontSize: 15, fontWeight: 700, overflowWrap: 'anywhere' }}>{entry.title}</span>
+                  {!entry.gym && entry.strava?.note && <span style={{ color: T.text, fontSize: 14, overflowWrap: 'anywhere' }}>{entry.strava.note}</span>}
                   {numbers.length > 0 && <span style={{ color: T.muted, fontSize: 14, fontVariantNumeric: T.nums }}>{numbers.join(' · ')}</span>}
                   <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 8px', color: T.muted, fontSize: 12 }}>
                     <span>{sourceLabel(entry)}</span>

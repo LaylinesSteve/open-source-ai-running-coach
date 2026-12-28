@@ -1,0 +1,131 @@
+/*
+ * The colors of every screen, as CSS variables. A screen writes var(--c-…) and no hex value of its own,
+ * so the light and dark switch (app/components/ThemeToggle.tsx) changes all screens together.
+ * <html data-theme="light|dark"> is set before the first paint by the script in app/layout.tsx.
+ * Dark is the fallback when no attribute is set (no JavaScript).
+ */
+:root {
+  color-scheme: dark;
+  /* Grounds and lines */
+  --c-bg: #0a0a0a;
+  --c-card: #141414;
+  --c-raise: #1c1c1c;
+  --c-line: #262626;
+  --c-line-strong: #404040;
+  --c-line-field: #8a8a8a;
+  /* Text, from the quietest to the strongest */
+  --c-dim: #525252;
+  --c-faint: #8a8a8a;
+  --c-muted: #a3a3a3;
+  --c-soft: #d4d4d4;
+  --c-text: #f5f5f5;
+  /* Orange: run, today, the main action */
+  --c-orange: #e85d04;
+  --c-accent: #e85d04;
+  --c-accent-strong: #c94f03;
+  --c-accent-text: #ff9a57;
+  --c-accent-tint: #2b1707;
+  /* Green: done, good */
+  --c-green: #22c55e;
+  --c-good-strong: #15803d;
+  --c-good-text: #4ade80;
+  --c-good-tint: #0c2414;
+  --c-good-line: #1f5134;
+  /* Red: errors and a red recovery day */
+  --c-red: #ef4444;
+  --c-bad-text: #f87171;
+  --c-bad-tint: #2a1111;
+  /* Amber: a caution */
+  --c-warn-text: #fbbf24;
+  /* Chart marks. Not for text. */
+  --c-ink: #d4d4d4;
+  --c-grey: #737373;
+  /* A shade over the page behind a dialog */
+  --c-scrim: rgba(0, 0, 0, 0.7);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --c-bg: #ffffff;
+  --c-card: #fafafa;
+  --c-raise: #f5f5f5;
+  --c-line: #e5e5e5;
+  --c-line-strong: #d4d4d4;
+  --c-line-field: #737373;
+  --c-dim: #a3a3a3;
+  --c-faint: #737373;
+  --c-muted: #595959;
+  --c-soft: #404040;
+  --c-text: #171717;
+  --c-orange: #e85d04;
+  /* 4.5:1 or more on white and on the card ground, and for white text on the fill. */
+  --c-accent: #c44d03;
+  --c-accent-strong: #c44d03;
+  --c-accent-text: #9a3d02;
+  --c-accent-tint: #fff3e8;
+  --c-green: #22c55e;
+  --c-good-strong: #15803d;
+  --c-good-text: #15803d;
+  --c-good-tint: #f3fbf6;
+  --c-good-line: #bbe7cb;
+  --c-red: #dc2626;
+  --c-bad-text: #b91c1c;
+  --c-bad-tint: #fef2f2;
+  --c-warn-text: #92400e;
+  --c-ink: #404040;
+  --c-grey: #a3a3a3;
+  --c-scrim: rgba(0, 0, 0, 0.45);
+}
+
+body {
+  background: var(--c-bg);
+  color: var(--c-text);
+}
+
+/* The light and dark switch. */
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--c-line-strong);
+  background: transparent;
+  color: var(--c-muted);
+  font: 600 13px/1 inherit;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.theme-toggle:hover { color: var(--c-text); border-color: var(--c-faint); }
+.theme-toggle svg { display: block; }
+.theme-toggle span { display: inline-flex; align-items: center; gap: 6px; }
+/* Before the script of the page runs, the label of the other mode is hidden with CSS, so the server HTML is right in both modes. */
+:root[data-theme='light'] .theme-toggle [data-for='dark'],
+:root:not([data-theme='light']) .theme-toggle [data-for='light'] { display: none; }
+
+/* The bar at the top of a tool page: the way back to the Athlete OS, and the switch. */
+.hub-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  max-width: var(--hub-width, 560px);
+  margin: 0 auto;
+  padding: 10px 16px 0;
+  box-sizing: border-box;
+}
+.hub-bar-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.hub-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  color: var(--c-muted);
+  font-size: 14px;
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+.hub-link:hover { color: var(--c-text); }

@@ -9,6 +9,7 @@ import { generatePlanWeeks, planWeeksToHtml } from '@/lib/plan-generator';
 import { getAccessTokenForPlan, buildStravaContextForPlan, generatePlanWithAI } from '@/lib/ai-plan';
 import { fetchStravaActivities } from '@/lib/strava';
 import { planCoachContext } from '@/lib/os-coach';
+import HubBar from '@/app/components/HubBar';
 import PlanView from './PlanView';
 import PlanSummary from './PlanSummary';
 import PlanHero from './PlanHero';
@@ -141,6 +142,10 @@ export default async function PlanPage({
 
   return (
     <>
+      {/* The top padding keeps the bar below the fixed Sync and Coach buttons (.plan-sticky-actions in PlanView). */}
+      <div style={{ paddingTop: 'calc(max(12px, env(safe-area-inset-top, 0px)) + 32px)' }}>
+        <HubBar tab="plan" width={1100} />
+      </div>
       <PlanHero
         athleteName={[plan.firstName, plan.lastName].filter(Boolean).join(' ') || 'Trail'}
         distance={distance}

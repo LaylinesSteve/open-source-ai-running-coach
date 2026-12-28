@@ -1,14 +1,14 @@
 type Props = {
   /** Height in pixels. The width follows. */
   height?: number;
-  /** Colour of "RUNNING COACH". Use a dark value on a light background. */
+  /** Colour of "RUNNING COACH". The default follows the light or dark mode. */
   textColor?: string;
   /** Show the mark without the name. */
   markOnly?: boolean;
 };
 
 /** The Open Running Coach logo. The same drawing is in public/brand as SVG files. */
-export default function Logo({ height = 40, textColor = '#f5f5f5', markOnly = false }: Props) {
+export default function Logo({ height = 40, textColor = 'var(--c-text)', markOnly = false }: Props) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"

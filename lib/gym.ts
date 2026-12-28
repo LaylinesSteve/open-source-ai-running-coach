@@ -22,6 +22,7 @@ import {
   type GymTokenRequest,
   type LegLoad,
   type StreamfitTokens,
+  type TrainingEntry,
 } from '@/lib/os-types';
 
 type Obj = Record<string, unknown>;
@@ -513,6 +514,50 @@ export function legLoadOf(c: GymClass, level: GymLevel): LegLoad | null {
   if (sectionsForLevel(c, level).some((s) => s.kind === 'strength' && LOWER_LIFT.test(body(s)))) return 'heavy';
   if (sectionsForLevel(c, level).some((s) => s.kind === 'metcon' && LEG_MOVE.test(body(s)))) return 'moderate';
   return 'light';
+}
+
+/**
+ * The load on the legs of one logged session, from what the log knows about it.
+ * A gym class with its programme: the class rule above. An in-app strength session: the names of the exercises
+ * with a completed set. A Strava session: the athlete's own title and description, which is not a full programme,
+ * so text with no leg movement gives null (not known), not 'light'.
+ * null for a run, a ride, a walk, yoga and every other kind.
+ */
+export function entryLegLoad(e: TrainingEntry, level: GymLevel): LegLoad | null {
+  if (e.kind !== 'gym' && e.kind !== 'strength') return null;
+  const fromClass = e.gym ? legLoadOf(e.gym, level) : null;
+  if (fromClass) return fromClass;
+  const rows = Array.isArray(e.strength?.rows) ? e.strength.rows : [];
+  if (rows.length) {
+    // A lower-body lift with a weight on it is heavy. The same lift with body weight is moderate.
+    if (rows.some((r) => LOWER_LIFT.test(r.name) && /\d\s*lb/i.test(r.text))) return 'heavy';
+    if (rows.some((r) => LOWER_LIFT.test(r.name) || ROW_LEG_MOVE.test(r.name))) return 'moderate';
+    return 'light';
+  }
+  return e.strava ? textLegLoad(`${e.strava.name}. ${e.strava.note ?? ''}`) : null;
+}
+
+// Free text of the athlete is not a programme, so these rules are narrower than the class rules:
+// whole words only ("clean" in "felt clean" is not a lift), and no "row" or "run" (a row is an upper-body lift in a weight session).
+const TEXT_LOWER_LIFT =
+  /\b(?:squats?|deadlifts?|lunges?|snatch(?:es)?|thrusters?|step[- ]?ups?|leg press|cleans|clean\s*(?:and|&|\+|n)\s*jerks?|(?:power|hang|squat|barbell|dumbbell|kettlebell|kb)\s+cleans?)\b/i;
+const TEXT_LEG_MOVE = /\b(?:wall ?balls?|box jumps?|burpees?|double[- ]unders?|sleds?|(?:assault|air|echo) ?bike|rowing|rower)\b/i;
+/** A lift with body weight only. */
+const TEXT_NO_LOAD = /\b(?:air|body ?weight|bw)\s+(?:squats?|lunges?|step[- ]?ups?)\b/i;
+/** The text says how much: a weight, sets x reps, a rep maximum, or the word itself. */
+const TEXT_LOAD = /\d\s*(?:lbs?|kgs?|#)(?![a-z])|\b\d+\s*x\s*\d+\b|\b\d\s*rm\b|\bheavy\b/i;
+const TEXT_NEGATION = /\b(?:no|not|none|skip|skipped|skipping|without|instead of|didn'?t|did not|avoid(?:ed)?)\b/i;
+/** In-app exercise names: leg work that is not one of the lower-body lifts. */
+const ROW_LEG_MOVE = /\b(?:wall ?balls?|box jumps?|jumps?|burpees?|double[- ]unders?|sleds?|bike|leg|calf|calves|glutes?|hamstrings?|hip)\b/i;
+
+/** The leg load that the athlete's own words name. null when they name no leg work. */
+export function textLegLoad(text: string): LegLoad | null {
+  // A part of the text that says what was left out ("skipped squats") names no work.
+  const parts = text.split(/[.!?;,\n]+/).filter((part) => part.trim() && !TEXT_NEGATION.test(part));
+  const lifted = parts.some((part) => TEXT_LOWER_LIFT.test(part.replace(new RegExp(TEXT_NO_LOAD.source, 'gi'), ' ')));
+  if (lifted && parts.some((part) => TEXT_LOAD.test(part))) return 'heavy';
+  if (lifted || parts.some((part) => TEXT_LEG_MOVE.test(part) || TEXT_NO_LOAD.test(part))) return 'moderate';
+  return null;
 }
 
 /** One line for AI prompts, with no newline. */

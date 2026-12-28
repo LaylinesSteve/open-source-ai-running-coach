@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import HubBar from '@/app/components/HubBar';
 import {
   RACE_DISTANCE_OPTIONS,
   MIN_PLAN_WEEKS,
@@ -28,6 +29,9 @@ import SetupChat from './SetupChat';
 function defaultWeeksForDistance(d: string): number {
   return RACE_DISTANCE_OPTIONS.find((o) => o.value === d)?.weeks ?? 12;
 }
+
+/** The width of the bar at the top: the 420 px column plus the 16 px padding of the bar on each side, so the two line up. */
+const HUB_WIDTH = 452;
 
 function FormContent() {
   const router = useRouter();
@@ -241,16 +245,19 @@ function FormContent() {
 
   if (templateMade) {
     return (
-      <div style={{ minHeight: '100vh', background: '#0a0a0a', color: '#f5f5f5', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+      <div style={{ minHeight: '100vh', background: 'var(--c-bg)', color: 'var(--c-text)', display: 'flex', flexDirection: 'column' }}>
+        <HubBar tab="plan" width={HUB_WIDTH} />
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
         <div role="status" style={{ width: '100%', maxWidth: 420 }}>
           <h1 style={{ fontSize: '1.5rem', fontWeight: 600, marginBottom: 8 }}>Your starter plan is ready</h1>
-          <p style={{ color: '#a3a3a3', fontSize: '0.95rem', lineHeight: 1.5, marginBottom: 24 }}>
+          <p style={{ color: 'var(--c-muted)', fontSize: '0.95rem', lineHeight: 1.5, marginBottom: 24 }}>
             Your coach isn’t available right now, so we built this one from a standard template. It doesn’t know your Strava runs yet. Come back to this form
             a little later and your coach will write one around them.
           </p>
-          <a href="/app/os" style={{ display: 'block', textAlign: 'center', padding: 12, background: '#e85d04', borderRadius: 8, color: '#fff', fontWeight: 600, textDecoration: 'none' }}>
+          <a href="/app/os" style={{ display: 'block', textAlign: 'center', padding: 12, background: 'var(--c-accent-strong)', borderRadius: 8, color: '#fff', fontWeight: 600, textDecoration: 'none' }}>
             Open my Athlete OS
           </a>
+        </div>
         </div>
       </div>
     );
@@ -260,25 +267,24 @@ function FormContent() {
     <div
       style={{
         minHeight: '100vh',
-        background: '#0a0a0a',
-        color: '#f5f5f5',
+        background: 'var(--c-bg)',
+        color: 'var(--c-text)',
         display: 'flex',
         flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 24,
       }}
     >
+      <HubBar tab="plan" width={HUB_WIDTH} />
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
       <div style={{ width: '100%', maxWidth: 420 }}>
         <h1 style={{ fontSize: '1.5rem', fontWeight: 600, marginBottom: 8 }}>
           Your ultra plan
         </h1>
-        <p style={{ color: '#737373', fontSize: '0.9rem', marginBottom: 24 }}>
+        <p style={{ color: 'var(--c-faint)', fontSize: '0.9rem', marginBottom: 24 }}>
           We’ll build a plan from your race date—by default from this week through race week—and tailor it to your distance.
         </p>
         <SetupChat form={form} onFill={fill} />
         <form onSubmit={submit}>
-          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
             First name
           </label>
           <input
@@ -290,15 +296,15 @@ function FormContent() {
             style={{
               width: '100%',
               padding: '12px 16px',
-              background: '#141414',
-              border: '1px solid #262626',
+              background: 'var(--c-card)',
+              border: '1px solid var(--c-line-field)',
               borderRadius: 8,
-              color: '#f5f5f5',
+              color: 'var(--c-text)',
               fontSize: 16,
               marginBottom: 16,
             }}
           />
-          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
             Last name
           </label>
           <input
@@ -310,15 +316,15 @@ function FormContent() {
             style={{
               width: '100%',
               padding: '12px 16px',
-              background: '#141414',
-              border: '1px solid #262626',
+              background: 'var(--c-card)',
+              border: '1px solid var(--c-line-field)',
               borderRadius: 8,
-              color: '#f5f5f5',
+              color: 'var(--c-text)',
               fontSize: 16,
               marginBottom: 16,
             }}
           />
-          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
             Age (optional)
           </label>
           <input
@@ -331,15 +337,15 @@ function FormContent() {
             style={{
               width: '100%',
               padding: '12px 16px',
-              background: '#141414',
-              border: '1px solid #262626',
+              background: 'var(--c-card)',
+              border: '1px solid var(--c-line-field)',
               borderRadius: 8,
-              color: '#f5f5f5',
+              color: 'var(--c-text)',
               fontSize: 16,
               marginBottom: 16,
             }}
           />
-          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
             Gender (optional)
           </label>
           <select
@@ -348,10 +354,10 @@ function FormContent() {
             style={{
               width: '100%',
               padding: '12px 16px',
-              background: '#141414',
-              border: '1px solid #262626',
+              background: 'var(--c-card)',
+              border: '1px solid var(--c-line-field)',
               borderRadius: 8,
-              color: '#f5f5f5',
+              color: 'var(--c-text)',
               fontSize: 16,
               marginBottom: 16,
             }}
@@ -361,7 +367,7 @@ function FormContent() {
               <option key={g} value={g}>{g}</option>
             ))}
           </select>
-          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
             Race name
           </label>
           <input
@@ -373,16 +379,16 @@ function FormContent() {
             style={{
               width: '100%',
               padding: '12px 16px',
-              background: '#141414',
-              border: '1px solid #262626',
+              background: 'var(--c-card)',
+              border: '1px solid var(--c-line-field)',
               borderRadius: 8,
-              color: '#f5f5f5',
+              color: 'var(--c-text)',
               fontSize: 16,
               marginBottom: 16,
             }}
           />
-          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
-            Race date <span style={{ color: '#e85d04' }}>*</span>
+          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
+            Race date <span style={{ color: 'var(--c-accent)' }}>*</span>
           </label>
           <input
             type="date"
@@ -395,20 +401,20 @@ function FormContent() {
             style={{
               width: '100%',
               padding: '12px 16px',
-              background: '#141414',
-              border: '1px solid #262626',
+              background: 'var(--c-card)',
+              border: '1px solid var(--c-line-field)',
               borderRadius: 8,
-              color: '#f5f5f5',
+              color: 'var(--c-text)',
               fontSize: 16,
               marginBottom: 16,
             }}
           />
           {raceDateGuessed && (
-            <p style={{ color: '#e85d04', fontSize: '0.8rem', marginTop: -8, marginBottom: 16, lineHeight: 1.45 }}>
+            <p style={{ color: 'var(--c-accent)', fontSize: '0.8rem', marginTop: -8, marginBottom: 16, lineHeight: 1.45 }}>
               The coach found this date online. Check it on the race website.
             </p>
           )}
-          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
             Plan length in weeks (optional)
           </label>
           <input
@@ -426,15 +432,15 @@ function FormContent() {
             style={{
               width: '100%',
               padding: '12px 16px',
-              background: '#141414',
-              border: '1px solid #262626',
+              background: 'var(--c-card)',
+              border: '1px solid var(--c-line-field)',
               borderRadius: 8,
-              color: '#f5f5f5',
+              color: 'var(--c-text)',
               fontSize: 16,
               marginBottom: 8,
             }}
           />
-          <p style={{ color: '#737373', fontSize: '0.8rem', marginBottom: 16, lineHeight: 1.45 }}>
+          <p style={{ color: 'var(--c-faint)', fontSize: '0.8rem', marginBottom: 16, lineHeight: 1.45 }}>
             {suggestedWeeksFromRace != null ? (
               <>Leave blank and your plan runs {suggestedWeeksFromRace} weeks, from this week to race week. Enter a smaller number to start later.</>
             ) : raceDateTrimmed ? (
@@ -443,7 +449,7 @@ function FormContent() {
               <>Leave blank and we’ll count the weeks from now to race day.</>
             )}
           </p>
-          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
             Race distance
           </label>
           <select
@@ -452,10 +458,10 @@ function FormContent() {
             style={{
               width: '100%',
               padding: '12px 16px',
-              background: '#141414',
-              border: '1px solid #262626',
+              background: 'var(--c-card)',
+              border: '1px solid var(--c-line-field)',
               borderRadius: 8,
-              color: '#f5f5f5',
+              color: 'var(--c-text)',
               fontSize: 16,
               marginBottom: 16,
             }}
@@ -468,7 +474,7 @@ function FormContent() {
           </select>
           {isUltraDistance(distance) && (
             <>
-              <label htmlFor="race-miles" style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+              <label htmlFor="race-miles" style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
                 Exact race length in miles (optional)
               </label>
               <input
@@ -483,17 +489,17 @@ function FormContent() {
                 style={{
                   width: '100%',
                   padding: '12px 16px',
-                  background: '#141414',
-                  border: '1px solid #262626',
+                  background: 'var(--c-card)',
+                  border: '1px solid var(--c-line-field)',
                   borderRadius: 8,
-                  color: '#f5f5f5',
+                  color: 'var(--c-text)',
                   fontSize: 16,
                   marginBottom: 16,
                 }}
               />
             </>
           )}
-          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
             Link to race (optional)
           </label>
           <input
@@ -505,15 +511,15 @@ function FormContent() {
             style={{
               width: '100%',
               padding: '12px 16px',
-              background: '#141414',
-              border: '1px solid #262626',
+              background: 'var(--c-card)',
+              border: '1px solid var(--c-line-field)',
               borderRadius: 8,
-              color: '#f5f5f5',
+              color: 'var(--c-text)',
               fontSize: 16,
               marginBottom: 16,
             }}
           />
-          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
             Why are you running?
           </label>
           <select
@@ -522,10 +528,10 @@ function FormContent() {
             style={{
               width: '100%',
               padding: '12px 16px',
-              background: '#141414',
-              border: '1px solid #262626',
+              background: 'var(--c-card)',
+              border: '1px solid var(--c-line-field)',
               borderRadius: 8,
-              color: '#f5f5f5',
+              color: 'var(--c-text)',
               fontSize: 16,
               marginBottom: 16,
             }}
@@ -535,7 +541,7 @@ function FormContent() {
               <option key={g} value={g}>{g}</option>
             ))}
           </select>
-          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
             Target time (optional)
           </label>
           <input
@@ -547,10 +553,10 @@ function FormContent() {
             style={{
               width: '100%',
               padding: '12px 16px',
-              background: '#141414',
-              border: '1px solid #262626',
+              background: 'var(--c-card)',
+              border: '1px solid var(--c-line-field)',
               borderRadius: 8,
-              color: '#f5f5f5',
+              color: 'var(--c-text)',
               fontSize: 16,
               marginBottom: 16,
             }}
@@ -564,9 +570,9 @@ function FormContent() {
                 alignItems: 'center',
                 gap: 8,
                 background: 'transparent',
-                border: '1px solid #262626',
+                border: '1px solid var(--c-line-strong)',
                 borderRadius: 8,
-                color: '#a3a3a3',
+                color: 'var(--c-muted)',
                 fontSize: '0.9rem',
                 padding: '10px 14px',
                 cursor: 'pointer',
@@ -577,8 +583,8 @@ function FormContent() {
               Advanced (optional)
             </button>
             {advancedOpen && (
-              <div style={{ marginTop: 16, padding: '16px 0 0', borderTop: '1px solid #262626' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+              <div style={{ marginTop: 16, padding: '16px 0 0', borderTop: '1px solid var(--c-line)' }}>
+                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
                   How many days per week do you plan to run?
                 </label>
                 <select
@@ -587,10 +593,10 @@ function FormContent() {
                   style={{
                     width: '100%',
                     padding: '12px 16px',
-                    background: '#141414',
-                    border: '1px solid #262626',
+                    background: 'var(--c-card)',
+                    border: '1px solid var(--c-line-field)',
                     borderRadius: 8,
-                    color: '#f5f5f5',
+                    color: 'var(--c-text)',
                     fontSize: 16,
                     marginBottom: 16,
                   }}
@@ -600,7 +606,7 @@ function FormContent() {
                     <option key={n} value={n}>{n} days</option>
                   ))}
                 </select>
-                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 8, color: '#a3a3a3' }}>
+                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 8, color: 'var(--c-muted)' }}>
                   Best days for running (select all that apply)
                 </label>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
@@ -615,7 +621,7 @@ function FormContent() {
                     </label>
                   ))}
                 </div>
-                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
                   Preferred day for your long run?
                 </label>
                 <select
@@ -624,10 +630,10 @@ function FormContent() {
                   style={{
                     width: '100%',
                     padding: '12px 16px',
-                    background: '#141414',
-                    border: '1px solid #262626',
+                    background: 'var(--c-card)',
+                    border: '1px solid var(--c-line-field)',
                     borderRadius: 8,
-                    color: '#f5f5f5',
+                    color: 'var(--c-text)',
                     fontSize: 16,
                     marginBottom: 16,
                   }}
@@ -637,7 +643,7 @@ function FormContent() {
                     <option key={d} value={d}>{d}</option>
                   ))}
                 </select>
-                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
                   Current or typical weekly mileage?
                 </label>
                 <input
@@ -649,15 +655,15 @@ function FormContent() {
                   style={{
                     width: '100%',
                     padding: '12px 16px',
-                    background: '#141414',
-                    border: '1px solid #262626',
+                    background: 'var(--c-card)',
+                    border: '1px solid var(--c-line-field)',
                     borderRadius: 8,
-                    color: '#f5f5f5',
+                    color: 'var(--c-text)',
                     fontSize: 16,
                     marginBottom: 16,
                   }}
                 />
-                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
                   Preferred time of day to run?
                 </label>
                 <select
@@ -666,10 +672,10 @@ function FormContent() {
                   style={{
                     width: '100%',
                     padding: '12px 16px',
-                    background: '#141414',
-                    border: '1px solid #262626',
+                    background: 'var(--c-card)',
+                    border: '1px solid var(--c-line-field)',
                     borderRadius: 8,
-                    color: '#f5f5f5',
+                    color: 'var(--c-text)',
                     fontSize: 16,
                     marginBottom: 16,
                   }}
@@ -679,7 +685,7 @@ function FormContent() {
                     <option key={t} value={t}>{t}</option>
                   ))}
                 </select>
-                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
                   Trail vs road preference?
                 </label>
                 <select
@@ -688,10 +694,10 @@ function FormContent() {
                   style={{
                     width: '100%',
                     padding: '12px 16px',
-                    background: '#141414',
-                    border: '1px solid #262626',
+                    background: 'var(--c-card)',
+                    border: '1px solid var(--c-line-field)',
                     borderRadius: 8,
-                    color: '#f5f5f5',
+                    color: 'var(--c-text)',
                     fontSize: 16,
                     marginBottom: 16,
                   }}
@@ -701,7 +707,7 @@ function FormContent() {
                     <option key={t} value={t}>{t}</option>
                   ))}
                 </select>
-                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
                   Have you run this distance before?
                 </label>
                 <select
@@ -710,10 +716,10 @@ function FormContent() {
                   style={{
                     width: '100%',
                     padding: '12px 16px',
-                    background: '#141414',
-                    border: '1px solid #262626',
+                    background: 'var(--c-card)',
+                    border: '1px solid var(--c-line-field)',
                     borderRadius: 8,
-                    color: '#f5f5f5',
+                    color: 'var(--c-text)',
                     fontSize: 16,
                     marginBottom: 16,
                   }}
@@ -722,7 +728,7 @@ function FormContent() {
                   <option value="yes">Yes</option>
                   <option value="no">No</option>
                 </select>
-                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
                   Do you plan to include cross training?
                 </label>
                 <select
@@ -731,10 +737,10 @@ function FormContent() {
                   style={{
                     width: '100%',
                     padding: '12px 16px',
-                    background: '#141414',
-                    border: '1px solid #262626',
+                    background: 'var(--c-card)',
+                    border: '1px solid var(--c-line-field)',
                     borderRadius: 8,
-                    color: '#f5f5f5',
+                    color: 'var(--c-text)',
                     fontSize: 16,
                     marginBottom: 8,
                   }}
@@ -753,10 +759,10 @@ function FormContent() {
                     style={{
                       width: '100%',
                       padding: '12px 16px',
-                      background: '#141414',
-                      border: '1px solid #262626',
+                      background: 'var(--c-card)',
+                      border: '1px solid var(--c-line-field)',
                       borderRadius: 8,
-                      color: '#f5f5f5',
+                      color: 'var(--c-text)',
                       fontSize: 16,
                       marginBottom: 16,
                       marginTop: 8,
@@ -766,7 +772,7 @@ function FormContent() {
               </div>
             )}
           </div>
-          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
             Any injuries or limitations we should know about?
           </label>
           <input
@@ -778,15 +784,15 @@ function FormContent() {
             style={{
               width: '100%',
               padding: '12px 16px',
-              background: '#141414',
-              border: '1px solid #262626',
+              background: 'var(--c-card)',
+              border: '1px solid var(--c-line-field)',
               borderRadius: 8,
-              color: '#f5f5f5',
+              color: 'var(--c-text)',
               fontSize: 16,
               marginBottom: 16,
             }}
           />
-          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: '#a3a3a3' }}>
+          <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6, color: 'var(--c-muted)' }}>
             Anything else we should know?
           </label>
           <textarea
@@ -798,10 +804,10 @@ function FormContent() {
             style={{
               width: '100%',
               padding: '12px 16px',
-              background: '#141414',
-              border: '1px solid #262626',
+              background: 'var(--c-card)',
+              border: '1px solid var(--c-line-field)',
               borderRadius: 8,
-              color: '#f5f5f5',
+              color: 'var(--c-text)',
               fontSize: 16,
               marginBottom: 20,
               resize: 'vertical',
@@ -814,14 +820,14 @@ function FormContent() {
             </label>
           )}
           {account && (
-            <p style={{ color: '#a3a3a3', fontSize: '0.85rem', lineHeight: 1.45, marginBottom: 16 }}>
+            <p style={{ color: 'var(--c-muted)', fontSize: '0.85rem', lineHeight: 1.45, marginBottom: 16 }}>
               {currentPlan !== null
                 ? `This replaces your current plan${currentPlan ? ` for ${currentPlan}` : ''} in your Athlete OS.`
                 : 'Your plan is built from your Strava runs and shows up in your Athlete OS.'}
             </p>
           )}
           {error && (
-            <p style={{ color: '#e85d04', fontSize: '0.85rem', marginBottom: 12 }}>
+            <p style={{ color: 'var(--c-accent)', fontSize: '0.85rem', marginBottom: 12 }}>
               {error}
             </p>
           )}
@@ -831,7 +837,7 @@ function FormContent() {
             style={{
               width: '100%',
               padding: 12,
-              background: '#e85d04',
+              background: 'var(--c-accent-strong)',
               border: 'none',
               borderRadius: 8,
               color: '#fff',
@@ -842,11 +848,12 @@ function FormContent() {
             {loading ? (account ? 'Building your plan, up to a minute…' : 'Creating…') : 'Generate my plan'}
           </button>
         </form>
-        <p style={{ marginTop: 20, fontSize: '0.8rem', color: '#737373' }}>
-          <a href={account ? '/app/os' : '/'} style={{ color: '#737373' }}>Back</a>
+        <p style={{ marginTop: 20, fontSize: '0.8rem', color: 'var(--c-faint)' }}>
+          <a href={account ? '/app/os' : '/'} style={{ color: 'var(--c-faint)' }}>Back</a>
           {' · '}
-          <a href="/training-plan.html" style={{ color: '#e85d04' }}>Example plan</a>
+          <a href="/training-plan.html" style={{ color: 'var(--c-accent)' }}>Example plan</a>
         </p>
+      </div>
       </div>
     </div>
   );
@@ -854,7 +861,7 @@ function FormContent() {
 
 export default function FormPage() {
   return (
-    <Suspense fallback={<div style={{ minHeight: '100vh', background: '#0a0a0a', color: '#737373', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>Loading…</div>}>
+    <Suspense fallback={<div style={{ minHeight: '100vh', background: 'var(--c-bg)', color: 'var(--c-faint)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>Loading…</div>}>
       <FormContent />
     </Suspense>
   );

@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
+import HubBar from '@/app/components/HubBar';
 import WeeklyPageClient from './WeeklyPageClient';
 
 export const metadata: Metadata = {
@@ -9,6 +10,8 @@ export const metadata: Metadata = {
 
 export default function WeeklyPage() {
   return (
+    <>
+      <HubBar tab="today" width={420} />
     <Suspense
       fallback={
         <p
@@ -16,8 +19,8 @@ export default function WeeklyPage() {
             margin: 0,
             padding: '80px 24px',
             textAlign: 'center',
-            color: '#aeb0ac',
-            background: '#08090b',
+            color: 'var(--c-muted)',
+            background: 'var(--c-bg)',
             minHeight: '60vh',
             fontFamily: 'system-ui, sans-serif',
           }}
@@ -28,5 +31,6 @@ export default function WeeklyPage() {
     >
       <WeeklyPageClient />
     </Suspense>
+    </>
   );
 }

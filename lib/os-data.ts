@@ -205,7 +205,7 @@ export async function getStoredNotes(): Promise<TodayNotes | null> {
     headline: v.headline,
     source: v.source,
   };
-  for (const key of ['run', 'gym', 'recovery', 'fuel', 'watch'] as const) {
+  for (const key of ['run', 'gym', 'done', 'recovery', 'fuel', 'watch'] as const) {
     const text = optionalText(v[key]);
     if (text) notes[key] = text;
   }

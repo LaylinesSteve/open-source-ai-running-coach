@@ -32,6 +32,7 @@ export function activityKind(sportType?: string): EntryKind {
   if (/ride/.test(key)) return 'ride';
   if (/walk|hike/.test(key)) return 'walk';
   if (key === 'weighttraining') return 'strength';
+  if (key === 'yoga' || key === 'pilates') return 'yoga';
   if (key === 'crossfit' || key === 'workout' || key === 'highintensityintervaltraining') return 'gym';
   return 'other';
 }
@@ -203,7 +204,7 @@ export function buildTrainingLog(input: {
       if (overlap <= 0) continue;
       const ok = act.gymLike
         ? overlap >= Math.min(DEDUPE.minOverlapSec, DEDUPE.minOverlapShare * act.dur)
-        : act.kind === 'other' && act.dur >= DEDUPE.otherMinSec && overlap >= DEDUPE.minOverlapShare * act.dur;
+        : (act.kind === 'other' || act.kind === 'yoga') && act.dur >= DEDUPE.otherMinSec && overlap >= DEDUPE.minOverlapShare * act.dur;
       if (!ok) continue;
       candidates.push({
         c,

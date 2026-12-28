@@ -107,7 +107,7 @@ function WeekCard({ week }: { week: MergedWeek }) {
           <div className="week-meta">
             <span
               className="week-miles"
-              style={milesComplete ? { color: 'var(--success, #22c55e)' } : undefined}
+              style={milesComplete ? { color: 'var(--c-good-text)' } : undefined}
             >
               {milesLabel}
             </span>
@@ -164,11 +164,13 @@ function WeekCard({ week }: { week: MergedWeek }) {
 /** Lives here rather than in the stored plan HTML so it applies to plans generated before it existed. */
 const doneRowCss = `
 #weeksGrid .run-row.done .run-dist,
-#weeksGrid .run-row.done .run-day { color: #4ade80; }
-#weeksGrid .run-row.done .run-coach-tip { border-left-color: #22c55e; }
+#weeksGrid .run-row.done .run-day { color: var(--c-good-text); }
+#weeksGrid .run-row.done .run-coach-tip { border-left-color: var(--c-green); }
 #weeksGrid .run-done-check { margin-right: 0.3rem; font-weight: 700; }
 #weeksGrid .run-strava-link { color: #fc5200; font-weight: 600; text-decoration: none; white-space: nowrap; }
-#weeksGrid .run-row.done .run-strava-link { color: #4ade80; }
+/* The Strava orange is 3.3:1 on the light card. The light mode uses the dark orange of the theme; the link stays bold. */
+:root[data-theme='light'] #weeksGrid .run-strava-link { color: var(--c-accent-text); }
+#weeksGrid .run-row.done .run-strava-link { color: var(--c-good-text); }
 #weeksGrid .run-strava-link:hover,
 #weeksGrid .run-strava-link:focus-visible { text-decoration: underline; }
 `;

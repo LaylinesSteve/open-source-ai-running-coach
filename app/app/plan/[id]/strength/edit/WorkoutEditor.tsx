@@ -8,14 +8,20 @@ import type { StrengthWorkout } from '@/lib/strength';
 import { WORKOUT_LIMITS } from '@/lib/strength';
 
 const C = {
-  bg: '#0a0a0a',
-  card: '#141414',
-  line: '#262626',
-  lineStrong: '#404040',
-  ink: '#f5f5f5',
-  muted: '#a3a3a3',
-  dim: '#737373',
-  accent: '#e85d04',
+  bg: 'var(--c-bg)',
+  card: 'var(--c-card)',
+  line: 'var(--c-line)',
+  lineStrong: 'var(--c-line-strong)',
+  /** The border of a field: 3:1 on the ground in the light and the dark mode. */
+  field: 'var(--c-line-field)',
+  ink: 'var(--c-text)',
+  muted: 'var(--c-muted)',
+  dim: 'var(--c-faint)',
+  accent: 'var(--c-accent)',
+  /** An orange fill that carries white text: 4.5:1 in the light and the dark mode. */
+  accentFill: 'var(--c-accent-strong)',
+  /** Orange text on the page ground. */
+  accentText: 'var(--c-accent-text)',
 };
 const DISPLAY = '"Bebas Neue", sans-serif';
 
@@ -129,7 +135,7 @@ const input: CSSProperties = {
   minHeight: 44,
   padding: '8px 10px',
   background: C.bg,
-  border: `1px solid ${C.lineStrong}`,
+  border: `1px solid ${C.field}`,
   borderRadius: 8,
   color: C.ink,
   fontSize: 16,
@@ -152,7 +158,7 @@ const primary: CSSProperties = {
   padding: '0 18px',
   borderRadius: 10,
   border: 'none',
-  background: C.accent,
+  background: C.accentFill,
   color: '#fff',
   fontWeight: 600,
   fontSize: 16,
@@ -506,7 +512,7 @@ export default function WorkoutEditor({
 
       <div style={{ borderTop: `1px solid ${C.line}`, paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
         {error && (
-          <p role="alert" style={{ margin: 0, color: C.accent, fontSize: 15 }}>
+          <p role="alert" style={{ margin: 0, color: C.accentText, fontSize: 15 }}>
             {error}
           </p>
         )}
@@ -515,7 +521,7 @@ export default function WorkoutEditor({
             {saving ? 'Saving…' : isOwn ? 'Save workout' : 'Save as new workout'}
           </button>
           {isOwn && (
-            <button type="button" onClick={remove} style={{ ...quiet, minHeight: 50, color: deleteArmed ? C.accent : C.muted }}>
+            <button type="button" onClick={remove} style={{ ...quiet, minHeight: 50, color: deleteArmed ? C.accentText : C.muted }}>
               {deleteArmed ? 'Tap again to delete this workout' : 'Delete workout'}
             </button>
           )}

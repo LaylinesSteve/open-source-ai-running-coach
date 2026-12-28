@@ -9,6 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=Bebas+Neue&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/course/course.css">
+<!-- The light or dark mode of the site: the saved choice ('orc-theme', see app/components/ThemeToggle.tsx), else the setting of the device. -->
+<script>(function(){var t;try{t=localStorage.getItem('orc-theme')}catch(e){}if(t!=='light'&&t!=='dark'){try{t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'}catch(e){t='dark'}}document.documentElement.setAttribute('data-theme',t)})()</script>
 </head>
 <body>
 <!--
@@ -17,6 +19,7 @@
   /course/races/<race>.json and fills the page. See /course/README.md.
 -->
 <header class="top"><div class="wrap"><a class="brand" href="/" aria-label="Open Running Coach home"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M81.95 38.37 A34 34 0 1 1 61.63 18.05" fill="none" stroke="#e85d04" stroke-width="12" stroke-linecap="round"/><circle cx="81.5" cy="18.5" r="7" fill="#e85d04"/></svg></a><h1 id="title"></h1><span id="sub"></span>
+<div class="hub"><a href="/app/os#visualize">&larr;&nbsp;Athlete OS</a><button id="themeBtn" type="button" onclick="(function(r){var n=r.getAttribute('data-theme')==='light'?'dark':'light';r.setAttribute('data-theme',n);try{localStorage.setItem('orc-theme',n)}catch(e){}})(document.documentElement)"><span class="for-light">Dark mode</span><span class="for-dark">Light mode</span></button></div>
 <div class="menu">
 <button id="optBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="optMenu" hidden>Options</button>
 <div id="optMenu" role="menu" hidden>

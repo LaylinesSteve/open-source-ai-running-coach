@@ -168,6 +168,8 @@ export interface StravaActivity {
   suffer_score?: number;
   /** Detail endpoint only. */
   calories?: number;
+  /** Detail endpoint only: the athlete's own text. */
+  description?: string | null;
   /** Entered by hand, so the start time is not a measured time. */
   manual?: boolean;
 }

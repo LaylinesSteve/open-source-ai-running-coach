@@ -6,6 +6,7 @@ import { GYM_TOKEN_CHANNEL, type GymTokenRequest, type GymTokenResponse } from '
 import ConnectBookmark from '../ConnectBookmark';
 import { postJson, runGymImport } from '../gym-import';
 import { T, buttonGood, buttonPrimary, buttonSecondary, card as themeCard } from '../theme';
+import ThemeToggle from '@/app/components/ThemeToggle';
 
 const REJECTED_TEXT = 'StreamFit did not accept this token. Sign in on the StreamFit site again, then click the bookmark again.';
 const SHAPE_TEXT = 'The token values do not have the correct shape.';
@@ -241,6 +242,9 @@ export default function ConnectClient() {
         }
       `}</style>
       <div style={{ boxSizing: 'border-box', maxWidth: T.column, margin: '0 auto', padding: '24px 20px 40px', display: 'flex', flexDirection: 'column', gap: 18, fontSize: 15, lineHeight: 1.5 }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <ThemeToggle />
+        </div>
         {/* A full page load, so /app/os reads the stored token again. */}
         <a href="/app/os" style={home}>
           ← Athlete OS

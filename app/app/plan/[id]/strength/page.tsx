@@ -26,7 +26,7 @@ export default async function StrengthPage({
       pageUrl={`/app/plan/${id}/strength`}
       apiUrl={`/api/plan/${id}/strength`}
       owner={id}
-      back={{ href: `/app/plan/${id}`, label: '← Back to plan' }}
+      back={{ href: `/app/plan/${id}`, label: 'Back to plan' }}
       custom={plan.strengthWorkouts}
       log={plan.strengthLog}
       workoutId={workoutId}

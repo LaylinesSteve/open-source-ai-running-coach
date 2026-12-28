@@ -10,7 +10,7 @@ import { forgetRecord } from '../SavedRecord';
 /** Must match MAX_RUNS_PER_UPLOAD in lib/form-record.ts. */
 const UPLOAD_BATCH = 40;
 
-const muted: CSSProperties = { color: '#a3a3a3', fontSize: '0.9rem', margin: 0 };
+const muted: CSSProperties = { color: 'var(--c-muted)', fontSize: '0.9rem', margin: 0 };
 
 function localDay(daysBack: number): string {
   const day = new Date();
@@ -211,16 +211,16 @@ export function DeleteRecord({ recordId }: { recordId: string }) {
   }
 
   return (
-    <div style={{ marginTop: '3rem', borderTop: '1px solid #262626', paddingTop: '1rem' }}>
+    <div style={{ marginTop: '3rem', borderTop: '1px solid var(--c-line)', paddingTop: '1rem' }}>
       <button
         type="button"
         onClick={remove}
-        style={{ background: 'none', border: 'none', padding: 0, color: '#a3a3a3', textDecoration: 'underline', cursor: 'pointer', fontSize: '0.9rem', fontFamily: 'inherit' }}
+        style={{ background: 'none', border: 'none', padding: 0, color: 'var(--c-muted)', textDecoration: 'underline', cursor: 'pointer', fontSize: '0.9rem', fontFamily: 'inherit' }}
       >
         Delete this page and its data
       </button>
       {error && (
-        <p role="alert" style={{ color: '#f87171', fontSize: '0.9rem', marginTop: '0.5rem' }}>
+        <p role="alert" style={{ color: 'var(--c-bad-text)', fontSize: '0.9rem', marginTop: '0.5rem' }}>
           {error}
         </p>
       )}

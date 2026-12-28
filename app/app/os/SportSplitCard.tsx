@@ -8,16 +8,17 @@ import { SERIES_COLOR, T, card, cardTitle } from './theme';
 /** CSS of the card. It needs no rules of its own. */
 export const CSS: string = '';
 
-/** Run, gym and strength are fills. Ride, walk and other are outlines, as "Other" is in the weekly load chart. */
+/** Run, gym and strength are fills. Yoga, ride, walk and other are outlines, as "Other" is in the weekly load chart. */
 const FILL: Record<EntryKind, string> = {
   run: SERIES_COLOR.run,
   gym: SERIES_COLOR.gym,
   strength: SERIES_COLOR.strength,
+  yoga: SERIES_COLOR.other,
   ride: SERIES_COLOR.other,
   walk: SERIES_COLOR.other,
   other: SERIES_COLOR.other,
 };
-const isOutline = (kind: EntryKind) => kind === 'ride' || kind === 'walk' || kind === 'other';
+const isOutline = (kind: EntryKind) => kind === 'yoga' || kind === 'ride' || kind === 'walk' || kind === 'other';
 
 // The donut has a fixed size in px, so its text keeps its real size on every screen.
 const SIZE = 136;

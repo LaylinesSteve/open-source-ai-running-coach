@@ -31,9 +31,10 @@ const CHIPS: { key: RecoverySignal['key']; label: string }[] = [
   { key: 'restingHr', label: 'Resting HR' },
 ];
 
-const FIELDS: { key: 'run' | 'gym' | 'recovery' | 'fuel' | 'watch'; label: string }[] = [
+const FIELDS: { key: 'run' | 'gym' | 'done' | 'recovery' | 'fuel' | 'watch'; label: string }[] = [
   { key: 'run', label: 'Run' },
   { key: 'gym', label: 'Gym' },
+  { key: 'done', label: 'Also done' },
   { key: 'recovery', label: 'Recovery' },
   { key: 'fuel', label: 'Fuel' },
   { key: 'watch', label: 'Watch for' },

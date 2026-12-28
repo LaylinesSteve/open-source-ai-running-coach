@@ -19,15 +19,19 @@ import {
 import { clock, drawSummaryCard, elapsedSec } from './summaryImage';
 
 const C = {
-  bg: '#0a0a0a',
-  card: '#141414',
-  line: '#262626',
-  lineStrong: '#404040',
-  ink: '#f5f5f5',
-  muted: '#a3a3a3',
-  dim: '#737373',
-  accent: '#e85d04',
-  done: '#22c55e',
+  bg: 'var(--c-bg)',
+  card: 'var(--c-card)',
+  line: 'var(--c-line)',
+  lineStrong: 'var(--c-line-strong)',
+  ink: 'var(--c-text)',
+  muted: 'var(--c-muted)',
+  dim: 'var(--c-faint)',
+  accent: 'var(--c-accent)',
+  /** An orange fill that carries white text: 4.5:1 in the light and the dark mode. */
+  accentFill: 'var(--c-accent-strong)',
+  /** Orange text on the page ground. */
+  accentText: 'var(--c-accent-text)',
+  done: 'var(--c-green)',
 };
 const DISPLAY = '"Bebas Neue", sans-serif';
 
@@ -78,7 +82,7 @@ const fieldStyle: CSSProperties = {
   padding: '0 2px',
   textAlign: 'center',
   background: C.bg,
-  border: `2px solid ${C.line}`,
+  border: `2px solid ${C.lineStrong}`,
   borderRadius: 10,
   color: C.ink,
   fontSize: 18,
@@ -346,8 +350,8 @@ export default function StrengthTracker({
             height: 54,
             padding: hasFields ? 0 : '0 14px',
             borderRadius: 10,
-            border: `2px solid ${done ? C.done : isNext ? C.accent : C.lineStrong}`,
-            background: done ? C.done : isNext ? C.accent : C.bg,
+            border: `2px solid ${done ? C.done : isNext ? C.accentFill : C.lineStrong}`,
+            background: done ? C.done : isNext ? C.accentFill : C.bg,
             color: done ? '#052e16' : isNext ? '#fff' : C.ink,
             fontFamily: DISPLAY,
             fontSize: single && !hasFields ? 20 : 26,
@@ -514,7 +518,7 @@ export default function StrengthTracker({
     padding: '0 18px',
     borderRadius: 10,
     border: 'none',
-    background: C.accent,
+    background: C.accentFill,
     color: '#fff',
     fontWeight: 600,
     fontSize: 16,
@@ -543,7 +547,7 @@ export default function StrengthTracker({
             </h1>
             <p style={{ margin: '2px 0 0', color: C.muted, fontSize: 14 }}>
               {workout.subtitle}
-              {saveText && <span style={{ color: saveState === 'error' ? C.accent : C.dim }}> · {saveText}</span>}
+              {saveText && <span style={{ color: saveState === 'error' ? C.accentText : C.dim }}> · {saveText}</span>}
             </p>
           </div>
           <div style={{ display: 'flex', gap: 14, textAlign: 'right', flex: 'none' }}>
@@ -625,7 +629,7 @@ export default function StrengthTracker({
               padding: 12,
               resize: 'vertical',
               background: C.card,
-              border: `2px solid ${C.line}`,
+              border: `2px solid ${C.lineStrong}`,
               borderRadius: 10,
               color: C.ink,
               font: 'inherit',
@@ -642,7 +646,7 @@ export default function StrengthTracker({
           <button type="button" onClick={makeSummary} style={{ ...primaryButton, alignSelf: 'flex-start' }}>
             {summaryUrl ? 'Update summary image' : 'Create summary image'}
           </button>
-          {summaryError && <p style={{ margin: 0, color: C.accent, fontSize: 14 }}>{summaryError}</p>}
+          {summaryError && <p style={{ margin: 0, color: C.accentText, fontSize: 14 }}>{summaryError}</p>}
           {summaryUrl && (
             <>
               {/* A plain img: a data URL can't go through next/image, and the card is already the right size. */}
@@ -679,9 +683,9 @@ export default function StrengthTracker({
           position: 'sticky',
           bottom: 0,
           zIndex: 5,
-          background: flashing ? C.accent : '#1c1c1c',
+          background: flashing ? C.accentFill : 'var(--c-raise)',
           borderTop: `1px solid ${C.lineStrong}`,
-          color: C.ink,
+          color: flashing ? '#fff' : C.ink,
           padding: '12px 16px 14px',
           display: 'flex',
           flexDirection: 'column',
@@ -732,7 +736,7 @@ export default function StrengthTracker({
           </>
         ) : (
           <>
-            <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.08em', color: C.muted }}>Session complete</div>
+            <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.08em', color: flashing ? '#fff' : C.muted }}>Session complete</div>
             <div style={{ fontSize: 19, fontWeight: 600, lineHeight: 1.2 }}>
               {workout.title} done in {clock(elapsedSec(session, now))}
             </div>

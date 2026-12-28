@@ -6,7 +6,7 @@
  * estimates that compare the athlete with their own past. They are not a measurement.
  */
 
-import { legLoadOf } from '@/lib/gym';
+import { entryLegLoad } from '@/lib/gym';
 import {
   GYM_RATE_BY_LEGS,
   LOAD,
@@ -100,7 +100,7 @@ function rateHours(e: TrainingEntry): number {
 function rateLoad(e: TrainingEntry, gymLevel: GymLevel): number {
   const rate =
     e.kind === 'gym'
-      ? GYM_RATE_BY_LEGS[(e.gym ? legLoadOf(e.gym, gymLevel) : null) ?? 'moderate']
+      ? GYM_RATE_BY_LEGS[entryLegLoad(e, gymLevel) ?? 'moderate']
       : LOAD_RATE_PER_HOUR[e.kind] ?? LOAD_RATE_PER_HOUR.other;
   return rateHours(e) * rate;
 }

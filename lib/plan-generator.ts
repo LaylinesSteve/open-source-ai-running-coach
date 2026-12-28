@@ -204,12 +204,12 @@ export function planWeeksToHtml(
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
-    :root { --bg: #0a0a0a; --surface: #141414; --text: #f5f5f5; --text-muted: #737373; --accent: #e85d04; --accent-bright: #ff6b1a; --border: #262626; --success: #22c55e; }
+    :root { --bg: var(--c-bg, #0a0a0a); --surface: var(--c-card, #141414); --text: var(--c-text, #f5f5f5); --text-muted: var(--c-faint, #737373); --accent: var(--c-accent, #e85d04); --accent-bright: var(--c-accent-text, #ff6b1a); --border: var(--c-line, #262626); --success: var(--c-good-text, #22c55e); }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
     body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; overflow-x: hidden; }
     .font-display { font-family: 'Bebas Neue', sans-serif; letter-spacing: 0.02em; }
-    .hero { min-height: 80vh; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 2rem; position: relative; background: radial-gradient(ellipse 80% 50% at 50% 120%, rgba(232, 93, 4, 0.15) 0%, transparent 50%), var(--bg); }
+    .hero { min-height: 80vh; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 2rem; position: relative; background: radial-gradient(ellipse 80% 50% at 50% 120%, color-mix(in srgb, var(--accent) 15%, transparent) 0%, transparent 50%), var(--bg); }
     .hero h1 { font-size: clamp(3rem, 12vw, 8rem); line-height: 0.95; margin-bottom: 0.5rem; }
     .hero .sub { font-size: clamp(1rem, 2.5vw, 1.25rem); color: var(--text-muted); letter-spacing: 0.2em; text-transform: uppercase; margin-bottom: 1rem; }
     .hero .date { font-size: clamp(1.5rem, 5vw, 2.5rem); color: var(--accent); }
@@ -222,8 +222,8 @@ export function planWeeksToHtml(
     .progress-grid { display: grid; grid-template-columns: repeat(${gridCols}, 1fr); gap: 0.5rem; align-items: stretch; height: 240px; margin-top: 1.5rem; }
     .progress-bar-wrap { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
     .progress-bar { width: 100%; min-height: 8px; background: linear-gradient(180deg, var(--accent) 0%, var(--accent-bright) 100%); border-radius: 4px 4px 0 0; }
-    .progress-bar.race { background: linear-gradient(180deg, var(--success) 0%, #4ade80 100%); }
-    .progress-bar.taper { background: linear-gradient(180deg, var(--text-muted) 0%, #525252 100%); }
+    .progress-bar.race { background: linear-gradient(180deg, var(--c-green, #22c55e) 0%, var(--c-good-text, #4ade80) 100%); }
+    .progress-bar.taper { background: linear-gradient(180deg, var(--text-muted) 0%, var(--c-dim, #525252) 100%); }
     .progress-label { margin-top: 0.5rem; font-size: 0.7rem; font-weight: 600; }
     .progress-date { font-size: 0.6rem; color: var(--text-muted); }
     .week-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 0.75rem; }

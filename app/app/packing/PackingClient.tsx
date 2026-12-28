@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import Link from 'next/link';
+import HubBar from '@/app/components/HubBar';
 import {
   EMPTY_SETUP,
   MAX_ITEMS,
@@ -26,7 +26,7 @@ import { xlsxFile } from '@/lib/packing-xlsx';
 
 const STORAGE_KEY = 'packing-list';
 const MAX_MESSAGE_CHARS = 2000;
-const ORANGE = '#e85d04';
+const ORANGE = 'var(--c-accent)';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string; changes?: string[] };
 /** planId: the plan that the list is for. courseSlug: the race of the plan that was applied. keptPlanId: the runner chose to keep a list of another race for this plan. */
@@ -68,36 +68,37 @@ const STARTERS = [
 ];
 
 const CSS = `
-.pack-page { min-height: 100vh; background: #0a0a0a; color: #f5f5f5; line-height: 1.5; }
+.pack-page { min-height: 100vh; background: var(--c-bg); color: var(--c-text); line-height: 1.5; }
 .pack-wrap { max-width: 1240px; margin: 0 auto; padding: 1rem 1rem 3rem; }
 .pack-grid { display: grid; gap: 24px; align-items: start; }
 @media (min-width: 1080px) {
   .pack-grid { grid-template-columns: 400px minmax(0, 1fr); }
   .pack-chat { position: sticky; top: 16px; }
 }
-.pack-card.pack-chat { border: 2px solid ${ORANGE}; background: linear-gradient(180deg, rgba(232, 93, 4, 0.14), #141414 140px); box-shadow: 0 0 0 4px rgba(232, 93, 4, 0.12), 0 12px 40px rgba(232, 93, 4, 0.18); }
-.pack-badge { display: inline-block; margin-bottom: 8px; padding: 2px 10px; border-radius: 999px; background: ${ORANGE}; color: #fff; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
-.pack-stock-links { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 20px; font-size: 0.9rem; color: #a3a3a3; }
-.pack-card { background: #141414; border: 1px solid #262626; border-radius: 10px; padding: 1rem; }
+.pack-card.pack-chat { border: 2px solid ${ORANGE}; background: linear-gradient(180deg, color-mix(in srgb, var(--c-accent) 14%, transparent), var(--c-card) 140px); box-shadow: 0 0 0 4px rgba(232, 93, 4, 0.12), 0 12px 40px rgba(232, 93, 4, 0.18); }
+.pack-badge { display: inline-block; margin-bottom: 8px; padding: 2px 10px; border-radius: 999px; background: var(--c-accent-strong); color: #fff; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.pack-stock-links { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 20px; font-size: 0.9rem; color: var(--c-muted); }
+.pack-card { background: var(--c-card); border: 1px solid var(--c-line); border-radius: 10px; padding: 1rem; }
 .pack-h2 { margin: 0 0 12px; font-family: 'Bebas Neue', sans-serif; font-weight: 400; font-size: 1.6rem; letter-spacing: 0.03em; line-height: 1; }
 .pack-fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
-.pack-label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; color: #a3a3a3; }
-.pack-input { width: 100%; box-sizing: border-box; padding: 0.5rem 0.6rem; border-radius: 8px; border: 1px solid #333; background: #0a0a0a; color: #f5f5f5; font: inherit; font-size: 1rem; }
+.pack-label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; color: var(--c-muted); }
+.pack-input { width: 100%; box-sizing: border-box; padding: 0.5rem 0.6rem; border-radius: 8px; border: 1px solid var(--c-line-field); background: var(--c-bg); color: var(--c-text); font: inherit; font-size: 1rem; }
+.pack-input::placeholder, .pack-cell::placeholder { color: var(--c-faint); opacity: 1; }
 .pack-input:focus-visible, .pack-cell:focus-visible, .pack-btn:focus-visible { outline: 2px solid ${ORANGE}; outline-offset: 1px; }
-.pack-btn { padding: 0.55rem 0.9rem; border-radius: 8px; border: 1px solid #333; background: #262626; color: #f5f5f5; font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
+.pack-btn { padding: 0.55rem 0.9rem; border-radius: 8px; border: 1px solid var(--c-line-strong); background: var(--c-line); color: var(--c-text); font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
 .pack-btn:disabled { opacity: 0.6; cursor: default; }
-.pack-btn-main { background: ${ORANGE}; border-color: ${ORANGE}; color: #fff; }
-.pack-link { padding: 0; border: none; background: none; color: #a3a3a3; font: inherit; font-size: 0.85rem; text-decoration: underline; cursor: pointer; }
-.pack-sheet { overflow-x: auto; border: 1px solid #262626; border-radius: 10px; background: #101010; }
+.pack-btn-main { background: var(--c-accent-strong); border-color: var(--c-accent-strong); color: #fff; }
+.pack-link { padding: 0; border: none; background: none; color: var(--c-muted); font: inherit; font-size: 0.85rem; text-decoration: underline; cursor: pointer; }
+.pack-sheet { overflow-x: auto; border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-card); }
 .pack-sheet table { width: 100%; min-width: 780px; border-collapse: collapse; font-size: 0.92rem; }
-.pack-sheet th { position: sticky; top: 0; text-align: left; padding: 8px 6px; background: #1c1c1c; color: #a3a3a3; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; border-bottom: 1px solid #333; }
-.pack-sheet td { padding: 0; border-bottom: 1px solid #1f1f1f; border-right: 1px solid #1f1f1f; }
+.pack-sheet th { position: sticky; top: 0; text-align: left; padding: 8px 6px; background: var(--c-raise); color: var(--c-muted); font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; border-bottom: 1px solid var(--c-line-strong); }
+.pack-sheet td { padding: 0; border-bottom: 1px solid var(--c-line); border-right: 1px solid var(--c-line); }
 .pack-sheet td:last-child { border-right: none; }
-.pack-cell { width: 100%; box-sizing: border-box; padding: 7px 6px; border: none; background: transparent; color: #f5f5f5; font: inherit; }
+.pack-cell { width: 100%; box-sizing: border-box; padding: 7px 6px; border: none; background: transparent; color: var(--c-text); font: inherit; }
 .pack-cell.num { text-align: center; }
-.pack-cat td { padding: 10px 8px 6px; background: #161616; font-family: 'Bebas Neue', sans-serif; font-size: 1.15rem; letter-spacing: 0.05em; color: ${ORANGE}; }
-.pack-x { width: 100%; padding: 7px 0; border: none; background: none; color: #737373; font-size: 1rem; cursor: pointer; }
-.pack-x:hover { color: #f87171; }
+.pack-cat td { padding: 10px 8px 6px; background: var(--c-raise); font-family: 'Bebas Neue', sans-serif; font-size: 1.15rem; letter-spacing: 0.05em; color: var(--c-accent-text); }
+.pack-x { width: 100%; padding: 7px 0; border: none; background: none; color: var(--c-faint); font-size: 1rem; cursor: pointer; }
+.pack-x:hover { color: var(--c-bad-text); }
 `;
 
 function numberOrNull(value: string): number | null {
@@ -388,17 +389,12 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
   return (
     <div className="pack-page">
       <style>{CSS}</style>
+      <HubBar tab="packing" width={1240} />
       <div className="pack-wrap">
-        <Link
-          href="/"
-          style={{ display: 'inline-block', padding: '10px 18px', background: '#262626', color: '#f5f5f5', borderRadius: 8, fontSize: '0.9rem', textDecoration: 'none', fontWeight: 500 }}
-        >
-          ← Home
-        </Link>
         <h1 style={{ margin: '16px 0 4px', fontFamily: '"Bebas Neue", sans-serif', fontSize: 44, lineHeight: 1, letterSpacing: '0.03em', fontWeight: 400 }}>
           Ultra packing list
         </h1>
-        <p style={{ margin: '0 0 12px', color: '#a3a3a3', maxWidth: 720 }}>
+        <p style={{ margin: '0 0 12px', color: 'var(--c-muted)', maxWidth: 720 }}>
           Tell the AI about your race, or start from a stock list. The list is a spreadsheet that you can edit here and
           download. It stays on this device. No sign-up.
         </p>
@@ -422,7 +418,7 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
               tabIndex={0}
               style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: 'min(52vh, 480px)', overflowY: 'auto', marginBottom: '1rem' }}
             >
-              <p style={{ margin: 0, color: '#d4d4d4' }}>
+              <p style={{ margin: 0, color: 'var(--c-soft)' }}>
                 Tell me your race, the date and your goal time, or paste a link to the race website or to your training
                 plan. I fill in the race details for you and build the list. Then tell me what you like to eat and what
                 worries you, and I change the list as we talk.
@@ -433,24 +429,24 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
                   style={{
                     alignSelf: message.role === 'user' ? 'flex-end' : 'flex-start',
                     maxWidth: '90%',
-                    background: message.role === 'user' ? '#262626' : 'transparent',
+                    background: message.role === 'user' ? 'var(--c-line)' : 'transparent',
                     borderRadius: 8,
                     padding: message.role === 'user' ? '0.5rem 0.75rem' : 0,
-                    color: message.role === 'user' ? '#f5f5f5' : '#d4d4d4',
+                    color: message.role === 'user' ? 'var(--c-text)' : 'var(--c-soft)',
                     whiteSpace: 'pre-wrap',
                     overflowWrap: 'anywhere',
                   }}
                 >
                   {message.content}
                   {!!message.changes?.length && (
-                    <span style={{ display: 'block', marginTop: 6, fontSize: '0.8rem', color: ORANGE }}>
+                    <span style={{ display: 'block', marginTop: 6, fontSize: '0.8rem', color: 'var(--c-accent-text)' }}>
                       {message.changes.slice(0, 8).join(' · ')}
                       {message.changes.length > 8 && ` · and ${message.changes.length - 8} more`}
                     </span>
                   )}
                 </div>
               ))}
-              {asking && <p style={{ color: '#a3a3a3', margin: 0 }}>Thinking…</p>}
+              {asking && <p style={{ color: 'var(--c-muted)', margin: 0 }}>Thinking…</p>}
             </div>
 
             {!chat.length && !asking && (
@@ -480,7 +476,7 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
               </button>
             </form>
             {chatError && (
-              <p role="alert" style={{ color: '#f87171', fontSize: '0.9rem', margin: '0.75rem 0 0' }}>
+              <p role="alert" style={{ color: 'var(--c-bad-text)', fontSize: '0.9rem', margin: '0.75rem 0 0' }}>
                 {chatError}
               </p>
             )}
@@ -495,7 +491,7 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
             <section className="pack-card" aria-labelledby="pack-race">
               <h2 id="pack-race" className="pack-h2">1. Your race</h2>
               {preset && offerPlan && (
-                <div role="group" aria-label="Use the race of your plan?" style={{ border: '1px solid #333', borderRadius: 8, padding: '0.75rem', marginBottom: '0.75rem', display: 'grid', gap: '0.5rem' }}>
+                <div role="group" aria-label="Use the race of your plan?" style={{ border: '1px solid var(--c-line-strong)', borderRadius: 8, padding: '0.75rem', marginBottom: '0.75rem', display: 'grid', gap: '0.5rem' }}>
                   <span>
                     This device already has a packing list. Your plan is for <strong>{preset.raceName}</strong>
                     {preset.date ? ` on ${preset.date}` : ''}.
@@ -529,7 +525,7 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
                 </div>
               )}
               {preset && !offerPlan && planId === preset.planId && (
-                <p style={{ margin: '0 0 0.75rem', color: '#a3a3a3', fontSize: '0.9rem' }}>
+                <p style={{ margin: '0 0 0.75rem', color: 'var(--c-muted)', fontSize: '0.9rem' }}>
                   From your plan: {preset.raceName}
                   {preset.date ? `, ${preset.date}` : ''}
                   {preset.race
@@ -579,9 +575,9 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
               </div>
 
               {race && analysis && (
-                <p style={{ margin: '12px 0 0', color: '#a3a3a3', fontSize: '0.9rem' }}>
+                <p style={{ margin: '12px 0 0', color: 'var(--c-muted)', fontSize: '0.9rem' }}>
                   From the{' '}
-                  <a href={`/race/${race.slug}`} style={{ color: '#d4d4d4' }}>
+                  <a href={`/race/${race.slug}`} style={{ color: 'var(--c-soft)' }}>
                     course map
                   </a>
                   : {race.distance} miles, {race.climb.toLocaleString('en-US')} ft of climb, {race.limitHours > 0 ? `a ${race.limitHours} hour limit and ` : ''}
@@ -607,7 +603,7 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
                 </div>
               </div>
               {weather.text && (
-                <p role={weather.error ? 'alert' : 'status'} style={{ margin: '8px 0 0', fontSize: '0.85rem', color: weather.error ? '#f87171' : '#a3a3a3' }}>
+                <p role={weather.error ? 'alert' : 'status'} style={{ margin: '8px 0 0', fontSize: '0.85rem', color: weather.error ? 'var(--c-bad-text)' : 'var(--c-muted)' }}>
                   {weather.text}
                 </p>
               )}
@@ -641,8 +637,8 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
               <dl style={{ margin: 0, display: 'grid', gap: 8 }}>
                 {insights.map((insight) => (
                   <div key={insight.title} style={{ display: 'grid', gridTemplateColumns: '84px minmax(0, 1fr)', gap: 8, fontSize: '0.92rem' }}>
-                    <dt style={{ color: ORANGE, fontWeight: 600 }}>{insight.title}</dt>
-                    <dd style={{ margin: 0, color: '#d4d4d4' }}>{insight.text}</dd>
+                    <dt style={{ color: 'var(--c-accent-text)', fontWeight: 600 }}>{insight.title}</dt>
+                    <dd style={{ margin: 0, color: 'var(--c-soft)' }}>{insight.text}</dd>
                   </div>
                 ))}
               </dl>
@@ -650,7 +646,7 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
 
             <section className="pack-card" aria-labelledby="pack-stock">
               <h2 id="pack-stock" className="pack-h2">2. Start from a stock list</h2>
-              <p style={{ margin: '0 0 12px', color: '#a3a3a3', fontSize: '0.9rem' }}>
+              <p style={{ margin: '0 0 12px', color: 'var(--c-muted)', fontSize: '0.9rem' }}>
                 Each list changes to fit the race above: water for the longest gap, lights for the night, layers for the
                 weather, and the gear that the race requires.
               </p>
@@ -661,11 +657,11 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
                     type="button"
                     className="pack-btn"
                     onClick={() => pickStock(list.key)}
-                    style={{ textAlign: 'left', borderColor: list.key === suggested ? ORANGE : '#333' }}
+                    style={{ textAlign: 'left', borderColor: list.key === suggested ? ORANGE : 'var(--c-line-strong)' }}
                   >
                     {list.name}
-                    {list.key === suggested && <span style={{ color: ORANGE, fontWeight: 500 }}> · best fit</span>}
-                    <span style={{ display: 'block', fontWeight: 400, fontSize: '0.8rem', color: '#a3a3a3' }}>{list.detail}</span>
+                    {list.key === suggested && <span style={{ color: 'var(--c-accent-text)', fontWeight: 500 }}> · best fit</span>}
+                    <span style={{ display: 'block', fontWeight: 400, fontSize: '0.8rem', color: 'var(--c-muted)' }}>{list.detail}</span>
                   </button>
                 ))}
               </div>
@@ -674,7 +670,7 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
             <section aria-labelledby="pack-sheet">
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                 <h2 id="pack-sheet" className="pack-h2" style={{ margin: 0 }}>
-                  3. Your packing list{items.length > 0 && <span style={{ color: '#737373' }}> · {items.length} items</span>}
+                  3. Your packing list{items.length > 0 && <span style={{ color: 'var(--c-faint)' }}> · {items.length} items</span>}
                 </h2>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                   <button type="button" className="pack-btn pack-btn-main" onClick={download} disabled={!items.length}>
@@ -713,7 +709,7 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
                           </td>
                         </tr>,
                         ...group.map((item) => (
-                          <tr key={item.id} style={item.required ? { background: 'rgba(232, 93, 4, 0.08)' } : undefined}>
+                          <tr key={item.id} style={item.required ? { background: 'color-mix(in srgb, var(--c-accent) 8%, transparent)' } : undefined}>
                             {(['count', 'name', 'vest', 'wear', 'dropBag', 'crew'] as const).map((field) => (
                               <td key={field}>
                                 <input
@@ -742,7 +738,7 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
                                 value={item.note ?? ''}
                                 maxLength={240}
                                 title={item.note}
-                                style={{ color: '#a3a3a3', fontSize: '0.85rem' }}
+                                style={{ color: 'var(--c-muted)', fontSize: '0.85rem' }}
                                 onChange={(e) => editItem(item.id, { note: e.target.value })}
                               />
                             </td>
@@ -764,7 +760,7 @@ export default function PackingClient({ races, preset }: { races: RaceFacts[]; p
                 </table>
               </div>
               {!items.length && (
-                <p style={{ margin: '10px 0 0', color: '#a3a3a3', fontSize: '0.9rem' }}>
+                <p style={{ margin: '10px 0 0', color: 'var(--c-muted)', fontSize: '0.9rem' }}>
                   The list is empty. Pick a stock list above, or ask the chat to build one.
                 </p>
               )}

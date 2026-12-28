@@ -25,9 +25,9 @@ export default function AdaptButton({ planId }: { planId: string }) {
       style={{
         display: 'inline-block',
         padding: '12px 20px',
-        background: '#262626',
-        border: '1px solid #404040',
-        color: '#f5f5f5',
+        background: 'var(--c-line)',
+        border: '1px solid var(--c-line-strong)',
+        color: 'var(--c-text)',
         fontWeight: 600,
         borderRadius: 8,
         fontSize: '0.9rem',

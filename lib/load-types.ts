@@ -42,6 +42,7 @@ export const LOAD_RATE_PER_HOUR: Record<EntryKind, number> = {
   run: 60,
   gym: 70,
   strength: 45,
+  yoga: 20,
   ride: 50,
   walk: 25,
   other: 35,

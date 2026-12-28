@@ -5,6 +5,7 @@ import { RACE_MILES, raceEstimateSec, raceTimeText, type Finding } from '@/lib/f
 import { ONBOARD_DISTANCES, type OnboardGoal, type OnboardGym, type OnboardView } from '@/lib/onboard-types';
 import GarminConnect from '../GarminConnect';
 import { T, buttonPrimary, buttonSecondary } from '../theme';
+import ThemeToggle from '@/app/components/ThemeToggle';
 
 type Step = 'read' | 'findings' | 'goal' | 'gym' | 'watch' | 'week';
 const QUESTION_STEPS: Step[] = ['findings', 'goal', 'gym', 'watch', 'week'];
@@ -351,6 +352,9 @@ export default function StartClient({ firstName }: { firstName?: string }) {
     <main className="os-start" style={{ minHeight: '100dvh', background: T.bg, color: T.text, fontFamily: T.body, fontSize: 15, lineHeight: 1.45 }}>
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <div style={{ maxWidth: T.column, minHeight: '100dvh', margin: '0 auto', padding: '18px 24px 28px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <ThemeToggle />
+        </div>
         {index >= 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>

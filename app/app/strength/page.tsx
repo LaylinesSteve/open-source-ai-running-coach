@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import HubBar from '@/app/components/HubBar';
 import { STRENGTH_WORKOUTS } from '@/lib/strength';
 import StrengthTracker from '@/app/app/plan/[id]/strength/StrengthTracker';
 import { SavedWorkoutsLink } from './SavedWorkouts';
@@ -14,31 +15,17 @@ export const metadata: Metadata = {
 export default function TryStrengthPage() {
   const workout = STRENGTH_WORKOUTS[0];
   return (
-    <div style={{ minHeight: '100vh', background: '#0a0a0a', color: '#f5f5f5' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--c-bg)', color: 'var(--c-text)' }}>
+      <HubBar tab="today" width={560} />
       <div style={{ maxWidth: 560, margin: '0 auto', padding: '1rem 1rem 0', display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <Link
-          href="/"
-          style={{
-            alignSelf: 'flex-start',
-            padding: '10px 18px',
-            background: '#262626',
-            color: '#f5f5f5',
-            borderRadius: 8,
-            fontSize: '0.9rem',
-            textDecoration: 'none',
-            fontWeight: 500,
-          }}
-        >
-          ← Home
-        </Link>
-        <p style={{ margin: 0, color: '#a3a3a3', fontSize: '0.95rem', lineHeight: 1.5 }}>
+        <p style={{ margin: 0, color: 'var(--c-muted)', fontSize: '0.95rem', lineHeight: 1.5 }}>
           You&apos;re trying the tracker with a built-in workout. This session is saved on this device only.{' '}
-          <Link href="/app/strength/new" style={{ color: '#e85d04' }}>
+          <Link href="/app/strength/new" style={{ color: 'var(--c-accent-text)' }}>
             Build your own workout
           </Link>{' '}
           to keep a history. No running plan needed.
         </p>
-        <SavedWorkoutsLink style={{ color: '#e85d04', fontSize: '0.95rem' }} />
+        <SavedWorkoutsLink style={{ color: 'var(--c-accent-text)', fontSize: '0.95rem' }} />
       </div>
       <StrengthTracker workout={workout} sessions={[]} />
     </div>

@@ -106,8 +106,8 @@ export default function WeeklyPageClient() {
             margin: 0,
             padding: '12px 16px',
             textAlign: 'center',
-            background: 'rgba(255,107,91,0.12)',
-            color: '#ff6b5b',
+            background: 'var(--c-bad-tint)',
+            color: 'var(--c-bad-text)',
             fontSize: 14,
             fontFamily: 'system-ui, sans-serif',
           }}
@@ -121,7 +121,7 @@ export default function WeeklyPageClient() {
             margin: 0,
             padding: '80px 24px',
             textAlign: 'center',
-            color: '#aeb0ac',
+            color: 'var(--c-muted)',
             fontFamily: 'system-ui, sans-serif',
           }}
         >

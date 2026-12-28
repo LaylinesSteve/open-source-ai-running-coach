@@ -20,6 +20,12 @@ button,select,input{font:inherit}
 .top h1 b{color:var(--blaze);font-weight:700}
 .top span{font-size:13px;color:#a9b6a7}
 .menu{position:relative;margin-left:auto;align-self:center}
+.hub{margin-left:auto;align-self:center;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.hub a{color:#eef1e6;font:600 14px Barlow,sans-serif;text-underline-offset:3px;min-height:36px;display:inline-flex;align-items:center}
+#themeBtn{min-height:36px;padding:0 14px;border-radius:8px;border:1px solid #ffffff30;background:#ffffff12;color:#fff;font:600 14px Barlow,sans-serif;cursor:pointer}
+.top #themeBtn span{font-size:14px;color:inherit}
+:root[data-theme=light] #themeBtn .for-dark,:root:not([data-theme=light]) #themeBtn .for-light{display:none}
+.hub+.menu{margin-left:0}
 #optBtn{min-height:36px;padding:0 14px;border-radius:8px;border:1px solid #ffffff30;background:#ffffff12;color:#fff;font:600 14px Barlow,sans-serif;cursor:pointer}
 #optBtn::after{content:" ▾"}
 #optBtn[aria-expanded=true]{background:#fff;color:#111}

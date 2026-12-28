@@ -8,8 +8,8 @@ export default function PlanCta() {
       style={{
         textAlign: 'center',
         padding: '4rem 1.5rem',
-        background: 'linear-gradient(180deg, #0a0a0a 0%, #141414 100%)',
-        borderTop: '1px solid #262626',
+        background: 'linear-gradient(180deg, var(--c-bg) 0%, var(--c-card) 100%)',
+        borderTop: '1px solid var(--c-line)',
       }}
     >
       <p
@@ -17,7 +17,7 @@ export default function PlanCta() {
           fontSize: '0.7rem',
           letterSpacing: '0.2em',
           textTransform: 'uppercase',
-          color: '#e85d04',
+          color: 'var(--c-accent)',
           marginBottom: '0.75rem',
         }}
       >
@@ -30,14 +30,14 @@ export default function PlanCta() {
           fontWeight: 400,
           letterSpacing: '0.02em',
           fontSize: 'clamp(2rem, 6vw, 3rem)',
-          color: '#f5f5f5',
+          color: 'var(--c-text)',
           marginBottom: '0.75rem',
           lineHeight: 1.05,
         }}
       >
         Got a race on the calendar?
       </h2>
-      <p style={{ color: '#a3a3a3', fontSize: '0.95rem', maxWidth: 460, margin: '0 auto 1.75rem' }}>
+      <p style={{ color: 'var(--c-muted)', fontSize: '0.95rem', maxWidth: 460, margin: '0 auto 1.75rem' }}>
         Get a training plan built around your race date, your goal and the running you already do. It’s free and open
         source.
       </p>
@@ -50,7 +50,7 @@ export default function PlanCta() {
           fontSize: '0.95rem',
           fontWeight: 600,
           color: '#fff',
-          background: '#e85d04',
+          background: 'var(--c-accent-strong)',
           borderRadius: 8,
           textDecoration: 'none',
         }}

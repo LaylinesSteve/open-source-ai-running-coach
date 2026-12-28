@@ -96,7 +96,7 @@ export default function WeekGoalCelebration({
           alignItems: 'center',
           justifyContent: 'center',
           padding: 24,
-          background: 'rgba(0,0,0,0.6)',
+          background: 'var(--c-scrim)',
           animation: 'celebration-fadeIn 0.3s ease-out',
         }}
         onClick={close}
@@ -118,8 +118,8 @@ export default function WeekGoalCelebration({
           id="celebration-title"
           className="celebration-modal"
           style={{
-            background: '#141414',
-            border: '1px solid #262626',
+            background: 'var(--c-card)',
+            border: '1px solid var(--c-line)',
             borderRadius: 16,
             padding: '2rem',
             maxWidth: 420,
@@ -136,7 +136,7 @@ export default function WeekGoalCelebration({
               fontFamily: '"Bebas Neue", sans-serif',
               fontSize: '1.75rem',
               letterSpacing: '0.02em',
-              color: '#f5f5f5',
+              color: 'var(--c-text)',
               marginBottom: '0.75rem',
               textAlign: 'center',
             }}
@@ -145,7 +145,7 @@ export default function WeekGoalCelebration({
           </h2>
           <p
             style={{
-              color: '#a3a3a3',
+              color: 'var(--c-muted)',
               fontSize: '1rem',
               lineHeight: 1.6,
               textAlign: 'center',
@@ -161,7 +161,7 @@ export default function WeekGoalCelebration({
               display: 'block',
               width: '100%',
               padding: '14px 20px',
-              background: '#e85d04',
+              background: 'var(--c-accent-strong)',
               border: 'none',
               borderRadius: 10,
               color: '#fff',

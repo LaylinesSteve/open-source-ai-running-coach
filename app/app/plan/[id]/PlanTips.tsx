@@ -18,7 +18,7 @@ export default function PlanTips({
         maxWidth: 1100,
         margin: '0 auto',
         padding: '4rem 1.5rem',
-        background: '#0a0a0a',
+        background: 'var(--c-bg)',
       }}
     >
       <p
@@ -26,7 +26,7 @@ export default function PlanTips({
           fontSize: '0.7rem',
           letterSpacing: '0.25em',
           textTransform: 'uppercase',
-          color: '#e85d04',
+          color: 'var(--c-accent)',
           marginBottom: '0.5rem',
         }}
       >
@@ -55,15 +55,15 @@ export default function PlanTips({
           <div
             key={i}
             style={{
-              background: '#141414',
-              border: '1px solid #262626',
+              background: 'var(--c-card)',
+              border: '1px solid var(--c-line)',
               borderRadius: 8,
               padding: '1.25rem',
               fontSize: '0.9rem',
-              color: '#a3a3a3',
+              color: 'var(--c-muted)',
             }}
           >
-            <strong style={{ color: '#f5f5f5', display: 'block', marginBottom: '0.35rem', fontSize: '0.85rem' }}>
+            <strong style={{ color: 'var(--c-text)', display: 'block', marginBottom: '0.35rem', fontSize: '0.85rem' }}>
               {tip.title}
             </strong>
             <span>{tip.description}</span>
@@ -72,7 +72,7 @@ export default function PlanTips({
                 href={url}
                 target="_blank"
                 rel="noopener noreferrer"
-                style={{ display: 'block', marginTop: '0.5rem', color: '#e85d04', fontSize: '0.8rem', textDecoration: 'none' }}
+                style={{ display: 'block', marginTop: '0.5rem', color: 'var(--c-accent)', fontSize: '0.8rem', textDecoration: 'none' }}
               >
                 Learn more →
               </a>

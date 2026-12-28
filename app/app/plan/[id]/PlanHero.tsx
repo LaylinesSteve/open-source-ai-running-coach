@@ -34,7 +34,7 @@ export default function PlanHero({
         alignItems: 'center',
         textAlign: 'center',
         padding: '2rem',
-        background: 'radial-gradient(ellipse 80% 50% at 50% 120%, rgba(232, 93, 4, 0.15) 0%, transparent 50%), #0a0a0a',
+        background: 'radial-gradient(ellipse 80% 50% at 50% 120%, color-mix(in srgb, var(--c-accent) 15%, transparent) 0%, transparent 50%), var(--c-bg)',
       }}
     >
       <style>{`
@@ -47,7 +47,7 @@ export default function PlanHero({
           flex-direction: column;
           align-items: center;
           gap: 0.5rem;
-          color: #737373;
+          color: var(--c-faint);
           font-size: 0.7rem;
           letter-spacing: 0.2em;
           text-transform: uppercase;
@@ -56,13 +56,13 @@ export default function PlanHero({
           transition: color 0.2s;
         }
         .plan-hero-scroll-hint:hover {
-          color: #e85d04;
+          color: var(--c-accent);
         }
         .plan-hero-scroll-hint::after {
           content: '';
           width: 1px;
           height: 40px;
-          background: linear-gradient(to bottom, #737373, transparent);
+          background: linear-gradient(to bottom, var(--c-faint), transparent);
         }
       `}</style>
       <h1
@@ -79,7 +79,7 @@ export default function PlanHero({
       <p
         style={{
           fontSize: 'clamp(1rem, 2.5vw, 1.25rem)',
-          color: '#737373',
+          color: 'var(--c-faint)',
           letterSpacing: '0.2em',
           textTransform: 'uppercase',
           marginBottom: '1rem',
@@ -90,7 +90,7 @@ export default function PlanHero({
       <p
         style={{
           fontSize: 'clamp(1.5rem, 5vw, 2.5rem)',
-          color: '#e85d04',
+          color: 'var(--c-accent)',
           fontFamily: '"Bebas Neue", sans-serif',
           letterSpacing: '0.02em',
         }}
@@ -101,11 +101,11 @@ export default function PlanHero({
         style={{
           marginTop: '2rem',
           padding: '0.5rem 1rem',
-          border: '1px solid #262626',
+          border: '1px solid var(--c-line)',
           fontSize: '0.75rem',
           letterSpacing: '0.15em',
           textTransform: 'uppercase',
-          color: '#737373',
+          color: 'var(--c-faint)',
         }}
       >
         {weeks} Week{weeks === 1 ? '' : 's'} · {startDate} → {endDate}
@@ -115,7 +115,7 @@ export default function PlanHero({
           href={raceUrl}
           target="_blank"
           rel="noopener"
-          style={{ color: '#e85d04', fontSize: '0.85rem', marginTop: '1rem' }}
+          style={{ color: 'var(--c-accent)', fontSize: '0.85rem', marginTop: '1rem' }}
         >
           Race info
         </a>

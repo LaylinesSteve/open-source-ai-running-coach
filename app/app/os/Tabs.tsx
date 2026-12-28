@@ -11,6 +11,7 @@ export const TABS = [
   { id: 'log', label: 'Log' },
   // The label is short for the tab row. The panel and the phone menu have the full name.
   { id: 'form', label: 'Form', name: 'Running form' },
+  // Not a panel: the page gives it the address of the athlete's strength page, and the tab is a link to it.
   { id: 'strength', label: 'Strength' },
   { id: 'coach', label: 'Coach' },
   // The 3D course of the race. Only with a plan: the page hides it for an athlete with no plan.
@@ -98,6 +99,8 @@ export const TABS_CSS = `
   .os-tab { flex: 1 1 auto; min-width: 0; min-height: 48px; padding: 0 4px; white-space: nowrap; letter-spacing: -0.01em; border: 0; border-top: 3px solid transparent; border-radius: 0; background: transparent; color: ${T.muted}; font-size: 13px; font-weight: 600; cursor: pointer; }
   .os-tab[aria-selected="true"] { border-top-color: ${T.orange}; color: ${T.text}; font-weight: 700; }
   .os-tab:hover { color: ${T.text}; }
+  /* A tab that is a link to a tool page. */
+  a.os-tab { display: flex; align-items: center; justify-content: center; text-decoration: none; }
   @media (max-width: 720px) {
     .os-tabs { display: none; }
   }
@@ -110,36 +113,50 @@ export const TABS_CSS = `
   }
 `;
 
-/** `hide`: tabs that this athlete does not have. */
-export default function Tabs({ view, onSelect, hide }: { view: OsView; onSelect: (id: TabId) => void; hide?: TabId[] }) {
-  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
-  const TABS = tabsFor(hide);
-  const active = TABS.findIndex((t) => t.id === view);
-  // In the connections view no tab is selected. The first tab then takes the Tab key.
-  const reachable = active >= 0 ? active : 0;
+/** A tab that is a link to a tool page in place of a panel, by tab id. */
+export type TabLinks = Partial<Record<TabId, string>>;
 
-  function onKeyDown(e: KeyboardEvent<HTMLButtonElement>, index: number) {
+/** `hide`: tabs that this athlete does not have. `links`: tabs that open a tool page. */
+export default function Tabs({ view, onSelect, hide, links }: { view: OsView; onSelect: (id: TabId) => void; hide?: TabId[]; links?: TabLinks }) {
+  const buttons = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
+  const TABS = tabsFor(hide);
+  // The arrow keys move between the tabs with a panel. A link is in the Tab key order, as every link is.
+  const panels = TABS.filter((t) => !links?.[t.id]);
+  const active = panels.findIndex((t) => t.id === view);
+  // In the connections view no tab is selected. The first tab then takes the Tab key.
+  const reachable = panels[active >= 0 ? active : 0]?.id;
+
+  function onKeyDown(e: KeyboardEvent<HTMLButtonElement>, id: TabId) {
+    const index = panels.findIndex((t) => t.id === id);
     let next = -1;
-    if (e.key === 'ArrowRight') next = (index + 1) % TABS.length;
-    else if (e.key === 'ArrowLeft') next = (index - 1 + TABS.length) % TABS.length;
+    if (e.key === 'ArrowRight') next = (index + 1) % panels.length;
+    else if (e.key === 'ArrowLeft') next = (index - 1 + panels.length) % panels.length;
     else if (e.key === 'Home') next = 0;
-    else if (e.key === 'End') next = TABS.length - 1;
+    else if (e.key === 'End') next = panels.length - 1;
     if (next < 0) return;
     e.preventDefault();
-    buttons.current[next]?.focus();
-    onSelect(TABS[next].id);
+    buttons.current[panels[next].id]?.focus();
+    onSelect(panels[next].id);
   }
 
   return (
     <div className="os-tabs">
       <div role="tablist" aria-label="Sections" className="os-tabs-row">
-        {TABS.map((tab, i) => {
+        {TABS.map((tab) => {
+          const href = links?.[tab.id];
+          if (href) {
+            return (
+              <a key={tab.id} href={href} className="os-tab">
+                {tab.label}
+              </a>
+            );
+          }
           const on = tab.id === view;
           return (
             <button
               key={tab.id}
               ref={(el) => {
-                buttons.current[i] = el;
+                buttons.current[tab.id] = el;
               }}
               type="button"
               role="tab"
@@ -148,9 +165,9 @@ export default function Tabs({ view, onSelect, hide }: { view: OsView; onSelect:
               aria-selected={on}
               aria-label={'name' in tab ? tab.name : undefined}
               aria-controls={panelDomId(tab.id)}
-              tabIndex={i === reachable ? 0 : -1}
+              tabIndex={tab.id === reachable ? 0 : -1}
               onClick={() => onSelect(tab.id)}
-              onKeyDown={(e) => onKeyDown(e, i)}
+              onKeyDown={(e) => onKeyDown(e, tab.id)}
             >
               {tab.label}
             </button>

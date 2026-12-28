@@ -100,8 +100,8 @@ export default function SetupChat({
     <section
       aria-labelledby="setup-chat-title"
       style={{
-        background: '#111',
-        border: '1px solid #262626',
+        background: 'var(--c-card)',
+        border: '1px solid var(--c-line)',
         borderRadius: 12,
         padding: 16,
         marginBottom: 28,
@@ -110,7 +110,7 @@ export default function SetupChat({
       <h2 id="setup-chat-title" style={{ fontSize: '1rem', fontWeight: 600, marginBottom: 6 }}>
         Rather just talk it through?
       </h2>
-      <p style={{ color: '#a3a3a3', fontSize: '0.85rem', lineHeight: 1.5, marginBottom: 12 }}>
+      <p style={{ color: 'var(--c-muted)', fontSize: '0.85rem', lineHeight: 1.5, marginBottom: 12 }}>
         Tell the coach about your race and your running. It fills in the form below for you to check before you
         generate your plan.
       </p>
@@ -127,8 +127,8 @@ export default function SetupChat({
             <div key={i} style={{ alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start', maxWidth: '88%' }}>
               <div
                 style={{
-                  background: m.role === 'user' ? '#2a1a0d' : '#1a1a1a',
-                  border: `1px solid ${m.role === 'user' ? '#5c2d0a' : '#262626'}`,
+                  background: m.role === 'user' ? 'var(--c-accent-tint)' : 'var(--c-raise)',
+                  border: `1px solid ${m.role === 'user' ? 'color-mix(in srgb, var(--c-accent) 40%, transparent)' : 'var(--c-line)'}`,
                   borderRadius: 10,
                   padding: '8px 12px',
                   fontSize: '0.9rem',
@@ -139,12 +139,12 @@ export default function SetupChat({
                 {m.content}
               </div>
               {m.lookedUp && (
-                <p style={{ color: '#737373', fontSize: '0.75rem', marginTop: 4 }}>
+                <p style={{ color: 'var(--c-faint)', fontSize: '0.75rem', marginTop: 4 }}>
                   Looked up online: {m.lookedUp.name}
                   {m.lookedUp.website && (
                     <>
                       {' · '}
-                      <a href={m.lookedUp.website} target="_blank" rel="noopener noreferrer" style={{ color: '#e85d04' }}>
+                      <a href={m.lookedUp.website} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--c-accent-text)' }}>
                         race website
                       </a>
                     </>
@@ -152,12 +152,12 @@ export default function SetupChat({
                 </p>
               )}
               {m.filled && m.filled.length > 0 && (
-                <p style={{ color: '#737373', fontSize: '0.75rem', marginTop: 4 }}>Filled in: {m.filled.join(', ')}</p>
+                <p style={{ color: 'var(--c-faint)', fontSize: '0.75rem', marginTop: 4 }}>Filled in: {m.filled.join(', ')}</p>
               )}
             </div>
           ))}
           {asking && (
-            <div style={{ alignSelf: 'flex-start', color: '#737373', fontSize: '0.85rem', padding: '4px 2px' }}>
+            <div style={{ alignSelf: 'flex-start', color: 'var(--c-faint)', fontSize: '0.85rem', padding: '4px 2px' }}>
               {chat.length === 0 ? 'Thinking… (looking up a race can take a few seconds)' : 'Thinking…'}
             </div>
           )}
@@ -180,10 +180,10 @@ export default function SetupChat({
           style={{
             flex: 1,
             padding: '10px 12px',
-            background: '#141414',
-            border: '1px solid #262626',
+            background: 'var(--c-card)',
+            border: '1px solid var(--c-line-field)',
             borderRadius: 8,
-            color: '#f5f5f5',
+            color: 'var(--c-text)',
             fontSize: 16,
             resize: 'vertical',
             fontFamily: 'inherit',
@@ -194,8 +194,9 @@ export default function SetupChat({
           disabled={!draft.trim() || !!asking}
           style={{
             padding: '10px 16px',
-            background: draft.trim() && !asking ? '#e85d04' : '#3a2412',
-            color: '#fff',
+            background: draft.trim() && !asking ? 'var(--c-accent-strong)' : 'color-mix(in srgb, var(--c-accent-strong) 30%, var(--c-bg))',
+            // White is for the orange fill only: the pale fill of the disabled button takes the text color of the page.
+            color: draft.trim() && !asking ? '#fff' : 'var(--c-text)',
             border: 'none',
             borderRadius: 8,
             fontWeight: 600,
@@ -206,7 +207,7 @@ export default function SetupChat({
           Send
         </button>
       </form>
-      {error && <p style={{ color: '#e85d04', fontSize: '0.85rem', marginTop: 8 }}>{error}</p>}
+      {error && <p style={{ color: 'var(--c-accent-text)', fontSize: '0.85rem', marginTop: 8 }}>{error}</p>}
     </section>
   );
 }
