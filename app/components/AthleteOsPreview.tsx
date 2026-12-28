@@ -25,7 +25,6 @@ const FITNESS = [
   { label: 'Fatigue', value: '41' },
   { label: 'Form', value: '-7' },
 ];
-const TABS = ['Today', 'Plan', 'Trends', 'Log', 'Coach'];
 
 export default function AthleteOsPreview() {
   return (
@@ -46,7 +45,13 @@ export default function AthleteOsPreview() {
           boxShadow: '0 30px 80px rgba(232, 93, 4, 0.18)',
         }}
       >
-        <div style={{ padding: '20px 18px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 18px', borderBottom: `1px solid ${T.line}` }}>
+          <span style={{ fontFamily: T.display, fontSize: 20, lineHeight: 1, letterSpacing: '0.08em', color: T.orangeText }}>ATHLETE OS</span>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+        </div>
+        <div style={{ padding: '16px 18px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
             <span style={{ fontFamily: T.display, fontSize: 40, lineHeight: 1, letterSpacing: '0.02em' }}>Today</span>
             <span style={{ color: T.muted, fontSize: 13 }}>Saturday</span>
@@ -92,11 +97,6 @@ export default function AthleteOsPreview() {
               </div>
             ))}
           </div>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', borderTop: `1px solid ${T.line}`, padding: '12px 6px', textAlign: 'center', fontSize: 12, fontWeight: 600 }}>
-          {TABS.map((tab, i) => (
-            <span key={tab} style={{ color: i === 0 ? T.orangeText : T.muted }}>{tab}</span>
-          ))}
         </div>
       </div>
       <figcaption style={{ marginTop: 12, textAlign: 'center', fontSize: '0.8rem', color: '#a3a3a3' }}>Sample day</figcaption>

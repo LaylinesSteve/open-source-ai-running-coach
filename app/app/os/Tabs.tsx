@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { T } from './theme';
 
-/** The tabs, in the order of the bar. */
+/** The tabs, in the order of the row and of the phone menu. */
 export const TABS = [
   { id: 'today', label: 'Today' },
   { id: 'plan', label: 'Plan' },
   { id: 'trends', label: 'Trends' },
   { id: 'log', label: 'Log' },
-  // The label is short for the phone bar. The panel has the full name.
+  // The label is short for the tab row. The panel and the phone menu have the full name.
   { id: 'form', label: 'Form', name: 'Running form' },
   { id: 'coach', label: 'Coach' },
   // Only for an athlete who trains for an ultra: the page hides it for every other plan.
@@ -18,8 +18,11 @@ export const TABS = [
 
 const ALL_TABS: readonly { id: TabId; label: string; name?: string }[] = TABS;
 
+/** The tabs without the ones that this athlete does not have. */
+export const tabsFor = (hide?: TabId[]) => ALL_TABS.filter((t) => !hide?.includes(t.id));
+
 export type TabId = (typeof TABS)[number]['id'];
-/** A tab, or the connections view (it has no tab: the header button opens it). */
+/** A tab, or the connections view (it has no tab: the header button or the phone menu opens it). */
 export type OsView = TabId | 'connections';
 
 const VIEWS: readonly string[] = [...TABS.map((t) => t.id), 'connections'];
@@ -64,33 +67,22 @@ export function useHashView(): [OsView, (next: OsView) => void] {
 }
 
 /**
- * The CSS of the tab bar. The shell puts it in its one <style> block.
- * Phone: the bar stays at the bottom of the screen. Wider than 720 px: a row under the header.
- * The bar is "sticky", not "fixed": it has its own space in the page, so it covers no content and not the site footer.
+ * The CSS of the tab row. The shell puts it in its one <style> block.
+ * Wider than 720 px: a row under the header. Phone: hidden, PhoneMenu.tsx has the sections.
  */
 export const TABS_CSS = `
-  .os-tabs { order: 3; position: sticky; bottom: 0; z-index: 10; background: ${T.bg}; border-top: 1px solid ${T.line}; padding: 8px 6px calc(14px + env(safe-area-inset-bottom, 0px)); }
-  .os-tabs-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; max-width: ${T.column}px; margin: 0 auto; }
-  /* Seven tabs fit a 375 px phone: no side padding, and the labels a little tighter. */
+  .os-tabs { order: 1; width: 100%; max-width: ${T.column}px; margin: 0 auto; padding: 12px 20px 0; }
+  .os-tabs-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; border-bottom: 1px solid ${T.line}; }
   .os-tab { min-height: 48px; padding: 0; letter-spacing: -0.01em; border: 0; border-top: 3px solid transparent; border-radius: 0; background: transparent; color: ${T.muted}; font-size: 13px; font-weight: 600; cursor: pointer; }
   .os-tab[aria-selected="true"] { border-top-color: ${T.orange}; color: ${T.text}; font-weight: 700; }
   .os-tab:hover { color: ${T.text}; }
-  /* A small phone: seven labels need a smaller size. */
-  @media (max-width: 359px) {
-    .os-tab { font-size: 12px; letter-spacing: -0.02em; }
-  }
   @media (max-width: 720px) {
-    /* The bar covers the bottom of the screen, so the browser keeps a focused or scrolled-to element above it. */
-    html:has(.os-shell) { scroll-padding-bottom: 88px; }
-  }
-  @media (min-width: 721px) {
-    .os-tabs { order: 1; position: static; border-top: 0; padding: 12px 20px 0; width: 100%; max-width: ${T.column}px; margin: 0 auto; }
-    .os-tabs-row { border-bottom: 1px solid ${T.line}; }
+    .os-tabs { display: none; }
   }
   @media (min-width: 1024px) {
     /* Desktop: the tabs sit at the left, each as wide as its label, with the mark on the line below. */
     .os-tabs { padding-top: 20px; }
-    .os-tabs-row { display: flex; gap: 4px; max-width: none; }
+    .os-tabs-row { display: flex; gap: 4px; }
     .os-tab { padding: 0 20px; font-size: 15px; letter-spacing: 0; border-top: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; }
     .os-tab[aria-selected="true"] { border-bottom-color: ${T.orange}; }
   }
@@ -99,7 +91,7 @@ export const TABS_CSS = `
 /** `hide`: tabs that this athlete does not have. */
 export default function Tabs({ view, onSelect, hide }: { view: OsView; onSelect: (id: TabId) => void; hide?: TabId[] }) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
-  const TABS = ALL_TABS.filter((t) => !hide?.includes(t.id));
+  const TABS = tabsFor(hide);
   const active = TABS.findIndex((t) => t.id === view);
   // In the connections view no tab is selected. The first tab then takes the Tab key.
   const reachable = active >= 0 ? active : 0;

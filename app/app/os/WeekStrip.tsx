@@ -519,7 +519,9 @@ export function WeekPlan({
     closeEdit();
     // After a click on the buttons below the list, the new week starts at the top of the screen.
     const el = top.current;
-    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' });
+    // On a phone the bar covers the top of the screen. The scroll padding of the page is the space that it takes.
+    const covered = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    if (el && el.getBoundingClientRect().top < covered) el.scrollIntoView({ block: 'start' });
   };
 
   async function saveMiles(day: OsWeekDay) {
