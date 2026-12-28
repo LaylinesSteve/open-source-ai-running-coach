@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, type ReactNode } from 'react';
 import Link from 'next/link';
-import { CourseVisual, FormVisual, PackingVisual, PlanVisual, StrengthVisual, WeekVisual } from '@/app/components/ToolCardVisuals';
+import { CourseVisual, FormVisual, PackingVisual, PlanVisual, StrengthVisual, TrendsVisual, WeekVisual } from '@/app/components/ToolCardVisuals';
 import AthleteOsPreview from '@/app/components/AthleteOsPreview';
 import Logo from '@/app/components/Logo';
 import { SKINS } from '@/lib/weekly-skins';
@@ -76,6 +76,10 @@ const FEATURES: {
   note?: string;
   link: { label: string; href: string };
   secondary?: { label: string; href: string };
+  /** Needs an Athlete OS account: with accounts closed, the card has no button. */
+  account?: boolean;
+  /** On a wide screen the card takes the full row, with the preview beside the text. */
+  wide?: boolean;
   /** A list of links above the buttons. Each one is a static page outside the Next router. */
   list?: { heading: string; items: RaceLink[]; more?: { label: string; items: RaceLink[] } };
 }[] = [
@@ -102,6 +106,17 @@ const FEATURES: {
       },
     },
     link: { label: 'Map my race', href: '/app/course' },
+  },
+  {
+    // Only the ladder and the race-day estimate are "views you won't find": Garmin has its own HRV and sleep pages.
+    question: 'Is my training working?',
+    title: 'Trends and biometrics',
+    visual: <TrendsVisual />,
+    body: 'See your training in views you won’t find on Strava or Garmin, like a ladder of long runs that climbs to your race distance, and where your plan takes your fitness by race day. Connect your Garmin to see your HRV, resting heart rate and sleep in the same place.',
+    note: 'Free · Connect Strava · Garmin optional',
+    link: { label: 'See my trends', href: '/app/os#trends' },
+    account: true,
+    wide: true,
   },
   {
     question: 'What do I carry?',
@@ -304,6 +319,13 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
             grid-template-rows: subgrid;
             margin-bottom: 20px;
           }
+          .landing-tool-wide {
+            grid-column: 1 / -1;
+            grid-row: span 1;
+            grid-template-rows: auto 1fr;
+            grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+          }
+          .landing-tool-wide > :first-child { grid-column: 1 / -1; }
         }
         .landing-tool-card {
           transition: border-color 0.2s, background 0.2s;
@@ -401,7 +423,7 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
             {FEATURES.map((tool) => (
               <div
                 key={tool.title}
-                className="landing-tool landing-tool-card"
+                className={`landing-tool landing-tool-card${tool.wide ? ' landing-tool-wide' : ''}`}
                 style={{
                   background: 'rgba(255,255,255,0.03)',
                   borderRadius: 20,
@@ -447,9 +469,11 @@ export default function HomePage({ signupOpen }: { signupOpen: boolean }) {
                     </div>
                   )}
                   <div style={{ marginTop: 'auto', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 14 }}>
-                    <Link href={tool.link.href} className="landing-cta" style={{ padding: '13px 22px', fontSize: '0.95rem' }}>
-                      {tool.link.label}
-                    </Link>
+                    {(signupOpen || !tool.account) && (
+                      <Link href={tool.link.href} prefetch={tool.account ? false : undefined} className="landing-cta" style={{ padding: '13px 22px', fontSize: '0.95rem' }}>
+                        {tool.link.label}
+                      </Link>
+                    )}
                     {tool.secondary && (
                       <a
                         href={tool.secondary.href}
